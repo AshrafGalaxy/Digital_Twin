@@ -504,12 +504,12 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             </div>
           </div>
 
-          <div className="verdict-banner" style={{ marginTop: '16px', background: 'rgba(22, 27, 34, 0.95)', border: '1px solid #30363D' }}>
+          <div className="verdict-banner" style={{ marginTop: '16px', background: 'var(--color-surface-subtle)', border: '1px solid var(--border-color)' }}>
             <div>
               <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
                 GOVERNANCE ARTIFACT REGISTRY
               </div>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text, #F0F6FC)' }}>
+              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)' }}>
                 OpenAPI 3.1 Standard Contract • FIWARE NGSI-LD v1.3 Interoperability Engine
               </div>
             </div>
@@ -680,10 +680,10 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   <span className="provenance-badge badge-live">v{selectedManifest.version}</span>
                   <span className="provenance-badge badge-simulation">{selectedManifest.localityClassification}</span>
                 </div>
-                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '8px', marginBottom: '4px' }}>
+                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text)', marginTop: '8px', marginBottom: '4px' }}>
                   {selectedManifest.datasetName}
                 </h2>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary, #64748B)' }}>
+                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
                   License: <strong>{selectedManifest.license}</strong> | Accessed: {selectedManifest.accessDate}
                 </div>
               </div>
@@ -692,7 +692,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   background: 'none',
                   border: 'none',
                   cursor: 'pointer',
-                  color: 'var(--color-text-secondary, #64748B)',
+                  color: 'var(--color-text-secondary)',
                   padding: '4px'
                 }}
                 onClick={() => setManifestModalOpen(false)}
@@ -714,12 +714,12 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 alignItems: 'flex-start'
               }}
             >
-              <AlertTriangle size={20} color="#F85149" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <AlertTriangle size={20} color="var(--color-danger)" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
-                <div style={{ color: '#F85149', fontWeight: 700, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <div style={{ color: 'var(--color-danger)', fontWeight: 700, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Mandatory Operational Boundaries &amp; Prohibited Claims
                 </div>
-                <div style={{ color: '#F0F6FC', fontSize: '13px', marginTop: '4px', lineHeight: 1.5 }}>
+                <div style={{ color: 'var(--color-text)', fontSize: '13px', marginTop: '4px', lineHeight: 1.5 }}>
                   {selectedManifest.prohibitedClaims}
                 </div>
               </div>
@@ -727,26 +727,26 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
 
             {/* Intended Use & Limitations Grid */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
-              <div style={{ padding: '12px', backgroundColor: 'rgba(22, 27, 34, 0.85)', borderRadius: '8px', border: '1px solid #30363D' }}>
-                <div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--color-primary, #2F81F7)', marginBottom: '4px' }}>
+              <div style={{ padding: '12px', backgroundColor: 'var(--color-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                <div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--color-primary)', marginBottom: '4px' }}>
                   INTENDED SCIENTIFIC USE
                 </div>
-                <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text, #F0F6FC)' }}>
+                <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text)' }}>
                   {selectedManifest.intendedUse}
                 </div>
               </div>
-              <div style={{ padding: '12px', backgroundColor: 'rgba(22, 27, 34, 0.85)', borderRadius: '8px', border: '1px solid #30363D' }}>
-                <div style={{ fontWeight: 600, fontSize: '12px', color: '#D29922', marginBottom: '4px' }}>
+              <div style={{ padding: '12px', backgroundColor: 'var(--color-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                <div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--color-warning)', marginBottom: '4px' }}>
                   KNOWN LIMITATIONS
                 </div>
-                <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text, #F0F6FC)' }}>
+                <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text)' }}>
                   {selectedManifest.knownLimitations}
                 </div>
               </div>
             </div>
 
             {/* Privacy & Attribution */}
-            <div style={{ marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-secondary, #8B949E)', padding: '10px 14px', background: 'rgba(22, 27, 34, 0.6)', borderRadius: '6px', border: '1px solid #30363D' }}>
+            <div style={{ marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-secondary)', padding: '10px 14px', background: 'var(--color-surface-subtle)', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
               <div><strong>Attribution:</strong> {selectedManifest.attributionRequirements || 'Standard project attribution.'}</div>
               <div style={{ marginTop: '4px' }}><strong>Privacy & Sensitivity:</strong> {selectedManifest.privacySensitivityAssessment || 'Standard public spatial telemetry.'}</div>
             </div>
@@ -754,7 +754,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             {/* Fields List */}
             {selectedManifest.fields && selectedManifest.fields.length > 0 && (
               <div style={{ marginBottom: '20px' }}>
-                <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--color-text, #F0F6FC)', marginBottom: '8px' }}>
+                <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--color-text)', marginBottom: '8px' }}>
                   Registered Telemetry Fields ({selectedManifest.fields.length})
                 </div>
                 <table className="analytics-table" style={{ fontSize: '12px' }}>
@@ -858,10 +858,10 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                     Quarantine Stream
                   </span>
                 </div>
-                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '8px', marginBottom: '4px' }}>
+                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text)', marginTop: '8px', marginBottom: '4px' }}>
                   Telemetry Ingestion Quarantine & Dead-Letter Inspector
                 </h2>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary, #8B949E)' }}>
+                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
                   Invalid telemetry events (out-of-bounds metrics, schema constraint violations, or future timestamps) are strictly rejected and quarantined from authoritative twin state.
                 </div>
               </div>
@@ -870,7 +870,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   background: 'none',
                   border: 'none',
                   cursor: 'pointer',
-                  color: 'var(--color-text-secondary, #64748B)',
+                  color: 'var(--color-text-secondary)',
                   padding: '4px'
                 }}
                 onClick={() => setQuarantineModalOpen(false)}
@@ -881,7 +881,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
 
             {/* Reasons Breakdown Badges */}
             <div style={{ marginBottom: '16px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary, #8B949E)' }}>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
                 Filter by Rejection Reason:
               </span>
               <button
@@ -890,8 +890,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   padding: '3px 10px',
                   fontSize: '12px',
                   height: '28px',
-                  background: selectedQuarantineReason === 'ALL' ? 'var(--color-primary, #2F81F7)' : '#21262D',
-                  color: selectedQuarantineReason === 'ALL' ? '#fff' : 'var(--color-text, #F0F6FC)'
+                  background: selectedQuarantineReason === 'ALL' ? 'var(--color-primary)' : 'var(--color-surface-subtle)',
+                  color: selectedQuarantineReason === 'ALL' ? '#fff' : 'var(--color-text)'
                 }}
                 onClick={() => setSelectedQuarantineReason('ALL')}
               >
@@ -905,8 +905,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                     padding: '3px 10px',
                     fontSize: '12px',
                     height: '28px',
-                    background: selectedQuarantineReason === reason ? 'var(--color-primary, #2F81F7)' : '#21262D',
-                    color: selectedQuarantineReason === reason ? '#fff' : 'var(--color-text, #F0F6FC)'
+                    background: selectedQuarantineReason === reason ? 'var(--color-primary)' : 'var(--color-surface-subtle)',
+                    color: selectedQuarantineReason === reason ? '#fff' : 'var(--color-text)'
                   }}
                   onClick={() => setSelectedQuarantineReason(reason)}
                 >
@@ -917,9 +917,9 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
 
             {/* Quarantined Records Table */}
             {(!quarantineData || !quarantineData.records || quarantineData.records.length === 0) ? (
-              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--color-text-secondary, #8B949E)', background: 'rgba(22, 27, 34, 0.6)', borderRadius: '8px', border: '1px solid #30363D' }}>
-                <FileCheck size={32} color="#10B981" style={{ margin: '0 auto 8px' }} />
-                <div style={{ fontWeight: 600, fontSize: '14px', color: '#10B981' }}>Quarantine Queue is Clean</div>
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--color-text-secondary)', background: 'var(--color-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                <FileCheck size={32} color="var(--color-success)" style={{ margin: '0 auto 8px' }} />
+                <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--color-success)' }}>Quarantine Queue is Clean</div>
                 <div style={{ fontSize: '12px', marginTop: '4px' }}>All incoming telemetry events have satisfied NGSI-LD canonical schema and physical boundary checks.</div>
               </div>
             ) : (
@@ -939,7 +939,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                       .filter(r => selectedQuarantineReason === 'ALL' || r.rejectionReason === selectedQuarantineReason)
                       .map((r) => (
                         <tr key={r.id}>
-                          <td className="font-mono" style={{ fontWeight: 600, color: '#DC2626' }}>#{r.id}</td>
+                          <td className="font-mono" style={{ fontWeight: 600, color: 'var(--color-danger)' }}>#{r.id}</td>
                           <td className="font-mono" style={{ fontSize: '12px' }}>
                             {r.quarantinedAt ? new Date(r.quarantinedAt).toLocaleTimeString() : 'N/A'}
                           </td>
@@ -952,7 +952,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                               className="status-pill"
                               style={{
                                 background: 'rgba(239, 68, 68, 0.15)',
-                                color: '#F85149',
+                                color: 'var(--color-danger)',
                                 border: '1px solid rgba(239, 68, 68, 0.3)',
                                 fontSize: '12px'
                               }}
@@ -961,15 +961,15 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                             </span>
                           </td>
                           <td>
-                            <div style={{ fontSize: '12px', color: '#F85149', marginBottom: '4px' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--color-danger)', marginBottom: '4px' }}>
                               {r.validationDetails?.error || 'Validation constraint violated'}
                             </div>
                             <details style={{ cursor: 'pointer', fontSize: '12px' }}>
-                              <summary style={{ color: 'var(--color-primary, #2F81F7)' }}>View Raw JSON</summary>
+                              <summary style={{ color: 'var(--color-primary)' }}>View Raw JSON</summary>
                               <pre style={{
-                                background: '#0D1117',
-                                color: '#F0F6FC',
-                                border: '1px solid #30363D',
+                                background: 'var(--color-surface-subtle)',
+                                color: 'var(--color-text)',
+                                border: '1px solid var(--border-color)',
                                 padding: '8px',
                                 borderRadius: '4px',
                                 fontSize: '12px',
