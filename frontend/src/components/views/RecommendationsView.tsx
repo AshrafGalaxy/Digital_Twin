@@ -194,7 +194,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
         <div className="quick-metrics-row-four" style={{ marginBottom: '16px' }}>
           <div className="metric-box">
             <span className="metric-box-label">Active Advisories</span>
-            <span className="metric-box-val font-mono" style={{ color: summary.totalActive > 0 ? 'var(--color-primary, #2F81F7)' : '#3FB950' }}>
+            <span className="metric-box-val font-mono" style={{ color: summary.totalActive > 0 ? 'var(--color-primary)' : 'var(--color-success)' }}>
               {summary.totalActive}
             </span>
             <span className="metric-box-sub">Requiring operator review</span>
@@ -202,7 +202,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
 
           <div className="metric-box">
             <span className="metric-box-label">High Attention / Critical</span>
-            <span className="metric-box-val font-mono" style={{ color: summary.criticalCount > 0 ? '#F85149' : '#3FB950' }}>
+            <span className="metric-box-val font-mono" style={{ color: summary.criticalCount > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
               {summary.criticalCount}
             </span>
             <span className="metric-box-sub">Thresholds exceeded</span>
@@ -210,7 +210,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
 
           <div className="metric-box">
             <span className="metric-box-label">Traffic Domain Advisories</span>
-            <span className="metric-box-val font-mono" style={{ color: '#F0F6FC' }}>
+            <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
               {summary.byDomain['TRAFFIC'] || 0}
             </span>
             <span className="metric-box-sub">Arterial corridor</span>
@@ -218,7 +218,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
 
           <div className="metric-box">
             <span className="metric-box-label">Energy Domain Advisories</span>
-            <span className="metric-box-val font-mono" style={{ color: '#F0F6FC' }}>
+            <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
               {summary.byDomain['ENERGY'] || 0}
             </span>
             <span className="metric-box-sub">Commercial zone</span>
@@ -231,7 +231,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        borderBottom: '1px solid var(--color-border, #16171B)',
+        borderBottom: '1px solid var(--color-border)',
         marginBottom: '16px'
       }}>
         <div style={{ display: 'flex', gap: '8px' }}>
@@ -245,8 +245,8 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               fontWeight: 600,
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTabMode === 'DOSSIERS' ? '2px solid var(--color-primary, #2F81F7)' : '2px solid transparent',
-              color: activeTabMode === 'DOSSIERS' ? '#F0F6FC' : 'var(--color-text-secondary)',
+              borderBottom: activeTabMode === 'DOSSIERS' ? '2px solid var(--color-primary)' : '2px solid transparent',
+              color: activeTabMode === 'DOSSIERS' ? 'var(--color-text)' : 'var(--color-text-secondary)',
               cursor: 'pointer'
             }}
           >
@@ -262,8 +262,8 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               fontWeight: 600,
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTabMode === 'AUDIT_LOG' ? '2px solid var(--color-primary, #2F81F7)' : '2px solid transparent',
-              color: activeTabMode === 'AUDIT_LOG' ? '#F0F6FC' : 'var(--color-text-secondary)',
+              borderBottom: activeTabMode === 'AUDIT_LOG' ? '2px solid var(--color-primary)' : '2px solid transparent',
+              color: activeTabMode === 'AUDIT_LOG' ? 'var(--color-text)' : 'var(--color-text-secondary)',
               cursor: 'pointer'
             }}
           >
@@ -385,14 +385,14 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
           }}>
             <div style={{
               padding: '16px 20px',
-              borderBottom: '1px solid var(--color-border, #16171B)',
+              borderBottom: '1px solid var(--color-border)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              background: 'rgba(15, 15, 18, 0.7)'
+              background: 'var(--color-surface-subtle)'
             }}>
               <div>
-                <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0, color: 'var(--color-text, #F0F6FC)' }}>
+                <h3 style={{ fontSize: '14px', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}>
                   Immutable Municipal Dispatch Audit Log
                 </h3>
                 <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
@@ -450,7 +450,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
                           {(log.targetEntityId || '').split(':').pop()}
                         </td>
                         <td style={{ padding: '12px 16px' }}>
-                          <span style={{ color: '#F0F6FC' }}>{log.authorizedBy}</span>
+                          <span style={{ color: 'var(--color-text)' }}>{log.authorizedBy}</span>
                           {log.badgeId && (
                             <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)' }}>
                               Badge: {log.badgeId} | {log.shiftId}
