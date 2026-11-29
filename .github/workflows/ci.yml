@@ -61,6 +61,10 @@ jobs:
         run: |
           npm --prefix frontend run build
 
+      - name: Run Frontend Component & Telemetry Tests (Vitest)
+        run: |
+          npm --prefix frontend test
+
   # ============================================================================
   # 3. GIS Corridor Assets & Data Manifest Integrity Validation
   # ============================================================================
