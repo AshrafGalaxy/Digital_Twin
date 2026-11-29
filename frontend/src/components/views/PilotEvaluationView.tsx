@@ -406,7 +406,7 @@ export const PilotEvaluationView: React.FC = () => {
                   </td>
                   <td className="mono-cell">{showNum(h15?.persistenceMae)} km/h</td>
                   <td className="mono-cell" style={{ color: 'var(--color-primary)' }}>{showNum(h15?.modelMae)} km/h</td>
-                  <td className="mono-cell" style={{ color: '#34D399' }}>{showNum(h15?.skillScore, 3)}</td>
+                  <td className="mono-cell" style={{ color: 'var(--color-success)' }}>{showNum(h15?.skillScore, 3)}</td>
                   <td>
                     {renderImprovementBadge(h15?.improvementPct)}
                   </td>
@@ -458,7 +458,7 @@ export const PilotEvaluationView: React.FC = () => {
           <div className="analytics-card">
             <div className="analytics-card-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ShieldCheck size={18} color="#34D399" />
+                <ShieldCheck size={18} color="var(--color-success)" />
                 <span className="card-title">Conformal Uncertainty Calibration</span>
               </div>
               <span className="provenance-badge badge-predicted">DISTRIBUTION FREE</span>
@@ -477,8 +477,8 @@ export const PilotEvaluationView: React.FC = () => {
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
                   Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target90?.halfWidthKmh)} km/h</strong> around the point prediction.
                 </div>
-                <div style={{ height: '6px', background: 'rgba(255,255,255,0.06)', borderRadius: '3px', overflow: 'hidden' }}>
-                  <div style={{ width: `${typeof cov?.target90?.empiricalCoveragePct === 'number' ? cov.target90.empiricalCoveragePct : 0}%`, height: '100%', background: '#3FB950' }} />
+                <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                  <div style={{ width: `${typeof cov?.target90?.empiricalCoveragePct === 'number' ? cov.target90.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
                 </div>
               </div>
 
@@ -487,19 +487,19 @@ export const PilotEvaluationView: React.FC = () => {
                   <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
                     95% Nominal Confidence Interval
                   </span>
-                  <span className="mono-cell" style={{ color: '#3FB950' }}>
+                  <span className="mono-cell" style={{ color: 'var(--color-success)' }}>
                     {showNum(cov?.target95?.empiricalCoveragePct, 1)}% coverage
                   </span>
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
                   Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target95?.halfWidthKmh)} km/h</strong> around the point prediction.
                 </div>
-                <div style={{ height: '6px', background: 'rgba(255,255,255,0.06)', borderRadius: '3px', overflow: 'hidden' }}>
-                  <div style={{ width: `${typeof cov?.target95?.empiricalCoveragePct === 'number' ? cov.target95.empiricalCoveragePct : 0}%`, height: '100%', background: '#3FB950' }} />
+                <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                  <div style={{ width: `${typeof cov?.target95?.empiricalCoveragePct === 'number' ? cov.target95.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
                 </div>
               </div>
 
-              <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '12px', marginTop: '16px' }}>
+              <div style={{ background: 'var(--color-surface-subtle)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '12px', marginTop: '16px' }}>
                 <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
                   Holdout coverage
                 </span>
@@ -641,14 +641,14 @@ export const PilotEvaluationView: React.FC = () => {
                 <div className="briefing-kpi-deck">
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>Signalized Intersections</span>
-                    <span style={{ fontSize: '20px', fontWeight: 700, color: '#F0F6FC', margin: '4px 0' }} className="font-mono">
+                    <span style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', margin: '4px 0' }} className="font-mono">
                       {report?.corridor?.physicalAssets?.signalizedIntersections || 2}
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>INT-VN-01 & INT-SN-01</span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>Road Segments</span>
-                    <span style={{ fontSize: '20px', fontWeight: 700, color: '#F0F6FC', margin: '4px 0' }} className="font-mono">
+                    <span style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', margin: '4px 0' }} className="font-mono">
                       {report?.corridor?.physicalAssets?.roadSegments || 10}
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>SEG-NR-EB-01..03 & WB</span>
@@ -841,7 +841,7 @@ export const PilotEvaluationView: React.FC = () => {
                     </tbody>
                   </table>
                 ) : (
-                  <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', borderRadius: 'var(--radius-sm)', border: '1px solid #21262D', color: 'var(--text-secondary)', fontSize: '12px' }}>
+                  <div style={{ padding: '16px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '12px' }}>
                     No active critical advisories currently triggered. System telemetry within nominal operating parameters.
                   </div>
                 )}
@@ -853,7 +853,7 @@ export const PilotEvaluationView: React.FC = () => {
                   <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                     Authorizing Body
                   </span>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#F0F6FC' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
                     Municipal Corporation & Traffic Branch, Urban Mobility Cell
                   </span>
                   <p style={{ fontSize: '11.5px', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
