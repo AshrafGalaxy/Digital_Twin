@@ -1222,17 +1222,17 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
             top: Math.max(10, hoverPos.y - 12),
             pointerEvents: 'none',
             zIndex: 40,
-            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+            backgroundColor: 'var(--bg-surface)',
             backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(255, 255, 255, 0.18)',
+            border: '1px solid var(--border-color)',
             borderRadius: '8px',
             padding: '10px 14px',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
+            boxShadow: 'var(--shadow-lg)',
             maxWidth: '280px',
-            color: '#FFFFFF'
+            color: 'var(--text-main)'
           }}
         >
-          <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px', color: '#F8FAFC' }}>
+          <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px', color: 'var(--text-main)' }}>
             {hoveredBuilding.name}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
@@ -1243,18 +1243,18 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
                 textTransform: 'uppercase',
                 padding: '2px 6px',
                 borderRadius: '4px',
-                backgroundColor: 'rgba(255, 255, 255, 0.12)',
-                color: '#38BDF8'
+                backgroundColor: 'var(--color-primary-subtle)',
+                color: 'var(--color-primary)'
               }}
             >
               {hoveredBuilding.category?.replace(/_/g, ' ')}
             </span>
-            <span style={{ fontSize: '11px', color: '#94A3B8' }}>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
               {hoveredBuilding.height}m ({hoveredBuilding.levels} floors)
             </span>
           </div>
           {hoveredBuilding.demandKw && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#F0883E', fontWeight: 600 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--color-warning)', fontWeight: 600 }}>
               <Zap size={11} aria-hidden="true" />
               <span>Sanctioned Demand: {hoveredBuilding.demandKw.toLocaleString()} kW</span>
             </div>

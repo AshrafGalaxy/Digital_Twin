@@ -13,6 +13,9 @@ def test_system_health_and_governance_registry_use_theme_tokens() -> None:
 
     assert "rgba(22, 27, 34" not in src
     assert "#0D1117" not in src
+    assert "#161B22" not in src
+    assert "#30363D" not in src
     assert "#F0F6FC" not in src
     assert "background: 'var(--color-surface-subtle)'" in src
+    assert "backgroundColor: 'var(--color-surface)'" in src
     assert "color: 'var(--color-text)'" in src

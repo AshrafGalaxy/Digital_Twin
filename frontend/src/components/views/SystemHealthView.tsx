@@ -658,20 +658,20 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
         >
           <div
             style={{
-              backgroundColor: '#161B22',
+              backgroundColor: 'var(--color-surface)',
               borderRadius: '12px',
               boxShadow: 'var(--shadow-lg, 0 20px 25px -5px rgba(0, 0, 0, 0.5))',
               maxWidth: '780px',
               width: '100%',
               maxHeight: '90vh',
               overflowY: 'auto',
-              border: '1px solid #30363D',
+              border: '1px solid var(--border-color)',
               padding: '24px'
             }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #30363D', paddingBottom: '16px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span className="font-mono" style={{ background: 'var(--color-primary, #2F81F7)', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 600 }}>
@@ -779,7 +779,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             )}
 
             {/* Modal Footer */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #30363D', paddingTop: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
               {selectedManifest.sourceUrl && (
                 <a
                   href={selectedManifest.sourceUrl}
@@ -832,20 +832,20 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
         >
           <div
             style={{
-              backgroundColor: '#161B22',
+              backgroundColor: 'var(--color-surface)',
               borderRadius: '12px',
               boxShadow: 'var(--shadow-lg, 0 20px 25px -5px rgba(0, 0, 0, 0.5))',
               maxWidth: '880px',
               width: '100%',
               maxHeight: '90vh',
               overflowY: 'auto',
-              border: '1px solid #30363D',
+              border: '1px solid var(--border-color)',
               padding: '24px'
             }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #30363D', paddingBottom: '16px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span className="font-mono" style={{ background: '#DC2626', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 600 }}>
@@ -989,7 +989,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             )}
 
             {/* Modal Footer */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #30363D', paddingTop: '16px', marginTop: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-color)', paddingTop: '16px', marginTop: '16px' }}>
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => setQuarantineModalOpen(false)}

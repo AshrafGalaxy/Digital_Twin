@@ -2348,8 +2348,8 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #161B22;
-  border: 2px solid #2F81F7;
+  background: var(--bg-surface);
+  border: 2px solid var(--color-primary, #2F81F7);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2387,7 +2387,7 @@ body {
 .junction-marker-container:hover .junction-label-pill,
 .junction-marker-container.selected .junction-label-pill {
   border-color: var(--color-primary, #2F81F7);
-  background: var(--bg-elevated, #161B22);
+  background: var(--bg-surface-elevated);
 }
 
 .junction-title {
@@ -3829,7 +3829,7 @@ body {
 
 /* Flat press */
 .toolbar-segmented-btn:active {
-  background: var(--bg-elevated, #161B22);
+  background: var(--bg-surface-elevated);
 }
 
 /* Focus outline for accessibility */
