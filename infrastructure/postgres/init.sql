@@ -685,4 +685,14 @@ CREATE TABLE IF NOT EXISTS solar_pv_forecasts (
 );
 CREATE INDEX IF NOT EXISTS idx_solar_forecasts_array_time ON solar_pv_forecasts (array_id, target_timestamp DESC);
 
+-- 40. Replay Sessions (ENH-07: Multi-worker and restart-safe playback state)
+CREATE TABLE IF NOT EXISTS replay_sessions (
+    session_id VARCHAR(64) PRIMARY KEY DEFAULT 'default',
+    is_playing BOOLEAN NOT NULL DEFAULT FALSE,
+    minutes_ago INTEGER NOT NULL DEFAULT 0,
+    speed DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+    source_mode VARCHAR(32) NOT NULL DEFAULT 'SIMULATION',
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
 

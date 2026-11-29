@@ -11,8 +11,10 @@ from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from sqlalchemy import text
 
 from backend.api.v1.endpoints.auth import get_current_authenticated_officer
+from backend.core.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
@@ -43,39 +45,101 @@ class StreamerStatusResponse(BaseModel):
     sourceMode: str
 
 class ReplaySessionManager:
-    """Manages active historical corridor replay playback session."""
-    def __init__(self):
-        self.is_playing: bool = False
-        self.minutes_ago: int = 0
-        self.speed: float = 1.0
+    """Manages active historical corridor replay playback session backed by database persistence."""
 
-    def get_status(self) -> Dict[str, Any]:
+    def __init__(self, session_id: str = "default"):
+        self.session_id: str = session_id
+
+    @staticmethod
+    def _build_status_payload(is_playing: bool, minutes_ago: int, speed: float) -> Dict[str, Any]:
         now_utc = datetime.now(timezone.utc)
-        target_dt = now_utc - timedelta(minutes=self.minutes_ago)
-        source_mode = "REPLAY" if self.minutes_ago > 0 else "SIMULATION"
+        target_dt = now_utc - timedelta(minutes=minutes_ago)
+        source_mode = "REPLAY" if minutes_ago > 0 else "SIMULATION"
         return {
-            "isPlaying": self.is_playing,
-            "minutesAgo": self.minutes_ago,
-            "speed": self.speed,
+            "isPlaying": is_playing,
+            "minutesAgo": minutes_ago,
+            "speed": speed,
             "targetTime": target_dt.isoformat(),
-            "sourceMode": source_mode
+            "sourceMode": source_mode,
         }
 
-    def execute_action(self, req: ReplayControlRequest) -> Dict[str, Any]:
-        action = req.action.lower()
-        if action == "play":
-            self.is_playing = True
-        elif action == "pause":
-            self.is_playing = False
-        elif action == "seek" and req.minutes_ago is not None:
-            self.minutes_ago = req.minutes_ago
-        elif action == "speed" and req.speed is not None:
-            self.speed = req.speed
-        elif action in ("jump_to_live", "live"):
-            self.minutes_ago = 0
-            self.is_playing = False
+    async def get_status(self) -> Dict[str, Any]:
+        is_playing = False
+        minutes_ago = 0
+        speed = 1.0
+        async with AsyncSessionLocal() as session:
+            res = await session.execute(
+                text(
+                    "SELECT is_playing, minutes_ago, speed "
+                    "FROM replay_sessions WHERE session_id = :sid"
+                ),
+                {"sid": self.session_id},
+            )
+            row = res.fetchone()
+            if row is not None:
+                is_playing = bool(row[0])
+                minutes_ago = int(row[1])
+                speed = float(row[2])
+        return self._build_status_payload(is_playing, minutes_ago, speed)
 
-        return self.get_status()
+    async def execute_action(self, req: ReplayControlRequest) -> Dict[str, Any]:
+        async with AsyncSessionLocal() as session:
+            res = await session.execute(
+                text(
+                    "SELECT is_playing, minutes_ago, speed "
+                    "FROM replay_sessions WHERE session_id = :sid"
+                ),
+                {"sid": self.session_id},
+            )
+            row = res.fetchone()
+            is_playing = bool(row[0]) if row is not None else False
+            minutes_ago = int(row[1]) if row is not None else 0
+            speed = float(row[2]) if row is not None else 1.0
+
+            action = req.action.lower()
+            if action == "play":
+                is_playing = True
+            elif action == "pause":
+                is_playing = False
+            elif action == "seek" and req.minutes_ago is not None:
+                minutes_ago = int(req.minutes_ago)
+            elif action == "speed" and req.speed is not None:
+                speed = float(req.speed)
+            elif action in ("jump_to_live", "live"):
+                minutes_ago = 0
+                is_playing = False
+
+            source_mode = "REPLAY" if minutes_ago > 0 else "SIMULATION"
+            now_utc = datetime.now(timezone.utc)
+
+            await session.execute(
+                text(
+                    """
+                    INSERT INTO replay_sessions (
+                        session_id, is_playing, minutes_ago, speed, source_mode, updated_at
+                    ) VALUES (
+                        :sid, :is_playing, :minutes_ago, :speed, :source_mode, :updated_at
+                    )
+                    ON CONFLICT (session_id) DO UPDATE SET
+                        is_playing = EXCLUDED.is_playing,
+                        minutes_ago = EXCLUDED.minutes_ago,
+                        speed = EXCLUDED.speed,
+                        source_mode = EXCLUDED.source_mode,
+                        updated_at = EXCLUDED.updated_at
+                    """
+                ),
+                {
+                    "sid": self.session_id,
+                    "is_playing": is_playing,
+                    "minutes_ago": minutes_ago,
+                    "speed": speed,
+                    "source_mode": source_mode,
+                    "updated_at": now_utc,
+                },
+            )
+            await session.commit()
+
+        return self._build_status_payload(is_playing, minutes_ago, speed)
 
 replay_session = ReplaySessionManager()
 
@@ -131,7 +195,7 @@ manager = ConnectionManager()
 @router.get("/replay/status", response_model=ReplayStatusResponse)
 async def get_replay_status():
     """Returns the current historical corridor replay session status."""
-    return replay_session.get_status()
+    return await replay_session.get_status()
 
 @router.post("/replay/control", response_model=ReplayStatusResponse)
 async def control_replay_stream(
@@ -142,7 +206,7 @@ async def control_replay_stream(
     Controls the digital twin historical corridor replay state.
     Broadcasts the state change to all active WebSocket clients.
     """
-    status = replay_session.execute_action(req)
+    status = await replay_session.execute_action(req)
     # Broadcast event to connected dashboards
     await manager.broadcast({
         "eventType": "REPLAY_STATE_CHANGED",

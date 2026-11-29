@@ -671,6 +671,17 @@ SQLITE_TABLE_DDL = [
         source_mode TEXT NOT NULL DEFAULT 'PREDICTED',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    """,
+    # 40. Replay Sessions (ENH-07: Multi-worker and restart-safe playback state)
+    """
+    CREATE TABLE IF NOT EXISTS replay_sessions (
+        session_id TEXT PRIMARY KEY DEFAULT 'default',
+        is_playing BOOLEAN NOT NULL DEFAULT 0,
+        minutes_ago INTEGER NOT NULL DEFAULT 0,
+        speed REAL NOT NULL DEFAULT 1.0,
+        source_mode TEXT NOT NULL DEFAULT 'SIMULATION',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
     """
 ]
 
