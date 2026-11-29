@@ -42,10 +42,23 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
   // Focus trapping and Escape key closing per WCAG 2.1 AA
   useFocusTrap(drawerRef, !!entity, onClose);
 
-  if (!entity) return null;
-
-  const isSegment = 'speedLimitKmh' in entity;
+  const isSegment = entity ? 'speedLimitKmh' in entity : false;
   const isComparing = isSegment && !!compareEntity;
+
+  // Fetch backend comparison whenever compareEntity changes (unconditionally registered hook)
+  useEffect(() => {
+    if (entity && isSegment && compareEntity) {
+      setLoadingCompare(true);
+      fetchSegmentComparison(entity.id, compareEntity.id)
+        .then((res) => setComparisonResult(res))
+        .catch(() => setComparisonResult(null))
+        .finally(() => setLoadingCompare(false));
+    } else {
+      setComparisonResult(null);
+    }
+  }, [entity?.id, compareEntity, isSegment]);
+
+  if (!entity) return null;
 
   const liveStateA = liveStates[entity.id] || null;
   const speedA = liveStateA?.metrics?.averageSpeedKmh;
@@ -59,19 +72,6 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
   const flowB = liveStateB?.metrics?.vehicleFlowPerHour;
   const queueB = liveStateB?.metrics?.queueLengthMeters;
   const congestionB = liveStateB?.metrics?.congestionIndex;
-
-  // Fetch backend comparison whenever compareEntity changes
-  useEffect(() => {
-    if (isSegment && compareEntity) {
-      setLoadingCompare(true);
-      fetchSegmentComparison(entity.id, compareEntity.id)
-        .then((res) => setComparisonResult(res))
-        .catch(() => setComparisonResult(null))
-        .finally(() => setLoadingCompare(false));
-    } else {
-      setComparisonResult(null);
-    }
-  }, [entity.id, compareEntity, isSegment]);
 
   // Find opposing bound segment for quick toggle shortcut
   const opposingSegment = isSegment
@@ -112,6 +112,7 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
       role="region"
       aria-label={isComparing ? 'Multi-Segment Comparative Analysis Drawer' : 'Entity Details Drawer'}
       className={`entity-drawer ${isComparing ? 'comparison-mode' : ''}`}
+      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-main)' }}
     >
       {/* Drawer Header */}
       <div className="drawer-header">
@@ -143,7 +144,21 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
               Exit Compare
             </button>
           )}
-          <button onClick={onClose} className="close-btn" aria-label="Close entity details drawer">
+          <button
+            onClick={onClose}
+            className="close-btn"
+            aria-label="Close entity details drawer"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 28,
+              height: 28,
+              padding: 0,
+              lineHeight: 1,
+              flexShrink: 0,
+            }}
+          >
             <X size={18} />
           </button>
         </div>
@@ -155,7 +170,7 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
           <div className="drawer-section comparison-toolbar-section">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <GitCompare size={14} color="#22D3EE" />
+                <GitCompare size={14} color="var(--color-primary)" />
                 <span>Corridor Comparison</span>
               </span>
               {opposingSegment && !isComparing && (
@@ -217,7 +232,14 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
                     Directional Imbalance: {comparisonResult.directionalImbalance.severity}
                   </span>
                   {comparisonResult.directionalImbalance.dominantCongestionDirection && (
-                    <span className="provenance-badge" style={{ background: 'rgba(0,0,0,0.3)', color: '#FFF' }}>
+                    <span
+                      className="provenance-badge"
+                      style={{
+                        background: 'var(--color-surface-subtle)',
+                        color: 'var(--text-main)',
+                        border: '1px solid var(--border-color)',
+                      }}
+                    >
                       Bottleneck: {comparisonResult.directionalImbalance.dominantCongestionDirection}
                     </span>
                   )}
@@ -491,7 +513,7 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
                             {segs.map((segId: string) => (
                               <div key={segId} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-main)', fontSize: 12 }}>
-                                <ChevronRight size={12} color="#22D3EE" />
+                                <ChevronRight size={12} color="var(--color-primary)" />
                                 <code>{segId}</code>
                               </div>
                             ))}
@@ -516,8 +538,8 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
           display: 'flex',
           gap: 'var(--space-2)'
         }}>
-          <ShieldAlert size={16} color="#EF4444" style={{ flexShrink: 0, marginTop: 2 }} />
-          <span style={{ fontSize: 12, color: '#FCA5A5', lineHeight: 1.4 }}>
+          <ShieldAlert size={16} color="var(--color-danger)" style={{ flexShrink: 0, marginTop: 2 }} />
+          <span style={{ fontSize: 12, color: 'var(--text-main)', lineHeight: 1.4 }}>
             Digital Twin Advisory Notice: Platform outputs are advisory decision support. No automated actuation or physical signal modification is permitted.
           </span>
         </div>
