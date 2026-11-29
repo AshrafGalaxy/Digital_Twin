@@ -110,7 +110,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       </div>
 
       {/* Advisory Title & Context */}
-      <h3 className="advisory-card-title" style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text, #F0F6FC)' }}>
+      <h3 className="advisory-card-title" style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text)' }}>
         {advisory.title}
       </h3>
       <p className="advisory-card-desc" style={{ fontSize: '12px', color: 'var(--color-text-secondary, #C9D1D9)', lineHeight: 1.5, margin: '0 0 14px 0' }}>
@@ -138,7 +138,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
           }}>
             <div>
               <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Parameter:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: '#F0F6FC' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--color-text)' }}>
                 {advisory.proposedChange.parameter}
                 {advisory.proposedChange.phaseId != null && ` (Phase ${advisory.proposedChange.phaseId})`}
               </span>
@@ -189,7 +189,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
               Projected Delay Impact
             </span>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginTop: '4px' }}>
-              <span style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#F0F6FC' }}>
+              <span style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
                 {advisory.predictedImpact.delayDeltaPct.toFixed(1)}%
               </span>
               {advisory.predictedImpact.delayDeltaCI && advisory.predictedImpact.delayDeltaCI.length === 2 && (
@@ -217,7 +217,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
             <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#3FB950', textTransform: 'uppercase' }}>
               Queue Reduction
             </span>
-            <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#F0F6FC', marginTop: '4px' }}>
+            <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '4px' }}>
               {advisory.predictedImpact.queueDeltaMeters.toFixed(1)} m
             </div>
           </div>
@@ -233,7 +233,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
             <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#D29922', textTransform: 'uppercase' }}>
               Fuel Burn Savings
             </span>
-            <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#F0F6FC', marginTop: '4px' }}>
+            <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '4px' }}>
               {advisory.predictedImpact.fuelSavedLitersPerHr.toFixed(1)} L/hr
             </div>
           </div>
@@ -244,8 +244,8 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       {/* Safety Constraint Checklist (if present) */}
       {advisory.safetyChecklist && (
         <div style={{
-          background: 'rgba(9, 9, 11, 0.5)',
-          border: '1px solid var(--color-border-strong, #222329)',
+          background: 'var(--color-surface-subtle)',
+          border: '1px solid var(--color-border-strong)',
           borderRadius: 'var(--radius-md, 8px)',
           padding: '10px 14px',
           marginBottom: '14px'
@@ -313,7 +313,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
             <span style={{ fontSize: '11px', fontWeight: 600, color: '#3FB950' }}>
               Municipal Dispatch Order Issued:
             </span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '12px', color: '#F0F6FC' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '12px', color: 'var(--color-text)' }}>
               {advisory.dispatchOrderId}
             </span>
           </div>
@@ -439,8 +439,8 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       {showAuditDrawer && (
         <div className="audit-trail-panel" style={{
           marginTop: '14px',
-          background: 'rgba(5, 5, 7, 0.75)',
-          border: '1px solid var(--color-border-strong, #222329)',
+          background: 'var(--color-surface-subtle)',
+          border: '1px solid var(--color-border-strong)',
           borderRadius: 'var(--radius-md, 8px)',
           padding: '14px'
         }}>
@@ -450,8 +450,8 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
           <div className="audit-timeline" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {(advisory.auditTrail || []).map((entry, idx) => (
               <div key={idx} className="audit-entry" style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid var(--color-border, #16171B)',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
                 borderRadius: '6px',
                 padding: '8px 10px',
                 fontSize: '11px'
@@ -460,16 +460,16 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
                   <span className="audit-time font-mono" style={{ color: 'var(--color-text-muted)' }}>
                     {new Date(entry.timestamp).toLocaleString()}
                   </span>
-                  <span className="audit-reviewer" style={{ color: '#58A6FF', fontWeight: 600 }}>
+                  <span className="audit-reviewer" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
                     {entry.reviewer}
                   </span>
                 </div>
                 <div className="audit-transition" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span className="status-badge-sm" style={{ padding: '1px 6px', borderRadius: '4px', background: 'rgba(255, 255, 255, 0.06)' }}>
+                  <span className="status-badge-sm" style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--color-surface-subtle)', color: 'var(--color-text)' }}>
                     {entry.previousStatus}
                   </span>
                   <span className="arrow" style={{ color: 'var(--color-text-muted)' }}>&rarr;</span>
-                  <span className="status-badge-sm" style={{ padding: '1px 6px', borderRadius: '4px', background: 'rgba(47, 129, 247, 0.15)', color: '#58A6FF' }}>
+                  <span className="status-badge-sm" style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)' }}>
                     {entry.newStatus}
                   </span>
                 </div>

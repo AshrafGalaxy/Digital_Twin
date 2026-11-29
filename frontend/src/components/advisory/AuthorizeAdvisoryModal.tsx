@@ -166,11 +166,11 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
         {/* Modal Header */}
         <div style={{
           padding: '18px 24px',
-          borderBottom: '1px solid var(--color-border, #16171B)',
+          borderBottom: '1px solid var(--color-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: 'rgba(15, 15, 18, 0.8)'
+          background: 'var(--color-surface-subtle)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{
@@ -185,7 +185,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
               <ShieldCheck size={18} color="var(--color-primary, #2F81F7)" />
             </div>
             <div>
-              <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: 'var(--color-text, #F0F6FC)' }}>
+              <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}>
                 {issuedOrder ? 'Municipal Dispatch Order Issued' : 'Dual-Control Operator Authorization Workflow'}
               </h2>
               <span style={{ fontSize: '11px', color: 'var(--color-text-secondary, #C9D1D9)' }}>
@@ -218,7 +218,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
             gap: '10px'
           }}>
             <AlertTriangle size={18} color="#D29922" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div style={{ fontSize: '12px', color: '#F0F6FC', lineHeight: '1.5' }}>
+            <div style={{ fontSize: '12px', color: 'var(--color-text)', lineHeight: '1.5' }}>
               <strong>Mandatory Non-Actuation Governance:</strong> The digital twin platform is strictly read-only decision support. Authorizing this recommendation generates an immutable dispatch work order requiring dual-officer credentials and producing a cryptographic SHA-256 hash. No physical actuator signal is emitted. Field implementation requires offline authorization outside the platform.
             </div>
           </div>
@@ -231,7 +231,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
               padding: '10px 14px',
               marginBottom: '16px',
               fontSize: '12px',
-              color: '#FF7B72'
+              color: 'var(--color-danger)'
             }}>
               {error}
             </div>
@@ -250,7 +250,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 borderBottom: '1px solid var(--color-border, #16171B)'
               }}>
                 <Users size={15} color="var(--color-primary, #2F81F7)" />
-                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text, #F0F6FC)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Dual-Control Officer Verification Invariant
                 </span>
               </div>
@@ -265,7 +265,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
                   <UserCheck size={14} color="var(--color-primary, #2F81F7)" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text, #F0F6FC)', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase' }}>
                     1. Primary Initiating Officer (Reviewer)
                   </span>
                 </div>
@@ -324,7 +324,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
                   <ShieldCheck size={14} color="#3FB950" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text, #F0F6FC)', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase' }}>
                     2. Concurring Secondary Supervisor (Approver)
                   </span>
                 </div>
@@ -456,8 +456,8 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
 
               {/* Action Proposal Review Card */}
               <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
-                border: '1px solid var(--color-border, #16171B)',
+                background: 'var(--color-surface-subtle)',
+                border: '1px solid var(--color-border)',
                 borderRadius: 'var(--radius-md, 8px)',
                 padding: '12px 14px',
                 marginBottom: '20px'
@@ -465,7 +465,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
                   Work Order Scope Summary:
                 </span>
-                <p style={{ fontSize: '12px', color: '#F0F6FC', margin: '4px 0 0' }}>
+                <p style={{ fontSize: '12px', color: 'var(--color-text)', margin: '4px 0 0' }}>
                   {advisory.suggestedAction}
                 </p>
               </div>
@@ -509,7 +509,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                   <span style={{ fontSize: '11px', fontWeight: 600, color: '#3FB950', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Dual-Control Municipal Work Order Issued & Authenticated
                   </span>
-                  <div style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#F0F6FC', marginTop: '2px' }}>
+                  <div style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '2px' }}>
                     {issuedOrder.dispatchOrderId}
                   </div>
                 </div>
@@ -517,8 +517,8 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
 
               {/* SHA-256 Tamper-Evident Hash Box */}
               <div style={{
-                background: 'rgba(0, 0, 0, 0.5)',
-                border: '1px solid var(--color-border-strong, #222329)',
+                background: 'var(--color-surface-subtle)',
+                border: '1px solid var(--color-border-strong)',
                 borderRadius: 'var(--radius-md, 8px)',
                 padding: '10px 14px',
                 marginBottom: '16px'
@@ -567,27 +567,27 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
               }}>
                 <div>
                   <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Target Asset:</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: '#F0F6FC' }}>{issuedOrder.targetEntityId}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>{issuedOrder.targetEntityId}</span>
                 </div>
                 <div>
                   <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Authorized Officers:</span>
-                  <span style={{ color: '#F0F6FC' }}>{issuedOrder.authorizedBy}</span>
+                  <span style={{ color: 'var(--color-text)' }}>{issuedOrder.authorizedBy}</span>
                 </div>
                 <div>
                   <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Officer Badge Numbers:</span>
-                  <span style={{ color: '#F0F6FC', fontFamily: 'var(--font-mono)' }}>{issuedOrder.badgeId}</span>
+                  <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>{issuedOrder.badgeId}</span>
                 </div>
                 <div>
                   <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Duty Shift:</span>
-                  <span style={{ color: '#F0F6FC' }}>{issuedOrder.shiftId}</span>
+                  <span style={{ color: 'var(--color-text)' }}>{issuedOrder.shiftId}</span>
                 </div>
                 <div>
                   <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Decision Status:</span>
-                  <span style={{ color: '#F0F6FC', fontWeight: 600 }}>{issuedOrder.decision}</span>
+                  <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>{issuedOrder.decision}</span>
                 </div>
                 <div>
                   <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Issued At:</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: '#F0F6FC' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
                     {new Date(issuedOrder.issuedAt).toLocaleString()}
                   </span>
                 </div>
