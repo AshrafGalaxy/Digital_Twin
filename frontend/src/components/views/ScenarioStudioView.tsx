@@ -330,9 +330,6 @@ export const ScenarioStudioView: React.FC = () => {
                 value={greenExtension}
                 onChange={(e) => setGreenExtension(Number(e.target.value))}
                 className="control-slider"
-                style={{
-                  background: `linear-gradient(to right, #2F81F7 0%, #2F81F7 ${((greenExtension - 5) / 20) * 100}%, rgba(255, 255, 255, 0.12) ${((greenExtension - 5) / 20) * 100}%, rgba(255, 255, 255, 0.12) 100%)`
-                }}
                 aria-label="Eastbound Arterial Green Extension"
               />
               <div className="preset-pills-row">
@@ -373,9 +370,6 @@ export const ScenarioStudioView: React.FC = () => {
                 value={coordinationOffset}
                 onChange={(e) => setCoordinationOffset(Number(e.target.value))}
                 className="control-slider"
-                style={{
-                  background: `linear-gradient(to right, #2F81F7 0%, #2F81F7 ${((coordinationOffset - 10) / 50) * 100}%, rgba(255, 255, 255, 0.12) ${((coordinationOffset - 10) / 50) * 100}%, rgba(255, 255, 255, 0.12) 100%)`
-                }}
                 aria-label="Arterial Progression Offset"
               />
               <div className="preset-pills-row">
@@ -403,7 +397,7 @@ export const ScenarioStudioView: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="control-group" style={{ marginBottom: '16px', padding: '12px 14px', background: 'rgba(255, 255, 255, 0.04)', borderRadius: 'var(--radius-sm, 6px)', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+            <div className="control-group" style={{ marginBottom: '16px', padding: '12px 14px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm, 6px)', border: '1px solid var(--border-color)' }}>
               <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
                 Reference Baseline Control Plan
               </div>
@@ -427,9 +421,6 @@ export const ScenarioStudioView: React.FC = () => {
               value={demandMultiplier}
               onChange={(e) => setDemandMultiplier(Number(e.target.value))}
               className="control-slider"
-              style={{
-                background: `linear-gradient(to right, #2F81F7 0%, #2F81F7 ${((demandMultiplier - 0.8) / 0.7) * 100}%, rgba(255, 255, 255, 0.12) ${((demandMultiplier - 0.8) / 0.7) * 100}%, rgba(255, 255, 255, 0.12) 100%)`
-              }}
               aria-label="Peak Demand Multiplier"
             />
             <div className="preset-pills-row">

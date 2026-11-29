@@ -2602,20 +2602,16 @@ body {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 24px;
-  min-height: 24px;
+  height: 18px;
+  min-height: 18px;
   background: transparent;
+  accent-color: var(--color-primary);
   border-radius: var(--radius-full);
   outline: none;
   cursor: pointer;
   margin: 2px 0;
   border: none;
   padding: 0;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.control-slider:hover {
-  border-color: rgba(56, 189, 248, 0.4);
 }
 
 .control-slider:focus-visible {
@@ -2626,69 +2622,66 @@ body {
 /* WebKit / Chromium Track & Thumb */
 .control-slider::-webkit-slider-runnable-track {
   width: 100%;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 4px;
+  background: var(--color-border-strong, rgba(148, 163, 184, 0.35));
   border-radius: var(--radius-full);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  border: none;
+  box-shadow: none;
 }
 
 .control-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 24px;
-  height: 24px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: var(--color-primary);
-  border: 2px solid #FFFFFF;
-  box-shadow: 0 0 8px rgba(47, 129, 247, 0.6), 0 2px 4px rgba(0, 0, 0, 0.5);
+  border: 2px solid var(--bg-surface, #FFFFFF);
+  box-shadow: none;
   cursor: pointer;
-  margin-top: -9px;
-  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s ease, background 0.15s ease;
+  margin-top: -5px;
+  transition: background-color 0.15s ease;
 }
 
 .control-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
-  background: #38BDF8;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.8), 0 2px 6px rgba(0, 0, 0, 0.6);
+  background: var(--color-primary-hover);
+  box-shadow: none;
 }
 
 .control-slider::-webkit-slider-thumb:active {
-  transform: scale(0.95);
-  background: #1D4ED8;
-  box-shadow: 0 0 6px rgba(47, 129, 247, 0.8);
+  background: var(--color-primary-active, #1D4ED8);
+  box-shadow: none;
 }
 
 /* Firefox Track & Thumb */
 .control-slider::-moz-range-track {
   width: 100%;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 4px;
+  background: var(--color-border-strong, rgba(148, 163, 184, 0.35));
   border-radius: var(--radius-full);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  border: none;
+  box-shadow: none;
 }
 
 .control-slider::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: var(--color-primary);
-  border: 2px solid #FFFFFF;
-  box-shadow: 0 0 8px rgba(47, 129, 247, 0.6), 0 2px 4px rgba(0, 0, 0, 0.5);
+  border: 2px solid var(--bg-surface, #FFFFFF);
+  box-shadow: none;
   cursor: pointer;
-  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s ease, background 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 
 .control-slider::-moz-range-thumb:hover {
-  transform: scale(1.15);
-  background: #38BDF8;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.8), 0 2px 6px rgba(0, 0, 0, 0.6);
+  background: var(--color-primary-hover);
+  box-shadow: none;
 }
 
 .control-slider::-moz-range-thumb:active {
-  transform: scale(0.95);
-  background: #1D4ED8;
+  background: var(--color-primary-active, #1D4ED8);
+  box-shadow: none;
 }
 
 .slider-hints {
@@ -2878,27 +2871,27 @@ body {
 }
 
 .preset-pill-btn {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--color-surface-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   border-radius: 100px;
   padding: 3px 10px;
   font-size: 11px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   font-family: var(--font-sans);
 }
 
 .preset-pill-btn:hover {
-  background: rgba(47, 129, 247, 0.12);
-  border-color: rgba(47, 129, 247, 0.35);
-  color: var(--color-primary-hover);
+  background: var(--color-surface-selected);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .preset-pill-btn.active {
-  background: rgba(47, 129, 247, 0.2);
+  background: var(--color-primary-subtle);
   border-color: var(--color-primary);
-  color: var(--color-text);
+  color: var(--color-primary);
   font-weight: 600;
 }
 
@@ -2908,9 +2901,9 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: rgba(47, 129, 247, 0.15);
-  border: 1px solid rgba(47, 129, 247, 0.4);
-  color: #58A6FF;
+  background: var(--color-primary-subtle);
+  border: 1px solid var(--color-primary);
+  color: var(--color-primary);
   border-radius: var(--radius-md);
   padding: 10px 16px;
   font-size: 12px;
@@ -4496,6 +4489,12 @@ body {
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-muted);
+}
+
+[data-theme="light"] .analytics-notice-box {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
 }
 
 /* Diurnal Profiles */
