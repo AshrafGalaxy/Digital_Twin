@@ -51,8 +51,6 @@ const ScenarioStudioView = lazyNamed(() => import('./components/views/ScenarioSt
 const RecommendationsView = lazyNamed(() => import('./components/views/RecommendationsView'), 'RecommendationsView');
 const SystemHealthView = lazyNamed(() => import('./components/views/SystemHealthView'), 'SystemHealthView');
 const PilotEvaluationView = lazyNamed(() => import('./components/views/PilotEvaluationView'), 'PilotEvaluationView');
-const ScenarioStudio = lazyNamed(() => import('./components/ScenarioStudio'), 'ScenarioStudio');
-const AdvisoryCenterModal = lazyNamed(() => import('./components/AdvisoryCenterModal'), 'AdvisoryCenterModal');
 const AdminProvisioningModal = lazyNamed(() => import('./components/admin/AdminProvisioningModal'), 'AdminProvisioningModal');
 const EntityDetailDrawer = lazyNamed(() => import('./components/EntityDetailDrawer'), 'EntityDetailDrawer');
 
@@ -256,8 +254,6 @@ export const App: React.FC = () => {
   const [wsConnected, setWsConnected] = useState<boolean>(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [currentMode, setCurrentMode] = useState<SourceMode>('SIMULATION');
-  const [isScenarioStudioOpen, setIsScenarioStudioOpen] = useState<boolean>(false);
-  const [isAdvisoryCenterOpen, setIsAdvisoryCenterOpen] = useState<boolean>(false);
   const [advisorySummary, setAdvisorySummary] = useState<AdvisorySummary | null>(null);
   const [currentEnvironment, setCurrentEnvironment] = useState<EnvironmentState | null>(null);
 
@@ -749,39 +745,6 @@ export const App: React.FC = () => {
         {activeTab === 'evaluation' && (
           <Suspense fallback={<ViewLoadingFallback label="Pilot Evaluation" />}>
             <PilotEvaluationView />
-          </Suspense>
-        )}
-
-        {/* Modals for Cross-View Quick Invocations */}
-        {isScenarioStudioOpen && (
-          <Suspense fallback={null}>
-            <ScenarioStudio
-              isOpen={isScenarioStudioOpen}
-              onClose={() => setIsScenarioStudioOpen(false)}
-            />
-          </Suspense>
-        )}
-
-        {isAdvisoryCenterOpen && (
-          <Suspense fallback={null}>
-            <AdvisoryCenterModal
-              isOpen={isAdvisoryCenterOpen}
-              onClose={() => {
-                setIsAdvisoryCenterOpen(false);
-                fetchAdvisorySummary().then(setAdvisorySummary).catch(() => null);
-              }}
-              onSelectEntity={(entityId) => {
-                const foundSeg = roadSegments.find(s => s.id === entityId);
-                const foundInter = intersections.find(i => i.id === entityId);
-                if (foundSeg) setSelectedEntity(foundSeg);
-                else if (foundInter) setSelectedEntity(foundInter);
-                setActiveTab('operations');
-              }}
-              onOpenScenarioStudio={() => {
-                setIsAdvisoryCenterOpen(false);
-                setActiveTab('scenarios');
-              }}
-            />
           </Suspense>
         )}
 

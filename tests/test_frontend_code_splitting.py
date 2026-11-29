@@ -39,8 +39,6 @@ LAZY_VIEW_NAMES = (
 )
 
 LAZY_OVERLAY_NAMES = (
-    "ScenarioStudio",
-    "AdvisoryCenterModal",
     "AdminProvisioningModal",
     "EntityDetailDrawer",
 )
