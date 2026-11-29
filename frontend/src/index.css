@@ -11420,7 +11420,7 @@ body {
   box-sizing: border-box;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 640px) {
   .desktop-viewport-guard {
     display: none !important;
   }

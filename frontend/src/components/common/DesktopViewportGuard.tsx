@@ -6,7 +6,7 @@ interface DesktopViewportGuardProps {
 }
 
 export const DesktopViewportGuard: React.FC<DesktopViewportGuardProps> = ({
-  minWidth = 1024
+  minWidth = 640
 }) => {
   const [isSmallScreen, setIsSmallScreen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
