@@ -682,6 +682,26 @@ SQLITE_TABLE_DDL = [
         source_mode TEXT NOT NULL DEFAULT 'SIMULATION',
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    """,
+    # 41. Study Area Topologies (TASK-11: Location-agnostic network onboarding)
+    """
+    CREATE TABLE IF NOT EXISTS study_area_topologies (
+        id TEXT PRIMARY KEY,
+        study_area_id TEXT NOT NULL REFERENCES study_areas(id),
+        version TEXT NOT NULL,
+        network_geojson TEXT NOT NULL,
+        sumo_net_file TEXT,
+        intersections_count INTEGER NOT NULL DEFAULT 0,
+        road_segments_count INTEGER NOT NULL DEFAULT 0,
+        is_verified BOOLEAN NOT NULL DEFAULT 0,
+        verification_layers_json TEXT NOT NULL DEFAULT '{}',
+        calibration_params_json TEXT NOT NULL DEFAULT '{}',
+        center_latitude REAL NOT NULL DEFAULT 0.0,
+        center_longitude REAL NOT NULL DEFAULT 0.0,
+        timezone TEXT NOT NULL DEFAULT 'UTC',
+        status TEXT NOT NULL DEFAULT 'UNVERIFIED_IMPORT',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
     """
 ]
 
@@ -723,7 +743,8 @@ SQLITE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_road_segments_to_intersection ON road_segments (to_intersection);",
     "CREATE INDEX IF NOT EXISTS idx_sensors_linked_segment ON sensors (linked_segment_id);",
     "CREATE INDEX IF NOT EXISTS idx_sensors_study_area ON sensors (study_area_id);",
-    "CREATE INDEX IF NOT EXISTS idx_solar_forecasts_array_time ON solar_pv_forecasts (array_id, target_timestamp DESC);"
+    "CREATE INDEX IF NOT EXISTS idx_solar_forecasts_array_time ON solar_pv_forecasts (array_id, target_timestamp DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_study_area_topologies_area ON study_area_topologies (study_area_id, created_at DESC);"
 ]
 
 

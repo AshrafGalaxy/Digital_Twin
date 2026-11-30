@@ -24,6 +24,7 @@ from .endpoints import (
     state,
     stream,
     study_area,
+    study_areas,
     traffic,
 )
 
@@ -35,6 +36,7 @@ api_v1_router.include_router(inquiries.router, prefix="/inquiries", tags=["Inqui
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(canonical_resources.router)
 api_v1_router.include_router(study_area.router)
+api_v1_router.include_router(study_areas.router)
 api_v1_router.include_router(assets.router)
 api_v1_router.include_router(spatial.router)
 api_v1_router.include_router(state.router)

@@ -695,4 +695,24 @@ CREATE TABLE IF NOT EXISTS replay_sessions (
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 41. Study Area Topologies (TASK-11: Location-agnostic network onboarding)
+CREATE TABLE IF NOT EXISTS study_area_topologies (
+    id VARCHAR(128) PRIMARY KEY,
+    study_area_id VARCHAR(128) NOT NULL REFERENCES study_areas(id),
+    version VARCHAR(64) NOT NULL,
+    network_geojson TEXT NOT NULL,
+    sumo_net_file VARCHAR(255),
+    intersections_count INTEGER NOT NULL DEFAULT 0,
+    road_segments_count INTEGER NOT NULL DEFAULT 0,
+    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    verification_layers_json TEXT NOT NULL DEFAULT '{}',
+    calibration_params_json TEXT NOT NULL DEFAULT '{}',
+    center_latitude DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    center_longitude DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
+    status VARCHAR(64) NOT NULL DEFAULT 'UNVERIFIED_IMPORT',
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_study_area_topologies_area ON study_area_topologies (study_area_id, created_at DESC);
+
 
