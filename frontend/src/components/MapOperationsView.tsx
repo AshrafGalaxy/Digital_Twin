@@ -5,10 +5,10 @@ import type {
   MapLayerMouseEvent as MapboxMapLayerMouseEvent,
   Marker as MapboxMarker
 } from 'mapbox-gl';
-import { Map, Globe, TableProperties, Satellite, Compass, Zap } from 'lucide-react';
+import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw } from 'lucide-react';
 
 type MapboxModule = typeof import('mapbox-gl')['default'];
-import { EntityCurrentState, IntersectionAsset, RoadSegmentAsset } from '../types/twin';
+import { EntityCurrentState, IntersectionAsset, RoadSegmentAsset, StudyAreaTopology } from '../types/twin';
 import { ProvenanceBadge } from './ProvenanceBadge';
 import { ViewLoadingFallback } from './common/ViewLoadingFallback';
 import { WebGLRecoveryOverlay } from './common/WebGLRecoveryOverlay';
@@ -22,7 +22,9 @@ const CesiumCorridorViewer = React.lazy(() =>
 
 interface MapOperationsViewProps {
   studyAreaGeoJson: any;
+  activeStudyArea?: StudyAreaTopology | null;
   focusCenter?: [number, number] | null;
+  onResetStudyArea?: () => void;
   roadSegments: RoadSegmentAsset[];
   intersections: IntersectionAsset[];
   liveStates: Record<string, EntityCurrentState>;
@@ -244,9 +246,57 @@ const createFlowArrowImage = (): ImageData | null => {
   return ctx.getImageData(0, 0, 24, 24);
 };
 
+const computeGeoJsonBounds = (geojson: any): [[number, number], [number, number]] | null => {
+  if (!geojson) return null;
+  const coords: Array<[number, number]> = [];
+  const pushCoord = (c: any) => {
+    if (Array.isArray(c) && c.length >= 2 && typeof c[0] === 'number' && typeof c[1] === 'number') {
+      coords.push([c[0], c[1]]);
+    }
+  };
+  const walkGeom = (geom: any) => {
+    if (!geom) return;
+    if (geom.type === 'Point') pushCoord(geom.coordinates);
+    else if (geom.type === 'LineString' || geom.type === 'MultiPoint') geom.coordinates?.forEach(pushCoord);
+    else if (geom.type === 'Polygon' || geom.type === 'MultiLineString') geom.coordinates?.forEach((ring: any) => ring?.forEach(pushCoord));
+    else if (geom.type === 'MultiPolygon') geom.coordinates?.forEach((poly: any) => poly?.forEach((ring: any) => ring?.forEach(pushCoord)));
+  };
+  if (geojson.type === 'FeatureCollection' && Array.isArray(geojson.features)) {
+    geojson.features.forEach((f: any) => walkGeom(f?.geometry));
+  } else if (geojson.type === 'Feature') {
+    walkGeom(geojson.geometry);
+  } else {
+    walkGeom(geojson);
+  }
+  if (coords.length === 0) return null;
+  let minLng = coords[0][0];
+  let maxLng = coords[0][0];
+  let minLat = coords[0][1];
+  let maxLat = coords[0][1];
+  coords.forEach(([lng, lat]) => {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  });
+  if (maxLng - minLng < 0.004) {
+    const mid = (minLng + maxLng) / 2;
+    minLng = mid - 0.004;
+    maxLng = mid + 0.004;
+  }
+  if (maxLat - minLat < 0.004) {
+    const mid = (minLat + maxLat) / 2;
+    minLat = mid - 0.004;
+    maxLat = mid + 0.004;
+  }
+  return [[minLng, minLat], [maxLng, maxLat]];
+};
+
 export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   studyAreaGeoJson,
+  activeStudyArea = null,
   focusCenter,
+  onResetStudyArea,
   roadSegments,
   intersections,
   liveStates,
@@ -269,6 +319,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   const [mapLoaded, setMapLoaded] = useState<boolean>(false);
   const [webglContextLost, setWebglContextLost] = useState<boolean>(false);
   const [mapRebuildNonce, setMapRebuildNonce] = useState<number>(0);
+  const wasCustomPreviewRef = useRef<boolean>(false);
   const savedCameraRef = useRef<{
     center: [number, number];
     zoom: number;
@@ -338,20 +389,30 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
             ? MAPBOX_STYLES.dark
             : MAPBOX_STYLES.streets;
         const savedCam = savedCameraRef.current;
+        const hasExternalFocus = Boolean(activeStudyArea || focusCenter);
+        const derivedBounds = hasExternalFocus ? computeGeoJsonBounds(studyAreaGeoJson) : null;
+        const fallbackCenter: [number, number] = derivedBounds
+          ? [
+              (derivedBounds[0][0] + derivedBounds[1][0]) / 2,
+              (derivedBounds[0][1] + derivedBounds[1][1]) / 2
+            ]
+          : [73.9220, 18.5615];
 
         const newMap = new mapboxgl.Map({
           container: mapContainer.current,
           style: initialStyle,
-          center: savedCam?.center ?? [73.9220, 18.5615], // Corridor midpoint
-          zoom: savedCam?.zoom ?? 15.0,
-          pitch: savedCam?.pitch ?? 36, // 36-degree cinematic 3D perspective
-          bearing: savedCam?.bearing ?? -10, // Alignment with Nagar Road arterial
+          center: focusCenter ?? (hasExternalFocus ? fallbackCenter : savedCam?.center ?? [73.9220, 18.5615]),
+          zoom: hasExternalFocus ? 14.0 : (savedCam?.zoom ?? 15.0),
+          pitch: hasExternalFocus ? 20 : (savedCam?.pitch ?? 36),
+          bearing: hasExternalFocus ? 0 : (savedCam?.bearing ?? -10),
           maxZoom: 20,
-          minZoom: 13.0,
-          maxBounds: [
-            [73.890, 18.535], // Southwest coordinates (locks camera to corridor vicinity)
-            [73.955, 18.585]  // Northeast coordinates
-          ],
+          minZoom: hasExternalFocus ? 2.0 : 13.0,
+          maxBounds: hasExternalFocus
+            ? undefined
+            : [
+                [73.890, 18.535],
+                [73.955, 18.585]
+              ],
           attributionControl: false
         });
 
@@ -367,7 +428,11 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           // Graceful fallback if token is invalid or network issues occur
           if (e?.error && (e.error as any).status === 401) {
             console.warn('Mapbox authorization failed, falling back to open vector style:', e.error);
-            newMap.setStyle('https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
+            newMap.setStyle(
+              currentTheme === 'light'
+                ? 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
+                : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+            );
           }
         });
 
@@ -544,6 +609,8 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         ]
       };
 
+      const isCustomPreview = Boolean(activeStudyArea);
+
       if (!currentMap.getSource('corridor-inverse-mask')) {
         currentMap.addSource('corridor-inverse-mask', {
           type: 'geojson',
@@ -555,6 +622,9 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           id: 'corridor-perimeter-glow',
           type: 'line',
           source: 'corridor-inverse-mask',
+          layout: {
+            visibility: isCustomPreview ? 'none' : 'visible'
+          },
           paint: {
             'line-color': '#06B6D4',
             'line-width': 2.5,
@@ -562,6 +632,8 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
             'line-opacity': 0.95
           }
         });
+      } else if (currentMap.getLayer('corridor-perimeter-glow')) {
+        currentMap.setLayoutProperty('corridor-perimeter-glow', 'visibility', isCustomPreview ? 'none' : 'visible');
       }
 
       // 1. Add Study Area Boundary / Imported Topology Source and Layers
@@ -578,7 +650,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           filter: ['==', ['geometry-type'], 'Polygon'],
           paint: {
             'fill-color': '#1F6FEB',
-            'fill-opacity': 0.04
+            'fill-opacity': 0.08
           }
         });
 
@@ -586,11 +658,11 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           id: 'study-area-line',
           type: 'line',
           source: 'study-area',
-          filter: ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'LineString']],
+          filter: ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'LineString'], ['==', ['geometry-type'], 'MultiLineString']],
           paint: {
-            'line-color': '#388BFD',
-            'line-width': 2.5,
-            'line-opacity': 0.85
+            'line-color': currentTheme === 'light' ? '#006B6F' : '#38BDF8',
+            'line-width': 3.5,
+            'line-opacity': 0.92
           }
         });
 
@@ -600,10 +672,28 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           source: 'study-area',
           filter: ['==', ['geometry-type'], 'Point'],
           paint: {
-            'circle-radius': 6,
+            'circle-radius': 7,
             'circle-color': '#10B981',
             'circle-stroke-color': '#FFFFFF',
-            'circle-stroke-width': 1.5
+            'circle-stroke-width': 2
+          }
+        });
+
+        currentMap.addLayer({
+          id: 'study-area-point-labels',
+          type: 'symbol',
+          source: 'study-area',
+          filter: ['==', ['geometry-type'], 'Point'],
+          layout: {
+            'text-field': ['coalesce', ['get', 'name'], ['get', 'id'], 'Node'],
+            'text-size': 12,
+            'text-offset': [0, 1.35],
+            'text-anchor': 'top'
+          },
+          paint: {
+            'text-color': currentTheme === 'light' ? '#0F172A' : '#F8FAFC',
+            'text-halo-color': currentTheme === 'light' ? '#FFFFFF' : '#09090B',
+            'text-halo-width': 1.5
           }
         });
       } else if (studyAreaGeoJson && currentMap.getSource('study-area')) {
@@ -1097,11 +1187,41 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         }
       }
 
-      // 5. Add Signalized Intersection Markers (Navigation Chowk Badges & Pulsing Halos)
+      // Toggle reference corridor layers cleanly when previewing a custom imported study area
+      const refLayerIds = [
+        'secondary-streets-layer',
+        'road-segments-asphalt',
+        'road-segments-casing',
+        'road-segments-fill',
+        'road-segments-divider-left',
+        'road-segments-divider-right',
+        'road-segments-flow-arrows',
+        'intersection-stoplines-casing',
+        'intersection-stoplines-bar',
+        'junction-boxes-fill',
+        'junction-boxes-outline',
+        'zebra-crossings-stripes'
+      ];
+      refLayerIds.forEach((layerId) => {
+        if (currentMap.getLayer(layerId)) {
+          currentMap.setLayoutProperty(layerId, 'visibility', isCustomPreview ? 'none' : 'visible');
+        }
+      });
+      if (currentMap.getLayer('corridor-buildings-2d-fill')) {
+        currentMap.setLayoutProperty('corridor-buildings-2d-fill', 'visibility', isCustomPreview || is3DMode ? 'none' : 'visible');
+      }
+      if (currentMap.getLayer('corridor-buildings-2d-line')) {
+        currentMap.setLayoutProperty('corridor-buildings-2d-line', 'visibility', isCustomPreview || is3DMode ? 'none' : 'visible');
+      }
+      if (currentMap.getLayer('corridor-buildings-extrusion')) {
+        currentMap.setLayoutProperty('corridor-buildings-extrusion', 'visibility', !isCustomPreview && is3DMode ? 'visible' : 'none');
+      }
+
+      // 5. Add Signalized Intersection Markers (Reference Corridor Only)
       markersRef.current.forEach(m => m.remove());
       markersRef.current = [];
       const mapboxgl = mapboxRef.current;
-      if (!mapboxgl) return;
+      if (!mapboxgl || isCustomPreview) return;
 
       intersections.forEach(ix => {
         const isSelected = selectedEntity?.id === ix.id;
@@ -1174,15 +1294,42 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
     return () => {
       currentMap.off('styledata', onMapLoad);
     };
-  }, [mapLoaded, styleRevision, studyAreaGeoJson, roadSegments, intersections, liveStates, selectedEntity, compareEntity, onSelectEntity, onSelectCompareEntity, is3DMode, currentTheme, corridorGeoJson]);
+  }, [mapLoaded, styleRevision, studyAreaGeoJson, activeStudyArea, roadSegments, intersections, liveStates, selectedEntity, compareEntity, onSelectEntity, onSelectCompareEntity, is3DMode, currentTheme, corridorGeoJson]);
 
   useEffect(() => {
     const currentMap = map.current;
-    if (!currentMap || !mapLoaded || !focusCenter) return;
-    if (typeof currentMap.flyTo === 'function') {
-      currentMap.flyTo({ center: focusCenter, zoom: 14.5, essential: true });
+    if (!currentMap || !mapLoaded) return;
+
+    const hasExternalFocus = Boolean(activeStudyArea || focusCenter);
+    if (typeof currentMap.setMaxBounds === 'function') {
+      currentMap.setMaxBounds(
+        (hasExternalFocus
+          ? null
+          : [
+              [73.890, 18.535],
+              [73.955, 18.585]
+            ]) as any
+      );
     }
-  }, [mapLoaded, focusCenter]);
+    if (typeof currentMap.setMinZoom === 'function') {
+      currentMap.setMinZoom(hasExternalFocus ? 2.0 : 13.0);
+    }
+
+    if (hasExternalFocus) {
+      wasCustomPreviewRef.current = true;
+      const bounds = computeGeoJsonBounds(studyAreaGeoJson);
+      if (bounds && typeof currentMap.fitBounds === 'function') {
+        currentMap.fitBounds(bounds, { padding: 80, maxZoom: 15.5, pitch: 20, duration: 900 });
+      } else if (focusCenter && typeof currentMap.flyTo === 'function') {
+        currentMap.flyTo({ center: focusCenter, zoom: 14.5, pitch: 20, bearing: 0, essential: true });
+      }
+    } else if (wasCustomPreviewRef.current) {
+      wasCustomPreviewRef.current = false;
+      if (typeof currentMap.flyTo === 'function') {
+        currentMap.flyTo({ center: [73.9220, 18.5615], zoom: 15.0, pitch: 36, bearing: -10, essential: true });
+      }
+    }
+  }, [mapLoaded, focusCenter, activeStudyArea, studyAreaGeoJson]);
 
   const setViewMode = (mode: '2d' | '3d' | 'table') => {
     if (mode === 'table') {
@@ -1210,6 +1357,28 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
 
   return (
     <div className="map-view-wrapper" style={{ position: 'relative', width: '100%', height: '100%' }}>
+      {activeStudyArea && !isTableView && (
+        <div className="study-area-preview-banner" role="status">
+          <span className="study-area-preview-badge">
+            Imported Topology: {activeStudyArea.studyAreaId}
+          </span>
+          <span style={{ color: 'var(--color-text-secondary)', fontSize: '11px' }}>
+            {activeStudyArea.intersectionsCount} nodes / {activeStudyArea.roadSegmentsCount} links
+          </span>
+          {onResetStudyArea && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ height: '26px', padding: '2px 10px', fontSize: '11px' }}
+              onClick={onResetStudyArea}
+            >
+              <RotateCcw size={12} />
+              <span>Reset to Reference Pilot</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 2D MapLibre Canvas */}
       <div
         ref={mapContainer}

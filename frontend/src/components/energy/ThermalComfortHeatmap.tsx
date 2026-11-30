@@ -247,36 +247,33 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
   };
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-lg shadow-xl overflow-hidden text-slate-100 flex flex-col">
+    <div className="thermal-card">
       {/* Top Header & Facility Selector */}
-      <div className="bg-slate-950 px-6 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <Thermometer className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-lg font-bold text-slate-100 tracking-wide">
-              Facility Thermal Comfort & Dynamic Setback Heatmap
+      <div className="thermal-header">
+        <div className="thermal-title-group">
+          <div className="thermal-title-row">
+            <Thermometer size={18} color="var(--color-success)" />
+            <h2 className="thermal-title">
+              Facility Thermal Comfort &amp; Dynamic Setback Heatmap
             </h2>
-            <span className="px-2.5 py-0.5 text-xs font-semibold rounded bg-indigo-900/60 text-indigo-300 border border-indigo-700/60 uppercase tracking-wider">
+            <span className="provenance-badge badge-simulation">
               {sourceMode}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="thermal-subtitle">
             Lumped-capacitance 2R-2C ETP thermal network, occupancy sensing, and ASHRAE 55 statutory comfort compliance.
           </p>
         </div>
 
         {/* Facility Selector Buttons */}
-        <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-lg border border-slate-800">
-          <Building2 className="w-4 h-4 text-slate-400 ml-1" />
+        <div className="thermal-facility-tabs">
+          <Building2 size={15} color="var(--color-text-muted)" style={{ marginLeft: '4px' }} />
           {FACILITIES.map((fac, idx) => (
             <button
               key={fac.facilityId}
+              type="button"
               onClick={() => setSelectedFacilityIdx(idx)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                selectedFacilityIdx === idx
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
+              className={`preset-pill-btn ${selectedFacilityIdx === idx ? 'active' : ''}`}
             >
               {fac.name.split(' ')[0]}
             </button>
@@ -284,58 +281,68 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        <div className="thermal-actions">
           <button
+            type="button"
             onClick={handleAdvanceStep}
             disabled={isAdvancing}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 rounded-md border border-slate-700 transition-colors disabled:opacity-50"
+            className="btn btn-secondary btn-sm"
             title="Advance 2R-2C simulation by 15 minutes"
           >
-            <Play className={`w-3.5 h-3.5 text-emerald-400 ${isAdvancing ? 'animate-spin' : ''}`} />
+            <Play size={13} color="var(--color-success)" className={isAdvancing ? 'animate-spin' : ''} />
             <span>{isAdvancing ? 'Stepping...' : 'Advance (15m)'}</span>
           </button>
 
           <button
+            type="button"
             onClick={handleOpenPrecooling}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600/30 hover:bg-indigo-600/40 text-xs font-medium text-indigo-200 rounded-md border border-indigo-500/50 transition-colors"
+            className="btn btn-primary btn-sm"
             title="Simulate 24-hour diurnal pre-cooling strategy"
           >
-            <Zap className="w-3.5 h-3.5 text-indigo-400" />
+            <Zap size={13} />
             <span>Pre-Cooling (24h)</span>
           </button>
 
           <button
+            type="button"
             onClick={loadZones}
             disabled={isLoading}
-            className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-md border border-slate-800 transition-colors"
+            className="btn btn-secondary btn-sm"
             title="Refresh thermal telemetry"
+            aria-label="Refresh thermal telemetry"
           >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
+            <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
       {/* Main Grid: Left Floorplate Heatmap SVG, Right Telemetry & 2R-2C Inspection Card */}
-      <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Floorplate Heatmap Canvas (8 Cols) */}
-        <div className="lg:col-span-8 flex flex-col bg-slate-950 p-4 rounded-xl border border-slate-800 shadow-inner">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-800">
-            <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-emerald-400" />
-              <span className="text-sm font-semibold text-slate-200">{activeFacility.name}</span>
-              <span className="text-xs text-slate-400 font-mono">({activeFacility.floorLabel})</span>
+      <div className="thermal-body-grid">
+        {/* Floorplate Heatmap Canvas */}
+        <div className="thermal-panel-box">
+          <div className="thermal-panel-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <Layers size={15} color="var(--color-success)" />
+              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text)' }}>
+                {activeFacility.name}
+              </span>
+              <span className="font-mono" style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                ({activeFacility.floorLabel})
+              </span>
             </div>
-            <div className="text-xs text-slate-400 font-mono">
+            <div className="font-mono" style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
               Total Area: {activeFacility.totalAreaSqm.toLocaleString()} m²
             </div>
           </div>
 
           {/* Floorplan Vector SVG Canvas */}
-          <div className="relative w-full aspect-[900/440] bg-slate-900/90 rounded-lg overflow-hidden border border-slate-800/80">
+          <div className="thermal-svg-frame">
             <svg
               viewBox="0 0 900 440"
-              className="w-full h-full select-none"
+              className="thermal-svg-canvas"
               xmlns="http://www.w3.org/2000/svg"
+              role="img"
+              aria-label={`${activeFacility.name} thermal comfort floorplan`}
             >
               {/* Floorplate Boundary Outline */}
               <rect
@@ -345,27 +352,32 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                 height="400"
                 rx="12"
                 fill="none"
-                stroke="#334155"
+                stroke="var(--color-border-strong)"
                 strokeWidth="2"
                 strokeDasharray="6 4"
               />
 
               {/* Architectural Grid Markers */}
-              <line x1="20" y1="210" x2="880" y2="210" stroke="#1E293B" strokeWidth="1" strokeDasharray="3 3" />
-              <line x1="400" y1="20" x2="400" y2="420" stroke="#1E293B" strokeWidth="1" strokeDasharray="3 3" />
-              <line x1="650" y1="20" x2="650" y2="420" stroke="#1E293B" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="20" y1="210" x2="880" y2="210" stroke="var(--color-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="400" y1="20" x2="400" y2="420" stroke="var(--color-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="650" y1="20" x2="650" y2="420" stroke="var(--color-border)" strokeWidth="1" strokeDasharray="3 3" />
 
               {/* Sub-Zone Polygons */}
-              {activeFacility.subZones.map(sub => {
+              {activeFacility.subZones.map((sub) => {
                 const metrics = getSubZoneMetrics(sub.id, sub.isPrimary, sub.nominalOccupants, sub.areaSqm);
                 const colorConfig = getZoneFillColor(metrics.tempC);
                 const isSelected = selectedZoneId === sub.id;
                 const isHovered = hoveredZoneId === sub.id;
+                const isSetback = metrics.mode === 'DYNAMIC_SETBACK';
+                const shortName =
+                  sub.width <= 190 && sub.name.length > 22
+                    ? `${sub.name.slice(0, 20)}...`
+                    : sub.name;
 
                 return (
                   <g
                     key={sub.id}
-                    className="cursor-pointer transition-all duration-200"
+                    style={{ cursor: 'pointer' }}
                     onClick={() => setSelectedZoneId(sub.id)}
                     onMouseEnter={() => setHoveredZoneId(sub.id)}
                     onMouseLeave={() => setHoveredZoneId(null)}
@@ -378,123 +390,98 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                       height={sub.height}
                       rx="8"
                       fill={colorConfig.fill}
-                      stroke={isSelected ? '#38BDF8' : isHovered ? '#94A3B8' : colorConfig.stroke}
-                      strokeWidth={isSelected ? '3' : '1.5'}
+                      stroke={isSelected ? 'var(--color-primary)' : isHovered ? 'var(--color-text-muted)' : colorConfig.stroke}
+                      strokeWidth={isSelected ? 3 : 1.5}
                     />
 
-                    {/* Zone Name Label */}
+                    {/* Row 1: Zone Name & Floor Area */}
                     <text
-                      x={sub.x + 16}
-                      y={sub.y + 28}
-                      fill="#F8FAFC"
-                      fontSize="13"
-                      fontWeight="600"
-                      className="font-sans"
+                      x={sub.x + 14}
+                      y={sub.y + 24}
+                      fill="var(--color-text)"
+                      fontSize="12.5"
+                      fontWeight="700"
                     >
-                      {sub.name}
+                      {shortName}
                     </text>
 
-                    {/* Area & Floor Badge */}
                     <text
-                      x={sub.x + 16}
-                      y={sub.y + 46}
-                      fill="#94A3B8"
+                      x={sub.x + 14}
+                      y={sub.y + 41}
+                      fill="var(--color-text-muted)"
                       fontSize="11"
-                      className="font-mono"
+                      fontFamily="var(--font-mono)"
                     >
                       {sub.areaSqm.toLocaleString()} m²
                     </text>
 
-                    {/* Indoor Temperature Readout */}
+                    {/* Row 2: Indoor Temperature Readout */}
                     <text
-                      x={sub.x + 16}
-                      y={sub.y + 86}
+                      x={sub.x + 14}
+                      y={sub.y + 76}
                       fill={colorConfig.stroke}
-                      fontSize="26"
+                      fontSize="24"
                       fontWeight="700"
-                      className="font-mono"
+                      fontFamily="var(--font-mono)"
                     >
                       {metrics.tempC.toFixed(1)}°C
                     </text>
 
-                    {/* Occupancy Count Pill Badge */}
+                    {/* Row 3: Compact Setback / Comfort Badge */}
+                    <g>
+                      <rect
+                        x={sub.x + 14}
+                        y={sub.y + 88}
+                        width={isSetback ? 116 : 102}
+                        height="20"
+                        rx="4"
+                        fill={isSetback ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)'}
+                        stroke={isSetback ? '#F59E0B' : '#10B981'}
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={sub.x + 21}
+                        y={sub.y + 102}
+                        fill={isSetback ? 'var(--color-warning)' : 'var(--color-success)'}
+                        fontSize="10"
+                        fontWeight="700"
+                        fontFamily="var(--font-mono)"
+                      >
+                        {isSetback ? 'SETBACK (+2.5°C)' : 'COMFORT MODE'}
+                      </text>
+                    </g>
+
+                    {/* Row 4: Occupancy Pill & Right-Aligned CO2 Tag */}
                     <rect
-                      x={sub.x + 16}
-                      y={sub.y + sub.height - 48}
-                      width="100"
-                      height="24"
+                      x={sub.x + 14}
+                      y={sub.y + sub.height - 34}
+                      width="78"
+                      height="22"
                       rx="4"
-                      fill="#0F172A"
-                      stroke="#334155"
+                      fill="var(--color-surface)"
+                      stroke="var(--color-border-strong)"
                       strokeWidth="1"
                     />
                     <text
-                      x={sub.x + 28}
-                      y={sub.y + sub.height - 32}
-                      fill="#CBD5E1"
-                      fontSize="11"
-                      fontWeight="500"
+                      x={sub.x + 53}
+                      y={sub.y + sub.height - 19}
+                      textAnchor="middle"
+                      fill="var(--color-text)"
+                      fontSize="10.5"
+                      fontWeight="600"
+                      fontFamily="var(--font-mono)"
                     >
                       {metrics.occupants} pax
                     </text>
 
-                    {/* Setback / Comfort State Badge */}
-                    {metrics.mode === 'DYNAMIC_SETBACK' ? (
-                      <g>
-                        <rect
-                          x={sub.x + sub.width - 130}
-                          y={sub.y + 16}
-                          width="118"
-                          height="22"
-                          rx="4"
-                          fill="rgba(245, 158, 11, 0.20)"
-                          stroke="#F59E0B"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={sub.x + sub.width - 122}
-                          y={sub.y + 31}
-                          fill="#FBBF24"
-                          fontSize="9.5"
-                          fontWeight="700"
-                          className="font-mono uppercase tracking-wider"
-                        >
-                          SETBACK (+2.5°C)
-                        </text>
-                      </g>
-                    ) : (
-                      <g>
-                        <rect
-                          x={sub.x + sub.width - 105}
-                          y={sub.y + 16}
-                          width="93"
-                          height="22"
-                          rx="4"
-                          fill="rgba(16, 185, 129, 0.20)"
-                          stroke="#10B981"
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={sub.x + sub.width - 97}
-                          y={sub.y + 31}
-                          fill="#34D399"
-                          fontSize="9.5"
-                          fontWeight="700"
-                          className="font-mono uppercase tracking-wider"
-                        >
-                          COMFORT MODE
-                        </text>
-                      </g>
-                    )}
-
-                    {/* NDIR CO2 Concentration Tag */}
                     <text
-                      x={sub.x + sub.width - 85}
-                      y={sub.y + sub.height - 32}
-                      fill={metrics.co2 > 1000 ? '#EF4444' : '#94A3B8'}
-                      fontSize="11"
+                      x={sub.x + sub.width - 14}
+                      y={sub.y + sub.height - 19}
+                      textAnchor="end"
+                      fill={metrics.co2 > 1000 ? 'var(--color-danger)' : 'var(--color-text-secondary)'}
+                      fontSize="10.5"
                       fontWeight="600"
-                      className="font-mono"
+                      fontFamily="var(--font-mono)"
                     >
                       {metrics.co2} ppm
                     </text>
@@ -505,43 +492,45 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
           </div>
 
           {/* ASHRAE 55 Color Legend Bar */}
-          <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-3">
-            <span className="font-semibold text-slate-300">ASHRAE 55 Comfort Envelope Legend:</span>
-            <div className="flex items-center gap-4 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-cyan-500/80 border border-cyan-400" />
+          <div className="thermal-legend-bar">
+            <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+              ASHRAE 55 Comfort Envelope Legend:
+            </span>
+            <div className="thermal-legend-items">
+              <div className="thermal-legend-item">
+                <span className="thermal-legend-dot" style={{ backgroundColor: '#06B6D4' }} />
                 <span>Cold Drift (&lt;22.0°C)</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-emerald-500/80 border border-emerald-400" />
+              <div className="thermal-legend-item">
+                <span className="thermal-legend-dot" style={{ backgroundColor: '#10B981' }} />
                 <span>Optimal Comfort (22.0°C - 24.5°C)</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-amber-500/80 border border-amber-400" />
+              <div className="thermal-legend-item">
+                <span className="thermal-legend-dot" style={{ backgroundColor: '#F59E0B' }} />
                 <span>Dynamic Setback (24.5°C - 26.5°C)</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-rose-500/80 border border-rose-400" />
+              <div className="thermal-legend-item">
+                <span className="thermal-legend-dot" style={{ backgroundColor: '#EF4444' }} />
                 <span>Discomfort Violation (&gt;26.5°C)</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Zone Inspection & 2R-2C Physics Drawer (4 Cols) */}
-        <div className="lg:col-span-4 flex flex-col gap-4">
+        {/* Right Column: Zone Inspection & 2R-2C Physics Drawer */}
+        <div className="thermal-sidebar">
           {/* Card: Instantaneous Zone Telemetry */}
-          <div className="bg-slate-950 p-5 rounded-xl border border-slate-800 shadow-md">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-slate-100">Zone Telemetry</h3>
+          <div className="thermal-panel-box">
+            <div className="thermal-panel-head" style={{ marginBottom: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Activity size={15} color="var(--color-success)" />
+                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--color-text)' }}>
+                  Zone Telemetry
+                </h3>
               </div>
               <span
-                className={`px-2 py-0.5 text-xs font-bold rounded font-mono ${
-                  activeZoneState.ashrae55Compliant
-                    ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700/60'
-                    : 'bg-rose-900/60 text-rose-300 border border-rose-700/60'
+                className={`provenance-badge ${
+                  activeZoneState.ashrae55Compliant ? 'badge-live' : 'badge-invalid'
                 }`}
               >
                 {activeZoneState.ashrae55Compliant ? 'ASHRAE 55 COMPLIANT' : 'COMFORT VIOLATION'}
@@ -549,58 +538,60 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             </div>
 
             {/* Temperature Metrics */}
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                <div className="text-xs text-slate-400 flex items-center gap-1">
-                  <Thermometer className="w-3.5 h-3.5 text-sky-400" />
+            <div className="thermal-stat-grid">
+              <div className="thermal-stat-tile">
+                <div className="thermal-stat-label">
+                  <Thermometer size={13} color="var(--color-info)" />
                   <span>Indoor Air (T_in)</span>
                 </div>
-                <div className="text-xl font-bold font-mono text-slate-100 mt-1">
+                <div className="thermal-stat-value">
                   {activeZoneState.currentTempC.toFixed(1)}°C
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Air Node State</div>
+                <div className="thermal-stat-sub">Air Node State</div>
               </div>
 
-              <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
-                <div className="text-xs text-slate-400 flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5 text-amber-400" />
+              <div className="thermal-stat-tile">
+                <div className="thermal-stat-label">
+                  <Building2 size={13} color="var(--color-warning)" />
                   <span>Envelope (T_env)</span>
                 </div>
-                <div className="text-xl font-bold font-mono text-slate-100 mt-1">
+                <div className="thermal-stat-value">
                   {activeZoneState.envelopeTempC.toFixed(1)}°C
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Concrete Thermal Mass</div>
+                <div className="thermal-stat-sub">Concrete Thermal Mass</div>
               </div>
             </div>
 
             {/* Occupancy and Air Quality */}
-            <div className="mt-3 bg-slate-900 p-3 rounded-lg border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-indigo-400" />
+            <div className="thermal-detail-block">
+              <div className="thermal-detail-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <Users size={13} color="var(--color-primary)" />
                   Occupants Count:
                 </span>
-                <span className="font-bold font-mono text-slate-200">
+                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-text)' }}>
                   {activeZoneState.occupantCount} pax
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Occupancy Density:</span>
-                <span className="font-mono text-slate-300">
+              <div className="thermal-detail-row">
+                <span>Occupancy Density:</span>
+                <span className="font-mono" style={{ color: 'var(--color-text)' }}>
                   {activeZoneState.occupancyDensityPaxSqm.toFixed(3)} pax/m²
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 flex items-center gap-1.5">
-                  <Wind className="w-3.5 h-3.5 text-teal-400" />
+              <div className="thermal-detail-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <Wind size={13} color="var(--color-info)" />
                   NDIR CO2 Sensor:
                 </span>
                 <span
-                  className={`font-bold font-mono ${
-                    activeZoneState.co2Ppm > 1000 ? 'text-rose-400' : 'text-emerald-400'
-                  }`}
+                  className="font-mono"
+                  style={{
+                    fontWeight: 700,
+                    color: activeZoneState.co2Ppm > 1000 ? 'var(--color-danger)' : 'var(--color-success)'
+                  }}
                 >
                   {activeZoneState.co2Ppm.toFixed(0)} ppm
                 </span>
@@ -608,92 +599,107 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             </div>
 
             {/* Operating Mode and Setback Status */}
-            <div className="mt-3 bg-slate-900 p-3 rounded-lg border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">HVAC Control Mode:</span>
-                <span className="font-bold text-xs uppercase px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-mono">
+            <div className="thermal-detail-block">
+              <div className="thermal-detail-row">
+                <span>HVAC Control Mode:</span>
+                <span
+                  className="font-mono"
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '4px',
+                    background: 'var(--color-surface-subtle)',
+                    border: '1px solid var(--color-border-strong)',
+                    color: 'var(--color-warning)'
+                  }}
+                >
                   {activeZoneState.hvacMode}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Target Comfort Setpoint:</span>
-                <span className="font-bold font-mono text-slate-200">
+              <div className="thermal-detail-row">
+                <span>Target Comfort Setpoint:</span>
+                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-text)' }}>
                   {activeZoneState.nominalSetpointC.toFixed(1)}°C
                 </span>
               </div>
 
               {activeZoneState.hvacMode === 'DYNAMIC_SETBACK' && (
-                <div className="p-2 rounded bg-amber-950/40 border border-amber-800/60 text-xs text-amber-300 flex items-start gap-2">
-                  <Leaf className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                <div className="thermal-setback-callout">
+                  <Leaf size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
                   <div>
-                    <span className="font-semibold">Dynamic Setback Active (+2.5°C):</span>
-                    <p className="text-[11px] text-amber-200/80 mt-0.5">
-                      Density &lt; 0.10 pax/m² triggered setback. Chiller throttled, saving 18% electrical demand.
-                    </p>
+                    <div style={{ fontWeight: 700 }}>Dynamic Setback Active (+2.5°C):</div>
+                    <div style={{ fontSize: '11px', marginTop: '2px', color: 'var(--color-text-secondary)' }}>
+                      Density &lt; 0.10 pax/m² triggered setback. Chiller throttled, reducing peak electrical load.
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
             {/* Chiller Demand & Power Metrics */}
-            <div className="mt-3 bg-slate-900 p-3 rounded-lg border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Thermal Cooling Demand:</span>
-                <span className="font-bold font-mono text-slate-200">
+            <div className="thermal-detail-block">
+              <div className="thermal-detail-row">
+                <span>Thermal Cooling Demand:</span>
+                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-text)' }}>
                   {activeZoneState.coolingKwTh.toFixed(1)} kW_th
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-yellow-400" />
+              <div className="thermal-detail-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <Zap size={13} color="var(--color-warning)" />
                   Chiller Electrical Power:
                 </span>
-                <span className="font-bold font-mono text-yellow-300">
+                <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-warning)' }}>
                   {activeZoneState.chillerElectricalKw.toFixed(1)} kW
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Chiller COP:</span>
-                <span className="font-mono text-slate-300">{activeZoneState.chillerCoolingCop}</span>
+              <div className="thermal-detail-row">
+                <span>Chiller COP:</span>
+                <span className="font-mono" style={{ color: 'var(--color-text)' }}>
+                  {activeZoneState.chillerCoolingCop}
+                </span>
               </div>
             </div>
           </div>
 
           {/* Card: 2R-2C Lumped Physical Parameters */}
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 shadow-md text-xs">
-            <div className="flex items-center gap-2 pb-2.5 border-b border-slate-800 font-bold text-slate-200">
-              <Building2 className="w-4 h-4 text-indigo-400" />
-              <span>2R-2C Equivalent Parameters</span>
+          <div className="thermal-panel-box">
+            <div className="thermal-panel-head" style={{ marginBottom: '2px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13px', color: 'var(--color-text)' }}>
+                <Building2 size={15} color="var(--color-primary)" />
+                <span>2R-2C Equivalent Parameters</span>
+              </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-2 text-slate-400 font-mono">
-              <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div className="text-[10px] text-slate-500 uppercase">C_in (Air Vol)</div>
-                <div className="text-slate-200 font-bold mt-0.5">
+            <div className="thermal-param-grid">
+              <div className="thermal-param-cell">
+                <div className="thermal-param-name">C_in (Air Vol)</div>
+                <div className="thermal-param-val">
                   {activeZoneState.thermalCapacitanceCin.toLocaleString()} kJ/°C
                 </div>
               </div>
 
-              <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div className="text-[10px] text-slate-500 uppercase">C_env (Envelope)</div>
-                <div className="text-slate-200 font-bold mt-0.5">
+              <div className="thermal-param-cell">
+                <div className="thermal-param-name">C_env (Envelope)</div>
+                <div className="thermal-param-val">
                   {activeZoneState.thermalCapacitanceCenv.toLocaleString()} kJ/°C
                 </div>
               </div>
 
-              <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div className="text-[10px] text-slate-500 uppercase">R1 (Infiltration)</div>
-                <div className="text-slate-200 font-bold mt-0.5">
+              <div className="thermal-param-cell">
+                <div className="thermal-param-name">R1 (Infiltration)</div>
+                <div className="thermal-param-val">
                   {activeZoneState.thermalResistanceR1} °C/kW
                 </div>
               </div>
 
-              <div className="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div className="text-[10px] text-slate-500 uppercase">R2 (Envelope)</div>
-                <div className="text-slate-200 font-bold mt-0.5">
+              <div className="thermal-param-cell">
+                <div className="thermal-param-name">R2 (Envelope)</div>
+                <div className="thermal-param-val">
                   {activeZoneState.thermalResistanceR2} °C/kW
                 </div>
               </div>
@@ -703,141 +709,146 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
       </div>
 
       {/* Non-Actuation Governance Disclaimer Banner */}
-      <div className="bg-slate-950/90 border-t border-slate-800 px-6 py-2.5 flex items-center justify-between text-xs text-slate-400">
-        <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+      <div className="thermal-footer-banner">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <CheckCircle2 size={15} color="var(--color-success)" style={{ flexShrink: 0 }} />
           <span>
             Advisory Only (Non-Actuating). Thermostat setbacks and pre-cooling schedules are simulation projections requiring authorized facility BMS dispatch.
           </span>
         </div>
-        <div className="flex items-center gap-1 font-mono text-[11px] text-slate-500">
-          <span>ODE Solver: RK4 (Adaptive 60s Sub-Step)</span>
+        <div className="font-mono" style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+          ODE Solver: RK4 (Adaptive 60s Sub-Step)
         </div>
       </div>
 
       {/* 24-Hour Diurnal Pre-cooling Modal Overlay */}
       {isPrecoolingOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl max-w-4xl w-full p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <Zap className="w-5 h-5 text-indigo-400" />
-                <h3 className="text-base font-bold text-slate-100">
+        <div className="thermal-modal-backdrop" role="dialog" aria-modal="true" aria-label="24-Hour Diurnal Pre-Cooling Strategy Simulation">
+          <div className="thermal-modal-dialog">
+            <div className="thermal-panel-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Zap size={18} color="var(--color-primary)" />
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--color-text)' }}>
                   24-Hour Diurnal Pre-Cooling Strategy Simulation
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsPrecoolingOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-200 rounded-lg hover:bg-slate-800 transition-colors"
+                className="btn btn-secondary btn-sm"
+                aria-label="Close Pre-Cooling Modal"
               >
-                <X className="w-5 h-5" />
+                <X size={15} />
               </button>
             </div>
 
             {isPrecoolLoading ? (
-              <div className="py-16 text-center">
-                <RefreshCw className="w-8 h-8 text-indigo-400 animate-spin mx-auto mb-3" />
-                <p className="text-sm text-slate-300">Computing 24-hour comparative diurnal physics...</p>
+              <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                <RefreshCw size={28} color="var(--color-primary)" className="animate-spin" style={{ margin: '0 auto 10px', display: 'block' }} />
+                <p style={{ margin: 0, fontSize: '13px' }}>Computing 24-hour comparative diurnal physics...</p>
               </div>
             ) : precoolResult ? (
-              <div className="mt-4 space-y-5">
+              <div>
                 {/* Quantified Savings Metric Badges */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                  <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
-                    <div className="text-slate-400">Cost Savings (INR):</div>
-                    <div className="text-xl font-bold font-mono text-emerald-400 mt-1">
+                <div className="thermal-kpi-strip">
+                  <div className="thermal-stat-tile">
+                    <div className="thermal-stat-label">Cost Savings (INR):</div>
+                    <div className="thermal-stat-value" style={{ color: 'var(--color-success)' }}>
                       ₹{precoolResult.costSavingsInr.toFixed(2)}
                     </div>
-                    <div className="text-[10px] text-emerald-300 mt-0.5">
+                    <div className="thermal-stat-sub" style={{ color: 'var(--color-success)' }}>
                       +{precoolResult.costSavingsPct.toFixed(1)}% vs Baseline
                     </div>
                   </div>
 
-                  <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
-                    <div className="text-slate-400">Peak Demand Shaved:</div>
-                    <div className="text-xl font-bold font-mono text-indigo-400 mt-1">
+                  <div className="thermal-stat-tile">
+                    <div className="thermal-stat-label">Peak Demand Shaved:</div>
+                    <div className="thermal-stat-value" style={{ color: 'var(--color-primary)' }}>
                       {precoolResult.peakDemandReductionKw.toFixed(1)} kW
                     </div>
-                    <div className="text-[10px] text-indigo-300 mt-0.5">
+                    <div className="thermal-stat-sub" style={{ color: 'var(--color-primary)' }}>
                       -{precoolResult.peakDemandReductionPct.toFixed(1)}% Evening Peak
                     </div>
                   </div>
 
-                  <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
-                    <div className="text-slate-400">Pre-Cooling Total Cost:</div>
-                    <div className="text-xl font-bold font-mono text-slate-200 mt-1">
+                  <div className="thermal-stat-tile">
+                    <div className="thermal-stat-label">Pre-Cooling Total Cost:</div>
+                    <div className="thermal-stat-value">
                       ₹{precoolResult.precoolingTotalCostInr.toFixed(2)}
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
+                    <div className="thermal-stat-sub">
                       Baseline: ₹{precoolResult.baselineTotalCostInr.toFixed(2)}
                     </div>
                   </div>
 
-                  <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
-                    <div className="text-slate-400">ASHRAE 55 Violations:</div>
-                    <div className="text-xl font-bold font-mono text-emerald-400 mt-1">
+                  <div className="thermal-stat-tile">
+                    <div className="thermal-stat-label">ASHRAE 55 Violations:</div>
+                    <div className="thermal-stat-value" style={{ color: 'var(--color-success)' }}>
                       {precoolResult.ashrae55ViolationsPrecooling} Violations
                     </div>
-                    <div className="text-[10px] text-emerald-300 mt-0.5">100% Comfort Compliant</div>
+                    <div className="thermal-stat-sub" style={{ color: 'var(--color-success)' }}>
+                      Comfort Envelope Check
+                    </div>
                   </div>
                 </div>
 
                 {/* Strategy Narrative */}
-                <div className="p-3 rounded-lg bg-indigo-950/30 border border-indigo-800/40 text-xs text-indigo-200">
-                  <div className="font-semibold text-indigo-300">Physics Pre-Cooling Mechanism:</div>
-                  <p className="mt-1 leading-relaxed">
+                <div className="thermal-mechanism-note">
+                  <div style={{ fontWeight: 700, color: 'var(--color-primary)' }}>Physics Pre-Cooling Mechanism:</div>
+                  <p style={{ margin: '4px 0 0' }}>
                     Between 02:00 and 06:00 IST (off-peak tariff: ₹4.50/kWh), chillers pull envelope structural mass down to 22.0°C.
                     During peak tariff hours (18:00 to 22:00 IST: ₹11.50/kWh), chilled structural thermal mass absorbs internal heat gains,
-                    allowing chillers to throttle without exceeding statutory ASHRAE 55 comfort bounds (25.0°C max).
+                    allowing chillers to throttle within ASHRAE 55 comfort bounds (25.0°C max).
                   </p>
                 </div>
 
                 {/* Hourly Diurnal Timeline Table */}
-                <div className="overflow-x-auto border border-slate-800 rounded-lg max-h-64">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-950 text-slate-400 font-mono sticky top-0">
+                <div className="thermal-table-scroll">
+                  <table className="analytics-table">
+                    <thead>
                       <tr>
-                        <th className="p-2">Hour</th>
-                        <th className="p-2">T_amb</th>
-                        <th className="p-2">Occupants</th>
-                        <th className="p-2">Mode</th>
-                        <th className="p-2">T_indoor</th>
-                        <th className="p-2">T_envelope</th>
-                        <th className="p-2">Chiller kW</th>
-                        <th className="p-2">Tariff</th>
-                        <th className="p-2">Hourly Cost</th>
+                        <th>Hour</th>
+                        <th>T_amb</th>
+                        <th>Occupants</th>
+                        <th>Mode</th>
+                        <th>T_indoor</th>
+                        <th>T_envelope</th>
+                        <th>Chiller kW</th>
+                        <th>Tariff</th>
+                        <th>Hourly Cost</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60 font-mono">
-                      {precoolResult.precoolingProfile.map(item => (
-                        <tr key={item.hour} className="hover:bg-slate-800/40">
-                          <td className="p-2 text-slate-200 font-bold">{item.timestamp}</td>
-                          <td className="p-2 text-slate-300">{item.tempAmbientC.toFixed(1)}°C</td>
-                          <td className="p-2 text-slate-300">{item.occupantCount}</td>
-                          <td className="p-2 text-amber-300">{item.hvacMode}</td>
-                          <td className="p-2 text-sky-300">{item.tempIndoorC.toFixed(1)}°C</td>
-                          <td className="p-2 text-amber-300">{item.tempEnvelopeC.toFixed(1)}°C</td>
-                          <td className="p-2 text-yellow-300">{item.chillerElectricalKw.toFixed(1)} kW</td>
-                          <td className="p-2 text-slate-300">₹{item.electricityTariffInrKwh.toFixed(2)}</td>
-                          <td className="p-2 text-emerald-400 font-bold">₹{item.hourlyCostInr.toFixed(2)}</td>
+                    <tbody className="font-mono">
+                      {precoolResult.precoolingProfile.map((item) => (
+                        <tr key={item.hour}>
+                          <td style={{ fontWeight: 700 }}>{item.timestamp}</td>
+                          <td>{item.tempAmbientC.toFixed(1)}°C</td>
+                          <td>{item.occupantCount}</td>
+                          <td style={{ color: 'var(--color-warning)' }}>{item.hvacMode}</td>
+                          <td style={{ color: 'var(--color-info)' }}>{item.tempIndoorC.toFixed(1)}°C</td>
+                          <td style={{ color: 'var(--color-warning)' }}>{item.tempEnvelopeC.toFixed(1)}°C</td>
+                          <td>{item.chillerElectricalKw.toFixed(1)} kW</td>
+                          <td>₹{item.electricityTariffInrKwh.toFixed(2)}</td>
+                          <td style={{ color: 'var(--color-success)', fontWeight: 700 }}>₹{item.hourlyCostInr.toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
 
-                <div className="flex justify-end pt-2">
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '14px' }}>
                   <button
+                    type="button"
                     onClick={() => setIsPrecoolingOpen(false)}
-                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 rounded-md transition-colors"
+                    className="btn btn-secondary btn-sm"
                   >
                     Close Analysis
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="py-8 text-center text-xs text-slate-400">
-                <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto mb-2" />
+              <div style={{ padding: '28px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                <AlertTriangle size={22} color="var(--color-warning)" style={{ margin: '0 auto 8px', display: 'block' }} />
                 No simulation results returned.
               </div>
             )}

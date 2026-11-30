@@ -150,11 +150,11 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
 
   const chartGeometry = useMemo(() => {
     const width = 760;
-    const height = 270;
+    const height = 304;
     const padLeft = 64;
-    const padRight = 28;
-    const padTop = 26;
-    const padBottom = 48;
+    const padRight = 32;
+    const padTop = 34;
+    const padBottom = 50;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
 
@@ -175,8 +175,8 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
     const rawMin = values.length > 0 ? Math.min(...values) : 0;
     const rawMax = values.length > 0 ? Math.max(...values) : 1000;
     const span = Math.max(rawMax - rawMin, 100);
-    const yMin = Math.max(0, Math.floor((rawMin - span * 0.12) / 50) * 50);
-    const yMax = Math.ceil((rawMax + span * 0.14) / 50) * 50;
+    const yMin = Math.max(0, Math.floor((rawMin - span * 0.14) / 50) * 50);
+    const yMax = Math.ceil((rawMax + span * 0.18) / 50) * 50;
     const ySpan = Math.max(yMax - yMin, 1);
 
     const toY = (val: number) => padTop + plotH - ((val - yMin) / ySpan) * plotH;
@@ -215,17 +215,32 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
       };
     });
 
+    const anchorPrefix =
+      nowX !== null && nowY !== null ? [`${nowX.toFixed(1)},${nowY.toFixed(1)}`] : [];
+
     const conformalPolygon =
       points.length > 0
         ? [
+            ...anchorPrefix,
             ...points.map((p) => `${p.x.toFixed(1)},${p.yConfHigh.toFixed(1)}`),
             ...[...points].reverse().map((p) => `${p.x.toFixed(1)},${p.yConfLow.toFixed(1)}`)
           ].join(' ')
         : '';
 
+    const confUpperPolyline =
+      points.length > 0
+        ? [...anchorPrefix, ...points.map((p) => `${p.x.toFixed(1)},${p.yConfHigh.toFixed(1)}`)].join(' ')
+        : '';
+
+    const confLowerPolyline =
+      points.length > 0
+        ? [...anchorPrefix, ...points.map((p) => `${p.x.toFixed(1)},${p.yConfLow.toFixed(1)}`)].join(' ')
+        : '';
+
     const quantilePolygon =
       points.length > 0
         ? [
+            ...anchorPrefix,
             ...points.map((p) => `${p.x.toFixed(1)},${p.yP90.toFixed(1)}`),
             ...[...points].reverse().map((p) => `${p.x.toFixed(1)},${p.yP10.toFixed(1)}`)
           ].join(' ')
@@ -248,6 +263,8 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
       points,
       yTicks,
       conformalPolygon,
+      confUpperPolyline,
+      confLowerPolyline,
       quantilePolygon,
       p50Polyline,
       contractY
@@ -606,6 +623,18 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                   role="img"
                   aria-label="Multi-horizon quantile load forecast fan chart"
                 >
+                  {/* Gradients for layered conformal fan ribbons */}
+                  <defs>
+                    <linearGradient id="conformalFanGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="var(--color-predicted)" stopOpacity={0.10} />
+                      <stop offset="100%" stopColor="var(--color-predicted)" stopOpacity={0.24} />
+                    </linearGradient>
+                    <linearGradient id="quantileCoreGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="var(--color-info)" stopOpacity={0.14} />
+                      <stop offset="100%" stopColor="var(--color-info)" stopOpacity={0.28} />
+                    </linearGradient>
+                  </defs>
+
                   {/* Horizontal Gridlines & Y-Axis Ticks */}
                   {chartGeometry.yTicks.map((tick, idx) => (
                     <g key={idx}>
@@ -648,11 +677,28 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                   {chartGeometry.conformalPolygon && (
                     <polygon
                       points={chartGeometry.conformalPolygon}
-                      fill="var(--color-predicted)"
-                      fillOpacity={0.14}
+                      fill="url(#conformalFanGrad)"
+                      stroke="none"
+                    />
+                  )}
+                  {chartGeometry.confUpperPolyline && (
+                    <polyline
+                      points={chartGeometry.confUpperPolyline}
+                      fill="none"
                       stroke="var(--color-predicted)"
-                      strokeOpacity={0.35}
-                      strokeWidth={1}
+                      strokeOpacity={0.48}
+                      strokeWidth={1.25}
+                      strokeDasharray="4 3"
+                    />
+                  )}
+                  {chartGeometry.confLowerPolyline && (
+                    <polyline
+                      points={chartGeometry.confLowerPolyline}
+                      fill="none"
+                      stroke="var(--color-predicted)"
+                      strokeOpacity={0.48}
+                      strokeWidth={1.25}
+                      strokeDasharray="4 3"
                     />
                   )}
 
@@ -660,8 +706,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                   {chartGeometry.quantilePolygon && (
                     <polygon
                       points={chartGeometry.quantilePolygon}
-                      fill="var(--color-info)"
-                      fillOpacity={0.16}
+                      fill="url(#quantileCoreGrad)"
                     />
                   )}
 
@@ -678,17 +723,17 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                         strokeDasharray="6 4"
                       />
                       <rect
-                        x={chartGeometry.width - chartGeometry.padRight - 154}
+                        x={chartGeometry.padLeft + 8}
                         y={Math.max(4, chartGeometry.contractY - 19)}
-                        width={150}
+                        width={142}
                         height={16}
-                        rx={3}
+                        rx={4}
                         fill="var(--color-surface)"
                         stroke="var(--color-danger)"
-                        strokeWidth={0.75}
+                        strokeWidth={1}
                       />
                       <text
-                        x={chartGeometry.width - chartGeometry.padRight - 79}
+                        x={chartGeometry.padLeft + 79}
                         y={Math.max(15, chartGeometry.contractY - 8)}
                         textAnchor="middle"
                         fill="var(--color-danger)"
@@ -838,18 +883,35 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                           strokeWidth={2}
                         />
 
-                        {/* p50 Value Callout */}
-                        <text
-                          x={pt.x}
-                          y={Math.max(chartGeometry.padTop + 10, pt.yP90 - 8)}
-                          textAnchor="middle"
-                          fill={exceedsLimit ? 'var(--color-danger)' : 'var(--color-text)'}
-                          fontSize="10"
-                          fontWeight={700}
-                          fontFamily="var(--font-mono)"
-                        >
-                          {pt.horizon.p50Kw.toFixed(0)} kW
-                        </text>
+                        {/* p50 Value Callout Pill */}
+                        {(() => {
+                          const pillY = Math.max(4, Math.min(pt.yP90, pt.yConfHigh) - 22);
+                          return (
+                            <g>
+                              <rect
+                                x={pt.x - 27}
+                                y={pillY}
+                                width={54}
+                                height={16}
+                                rx={4}
+                                fill="var(--color-surface)"
+                                stroke={isHovered ? 'var(--color-primary)' : 'var(--color-border-strong)'}
+                                strokeWidth={1}
+                              />
+                              <text
+                                x={pt.x}
+                                y={pillY + 11.5}
+                                textAnchor="middle"
+                                fill={exceedsLimit ? 'var(--color-danger)' : 'var(--color-text)'}
+                                fontSize="10"
+                                fontWeight={700}
+                                fontFamily="var(--font-mono)"
+                              >
+                                {pt.horizon.p50Kw.toFixed(0)} kW
+                              </text>
+                            </g>
+                          );
+                        })()}
 
                         {/* X-Axis Horizon Labels */}
                         <text
@@ -1057,7 +1119,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                       : feat.shapValue >= 0;
                     const directionLabel = isIncrease ? 'INCREASES' : 'DECREASES';
                     const barColor = isIncrease ? 'var(--color-warning)' : 'var(--color-success)';
-                    const badgeBg = isIncrease ? 'var(--color-warning-subtle)' : 'var(--color-success-subtle)';
+                    const badgeBg = isIncrease ? 'rgba(234, 179, 8, 0.12)' : 'rgba(34, 197, 94, 0.12)';
                     const widthPct = Math.min(100, Math.max(6, (Math.abs(feat.shapValue) / maxAbsShap) * 100));
 
                     return (
@@ -1085,6 +1147,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                                 fontSize: '10px',
                                 fontWeight: 700,
                                 backgroundColor: badgeBg,
+                                border: `1px solid ${barColor}`,
                                 color: barColor
                               }}
                             >

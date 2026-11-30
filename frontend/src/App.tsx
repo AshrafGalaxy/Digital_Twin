@@ -15,7 +15,8 @@ import {
   BuildingAsset,
   EnvironmentState,
   AdvisorySummary,
-  AuthUser
+  AuthUser,
+  StudyAreaTopology
 } from './types/twin';
 import {
   fetchStudyArea,
@@ -245,7 +246,18 @@ export const App: React.FC = () => {
   }, []);
 
   const [studyAreaGeoJson, setStudyAreaGeoJson] = useState<any>(null);
+  const [activeStudyArea, setActiveStudyArea] = useState<StudyAreaTopology | null>(null);
   const [focusCenter, setFocusCenter] = useState<[number, number] | null>(null);
+
+  const handleResetStudyArea = useCallback(() => {
+    setActiveStudyArea(null);
+    setFocusCenter(null);
+    setSelectedEntity(null);
+    setCompareEntity(null);
+    fetchStudyArea()
+      .then((area) => setStudyAreaGeoJson(area))
+      .catch(() => null);
+  }, []);
   const [roadSegments, setRoadSegments] = useState<RoadSegmentAsset[]>([]);
   const [intersections, setIntersections] = useState<IntersectionAsset[]>([]);
   const [energyEntities, setEnergyEntities] = useState<BuildingAsset[]>([]);
@@ -621,7 +633,9 @@ export const App: React.FC = () => {
               <Suspense fallback={<ViewLoadingFallback label="Corridor Map Operations" />}>
                 <MapOperationsView
                   studyAreaGeoJson={studyAreaGeoJson}
+                  activeStudyArea={activeStudyArea}
                   focusCenter={focusCenter}
+                  onResetStudyArea={handleResetStudyArea}
                   roadSegments={roadSegments}
                   intersections={intersections}
                   liveStates={effectiveStates}
@@ -740,9 +754,14 @@ export const App: React.FC = () => {
               sourceMode={currentMode}
               lastUpdated={lastUpdated}
               onActivateStudyArea={(topology) => {
+                setActiveStudyArea(topology);
                 setStudyAreaGeoJson(topology.networkGeojson);
+                setSelectedEntity(null);
+                setCompareEntity(null);
                 if (typeof topology.centerLongitude === 'number' && typeof topology.centerLatitude === 'number') {
                   setFocusCenter([topology.centerLongitude, topology.centerLatitude]);
+                } else {
+                  setFocusCenter(null);
                 }
                 window.location.hash = 'operations';
                 setActiveTab('operations');
