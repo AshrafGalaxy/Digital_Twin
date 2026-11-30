@@ -108,7 +108,7 @@ def main():
             if client:
                 client.publish(TOPIC_TRAFFIC, payload_str)
             logging.info("[%s] Traffic %s: Speed=%.1f km/h, Flow=%.0f veh/h, Congestion=%.2f",
-                         args.mode.upper(), seg["id"].split(":")[-1],
+                         args.mode.upper(), str(seg["id"]).split(":")[-1],
                          traffic_event["averageSpeedKmh"], traffic_event["vehicleFlowPerHour"], traffic_event["congestionIndex"])
 
         # Publish energy event every 2 steps

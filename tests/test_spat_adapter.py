@@ -72,29 +72,29 @@ def test_spat_packet_invalid_cycle_bounds():
     now_iso = datetime.now(timezone.utc).isoformat()
     # Cycle too small (<40s)
     with pytest.raises(ValidationError):
-        SPaTPacket(
-            intersection_id="INT-TEST-01",
-            timestamp=now_iso,
-            cycle_length_sec=25,
-            elapsed_cycle_sec=5.0,
-            active_phase=1,
-            active_phase_name="Approach 1",
-            phase_color=SignalColor.GREEN,
-            time_to_next_phase_sec=10.0
-        )
+        SPaTPacket.model_validate({
+            "intersection_id": "INT-TEST-01",
+            "timestamp": now_iso,
+            "cycle_length_sec": int("25"),
+            "elapsed_cycle_sec": 5.0,
+            "active_phase": 1,
+            "active_phase_name": "Approach 1",
+            "phase_color": SignalColor.GREEN,
+            "time_to_next_phase_sec": 10.0
+        })
 
     # Cycle too large (>240s)
     with pytest.raises(ValidationError):
-        SPaTPacket(
-            intersection_id="INT-TEST-01",
-            timestamp=now_iso,
-            cycle_length_sec=300,
-            elapsed_cycle_sec=5.0,
-            active_phase=1,
-            active_phase_name="Approach 1",
-            phase_color=SignalColor.GREEN,
-            time_to_next_phase_sec=10.0
-        )
+        SPaTPacket.model_validate({
+            "intersection_id": "INT-TEST-01",
+            "timestamp": now_iso,
+            "cycle_length_sec": int("300"),
+            "elapsed_cycle_sec": 5.0,
+            "active_phase": 1,
+            "active_phase_name": "Approach 1",
+            "phase_color": SignalColor.GREEN,
+            "time_to_next_phase_sec": 10.0
+        })
 
 
 def test_spat_packet_invalid_color():
@@ -156,15 +156,18 @@ def test_spat_synthetic_tick_progression():
 
     # Initial state
     s0 = adapter.get_current_spat(int_id)
+    assert s0 is not None
     assert s0.cycle_length_sec == 90
 
     # Advance by 10 seconds
     s1 = adapter.generate_synthetic_tick(int_id, elapsed_seconds_delta=10.0)
+    assert s1 is not None
     assert s1.elapsed_cycle_sec == pytest.approx(15.0, abs=1.0)
     assert s1.time_to_next_phase_sec > 0.0
 
     # Advance past Phase 1 duration into yellow/all-red
     s2 = adapter.generate_synthetic_tick(int_id, elapsed_seconds_delta=12.0)
+    assert s2 is not None
     assert s2.elapsed_cycle_sec == pytest.approx(27.0, abs=1.0)
     # At 27s in a 25s green + 3s yellow interval, aspect should be YELLOW
     assert s2.phase_color in (SignalColor.YELLOW, SignalColor.RED)

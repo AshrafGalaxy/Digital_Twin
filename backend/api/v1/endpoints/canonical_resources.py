@@ -209,7 +209,7 @@ async def execute_scenario_run(request: RunScenarioRequest):
     try:
         res = scenario_service.execute_comparative_run(
             intervention_template_id=request.templateId,
-            green_extension_sec=request.greenExtensionSec,
+            green_extension_sec=request.greenExtensionSec if request.greenExtensionSec is not None else 0.0,
             coordination_offset_sec=request.coordinationOffsetSec if request.coordinationOffsetSec is not None else 35.0,
             demand_multiplier=request.demandMultiplier,
             random_seed=request.randomSeed

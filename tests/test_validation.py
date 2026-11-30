@@ -37,7 +37,7 @@ def test_ingestion_validator_future_timestamp_rejected():
     }
     is_valid, error, event = IngestionValidator.validate_traffic_event(payload)
     assert is_valid is False
-    assert "in future" in error
+    assert error is not None and "in future" in error
 
 def test_ingestion_validator_stale_detection():
     old_time = datetime.now(timezone.utc) - timedelta(seconds=250)
@@ -51,4 +51,5 @@ def test_ingestion_validator_stale_detection():
     }
     is_valid, error, event = IngestionValidator.validate_traffic_event(payload)
     assert is_valid is True
+    assert event is not None
     assert event.qualityFlag == QualityStatus.STALE

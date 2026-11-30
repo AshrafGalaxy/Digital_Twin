@@ -1,6 +1,9 @@
 # Project-level Pyrefly configuration
 project-includes = [
-    "**/*.py*",
+    "backend/**/*.py*",
+    "tests/**/*.py*",
+    "simulation/**/*.py*",
+    "scripts/**/*.py*",
 ]
 
 project-excludes = [
@@ -9,6 +12,11 @@ project-excludes = [
     "**/dist/**",
     "**/__pycache__/**",
     "**/*.ipynb",
+    "ml/**",
+    "mlruns/**",
+    "data/**",
+    "frontend/**",
+    "infrastructure/**",
 ]
 
 python-version = "3.11"
@@ -26,8 +34,6 @@ replace-imports-with-any = [
 ]
 
 [errors]
-# Legacy try/except ImportError blocks inside backend/ attempt `core.*` before `backend.core.*`
-missing-import = "ignore"
 # Intentional defensive runtime coercions like float(x) / str(x)
 unnecessary-type-conversion = "ignore"
 

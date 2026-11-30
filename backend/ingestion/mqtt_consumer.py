@@ -6,6 +6,7 @@ validating incoming payloads, and invoking state projection.
 """
 
 import asyncio
+import inspect
 import json
 import logging
 from typing import Any, Callable, Dict, Optional
@@ -103,7 +104,7 @@ class MQTTConsumer:
                                 "queueLengthMeters": event.queueLengthMeters
                             }
                         }
-                        if asyncio.iscoroutinefunction(self.broadcast_callback):
+                        if inspect.iscoroutinefunction(self.broadcast_callback):
                             await self.broadcast_callback(update_msg)
                         else:
                             self.broadcast_callback(update_msg)
@@ -134,7 +135,7 @@ class MQTTConsumer:
                                 "energyConsumptionKwh": event.energyConsumptionKwh
                             }
                         }
-                        if asyncio.iscoroutinefunction(self.broadcast_callback):
+                        if inspect.iscoroutinefunction(self.broadcast_callback):
                             await self.broadcast_callback(update_msg)
                         else:
                             self.broadcast_callback(update_msg)
@@ -166,7 +167,7 @@ class MQTTConsumer:
                                 "relativeHumidityPct": event.relativeHumidityPct
                             }
                         }
-                        if asyncio.iscoroutinefunction(self.broadcast_callback):
+                        if inspect.iscoroutinefunction(self.broadcast_callback):
                             await self.broadcast_callback(update_msg)
                         else:
                             self.broadcast_callback(update_msg)

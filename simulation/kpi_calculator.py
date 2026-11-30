@@ -26,7 +26,7 @@ class ScenarioKPICalculator:
         Negative deltas in delay/travel time/queue indicate improvements.
         Positive deltas in throughput indicate capacity improvement.
         """
-        deltas = {}
+        deltas: Dict[str, Any] = {}
         
         # 1. Travel time delta (%)
         base_tt = baseline_kpis.get("average_travel_time_sec", 0.0)

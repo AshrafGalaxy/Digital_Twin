@@ -25,8 +25,12 @@ PYTHON_BIN = str(VENV_PYTHON) if VENV_PYTHON.exists() else sys.executable
 
 if sys.platform == "win32":
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+        reconfigure_out = getattr(sys.stdout, "reconfigure", None)
+        if callable(reconfigure_out):
+            reconfigure_out(encoding="utf-8")
+        reconfigure_err = getattr(sys.stderr, "reconfigure", None)
+        if callable(reconfigure_err):
+            reconfigure_err(encoding="utf-8")
     except Exception:
         pass
 

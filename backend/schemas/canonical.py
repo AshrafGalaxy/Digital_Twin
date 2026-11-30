@@ -7,7 +7,7 @@ and advisory recommendations.
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.core.constants import (
     Direction,
@@ -91,12 +91,15 @@ class TrafficObservationEvent(BaseModel):
         return v.astimezone(timezone.utc)
 
 class EnergyObservationEvent(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     observedAt: datetime
     buildingId: str
     sourceMode: SourceMode
     activePowerKw: float = Field(..., ge=0.0)
     reactivePowerKvar: Optional[float] = None
     powerFactor: Optional[float] = Field(None, ge=0.0, le=1.0)
+    energyConsumptionKwh: Optional[float] = Field(None, ge=0.0, alias="energy_consumption_kwh")
     qualityFlag: QualityStatus = QualityStatus.VALID
 
     @field_validator("observedAt")

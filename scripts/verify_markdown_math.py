@@ -14,7 +14,7 @@ import sys
 import re
 import argparse
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -153,7 +153,7 @@ def check_file_integrity(file_path: Path) -> List[Tuple[int, str]]:
     return errors
 
 
-def collect_markdown_files(paths: List[str] = None) -> List[Path]:
+def collect_markdown_files(paths: Optional[List[str]] = None) -> List[Path]:
     """Finds all target markdown files in the repository."""
     if paths:
         target_files = []

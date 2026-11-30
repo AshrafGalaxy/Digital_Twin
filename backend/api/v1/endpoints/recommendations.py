@@ -6,7 +6,7 @@ REST API endpoints for Advisory Decision Support, Cryptographic Dispatch Authori
 and Governance Review Workflow (D-10, TASK-10).
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -94,11 +94,11 @@ async def list_advisory_audit_logs(
                 try:
                     created_dt = datetime.fromisoformat(created_val)
                 except Exception:
-                    created_dt = datetime.utcnow()
+                    created_dt = datetime.now(timezone.utc)
             elif isinstance(created_val, datetime):
                 created_dt = created_val
             else:
-                created_dt = datetime.utcnow()
+                created_dt = datetime.now(timezone.utc)
 
             records.append(
                 AdvisoryAuditLogRecord(

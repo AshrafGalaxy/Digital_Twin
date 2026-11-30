@@ -27,6 +27,7 @@ class EntityType(str, Enum):
     TRAFFIC_SENSOR = "TrafficSensor"
     BUILDING = "Building"
     STRUCTURAL_ASSET = "StructuralAsset"
+    AIR_QUALITY_STATION = "AirQualityStation"
 
 class StructuralIntegrityStatus(str, Enum):
     NOMINAL = "NOMINAL"
