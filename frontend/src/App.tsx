@@ -245,6 +245,7 @@ export const App: React.FC = () => {
   }, []);
 
   const [studyAreaGeoJson, setStudyAreaGeoJson] = useState<any>(null);
+  const [focusCenter, setFocusCenter] = useState<[number, number] | null>(null);
   const [roadSegments, setRoadSegments] = useState<RoadSegmentAsset[]>([]);
   const [intersections, setIntersections] = useState<IntersectionAsset[]>([]);
   const [energyEntities, setEnergyEntities] = useState<BuildingAsset[]>([]);
@@ -620,6 +621,7 @@ export const App: React.FC = () => {
               <Suspense fallback={<ViewLoadingFallback label="Corridor Map Operations" />}>
                 <MapOperationsView
                   studyAreaGeoJson={studyAreaGeoJson}
+                  focusCenter={focusCenter}
                   roadSegments={roadSegments}
                   intersections={intersections}
                   liveStates={effectiveStates}
@@ -737,6 +739,14 @@ export const App: React.FC = () => {
               wsConnected={wsConnected}
               sourceMode={currentMode}
               lastUpdated={lastUpdated}
+              onActivateStudyArea={(topology) => {
+                setStudyAreaGeoJson(topology.networkGeojson);
+                if (typeof topology.centerLongitude === 'number' && typeof topology.centerLatitude === 'number') {
+                  setFocusCenter([topology.centerLongitude, topology.centerLatitude]);
+                }
+                window.location.hash = 'operations';
+                setActiveTab('operations');
+              }}
             />
           </Suspense>
         )}

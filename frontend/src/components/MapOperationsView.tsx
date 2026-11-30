@@ -22,6 +22,7 @@ const CesiumCorridorViewer = React.lazy(() =>
 
 interface MapOperationsViewProps {
   studyAreaGeoJson: any;
+  focusCenter?: [number, number] | null;
   roadSegments: RoadSegmentAsset[];
   intersections: IntersectionAsset[];
   liveStates: Record<string, EntityCurrentState>;
@@ -245,6 +246,7 @@ const createFlowArrowImage = (): ImageData | null => {
 
 export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   studyAreaGeoJson,
+  focusCenter,
   roadSegments,
   intersections,
   liveStates,
@@ -562,7 +564,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         });
       }
 
-      // 1. Add Study Area Boundary Source and Layers
+      // 1. Add Study Area Boundary / Imported Topology Source and Layers
       if (studyAreaGeoJson && !currentMap.getSource('study-area')) {
         currentMap.addSource('study-area', {
           type: 'geojson',
@@ -573,6 +575,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           id: 'study-area-fill',
           type: 'fill',
           source: 'study-area',
+          filter: ['==', ['geometry-type'], 'Polygon'],
           paint: {
             'fill-color': '#1F6FEB',
             'fill-opacity': 0.04
@@ -583,13 +586,28 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           id: 'study-area-line',
           type: 'line',
           source: 'study-area',
+          filter: ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'LineString']],
           paint: {
             'line-color': '#388BFD',
-            'line-width': 1.5,
-            'line-dasharray': [4, 3],
-            'line-opacity': 0.7
+            'line-width': 2.5,
+            'line-opacity': 0.85
           }
         });
+
+        currentMap.addLayer({
+          id: 'study-area-points',
+          type: 'circle',
+          source: 'study-area',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': 6,
+            'circle-color': '#10B981',
+            'circle-stroke-color': '#FFFFFF',
+            'circle-stroke-width': 1.5
+          }
+        });
+      } else if (studyAreaGeoJson && currentMap.getSource('study-area')) {
+        (currentMap.getSource('study-area') as mapboxgl.GeoJSONSource).setData(studyAreaGeoJson);
       }
 
       // 1.5 Add Secondary Streets (Contextual urban street grid)
@@ -1157,6 +1175,14 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
       currentMap.off('styledata', onMapLoad);
     };
   }, [mapLoaded, styleRevision, studyAreaGeoJson, roadSegments, intersections, liveStates, selectedEntity, compareEntity, onSelectEntity, onSelectCompareEntity, is3DMode, currentTheme, corridorGeoJson]);
+
+  useEffect(() => {
+    const currentMap = map.current;
+    if (!currentMap || !mapLoaded || !focusCenter) return;
+    if (typeof currentMap.flyTo === 'function') {
+      currentMap.flyTo({ center: focusCenter, zoom: 14.5, essential: true });
+    }
+  }, [mapLoaded, focusCenter]);
 
   const setViewMode = (mode: '2d' | '3d' | 'table') => {
     if (mode === 'table') {

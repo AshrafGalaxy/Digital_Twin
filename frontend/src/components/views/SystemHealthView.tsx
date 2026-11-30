@@ -15,7 +15,8 @@ import {
   WifiOff,
   X
 } from 'lucide-react';
-import { SourceMode } from '../../types/twin';
+import { SourceMode, StudyAreaTopology } from '../../types/twin';
+import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
   fetchDatasetManifests,
   fetchDatasetManifest,
@@ -32,12 +33,14 @@ interface SystemHealthViewProps {
   wsConnected: boolean;
   sourceMode: SourceMode;
   lastUpdated: string | null;
+  onActivateStudyArea?: (topology: StudyAreaTopology) => void;
 }
 
 export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   wsConnected,
   sourceMode,
-  lastUpdated
+  lastUpdated,
+  onActivateStudyArea
 }) => {
   const [healthData, setHealthData] = useState<any>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -515,6 +518,11 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Location-Agnostic Study Area Onboarding & Network Topology Importer (TASK-11) */}
+      <div style={{ marginTop: '20px' }}>
+        <StudyAreaOnboardingPanel onActivateStudyArea={onActivateStudyArea} />
       </div>
 
       {/* Dataset Governance & Manifest Catalog */}

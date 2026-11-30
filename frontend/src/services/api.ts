@@ -20,7 +20,10 @@ import {
   WebsterTimingPlan,
   EnergyAdvisoryDossier,
   AuthorizeEnergyAdvisoryPayload,
-  EnergyDispatchWorkOrder
+  EnergyDispatchWorkOrder,
+  StudyAreaSummary,
+  StudyAreaOnboardRequest,
+  StudyAreaTopology
 } from '../types/twin';
 
 const API_BASE = '/api/v1';
@@ -1389,6 +1392,69 @@ export async function evaluateSolarPerformance(
     body: JSON.stringify(payload)
   });
   if (!res.ok) throw new Error(`Failed to evaluate solar performance for ${arrayId}`);
+  return res.json();
+}
+
+export async function fetchStudyAreas(): Promise<{ studyAreas: StudyAreaSummary[]; count: number }> {
+  const res = await resilientFetch(`${API_BASE}/study-areas`);
+  if (!res.ok) throw new Error('Failed to fetch study areas');
+  return res.json();
+}
+
+export async function fetchStudyAreaDetail(studyAreaId: string): Promise<{ studyArea: StudyAreaSummary }> {
+  const res = await resilientFetch(`${API_BASE}/study-areas/${encodeURIComponent(studyAreaId)}`);
+  if (!res.ok) throw new Error(`Failed to fetch study area ${studyAreaId}`);
+  return res.json();
+}
+
+export async function onboardStudyArea(
+  payload: StudyAreaOnboardRequest
+): Promise<{ studyArea: StudyAreaSummary }> {
+  const res = await resilientFetch(`${API_BASE}/study-areas/onboard`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let detail = `Failed to onboard study area (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) detail = String(errBody.detail);
+    } catch {
+      // Ignore parse fallback
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+export async function verifyStudyAreaLayers(
+  studyAreaId: string,
+  layers: Record<string, boolean>
+): Promise<{ studyArea: StudyAreaSummary }> {
+  const res = await resilientFetch(`${API_BASE}/study-areas/${encodeURIComponent(studyAreaId)}/verify`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ layers }),
+  });
+  if (!res.ok) {
+    let detail = `Failed to verify study area ${studyAreaId} (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) detail = String(errBody.detail);
+    } catch {
+      // Ignore parse fallback
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+export async function fetchStudyAreaTopology(
+  studyAreaId: string
+): Promise<{ topology: StudyAreaTopology }> {
+  const res = await resilientFetch(`${API_BASE}/study-areas/${encodeURIComponent(studyAreaId)}/topology`);
+  if (!res.ok) throw new Error(`Failed to fetch topology for ${studyAreaId}`);
   return res.json();
 }
 

@@ -665,3 +665,60 @@ export interface EnergyDispatchWorkOrder {
   modbusRegisters: Record<string, number>;
   governanceDisclaimer: string;
 }
+
+export interface StudyAreaSummary {
+  id: string;
+  name: string;
+  city: string;
+  state: string;
+  country: string;
+  primaryHighway?: string | null;
+  corridorLengthKm: number;
+  activeTopologyVersion: string;
+  crs: string;
+  intersectionsCount: number;
+  roadSegmentsCount: number;
+  isVerified: boolean;
+  canPromoteToAdvisory: boolean;
+  verificationLayers: Record<string, boolean>;
+  centerLatitude?: number | null;
+  centerLongitude?: number | null;
+  timezone: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface StudyAreaOnboardRequest {
+  id: string;
+  name: string;
+  city: string;
+  state?: string;
+  country: string;
+  primaryHighway?: string;
+  timezone?: string;
+  version?: string;
+  sumoNetFile?: string | null;
+  crosswalkWidthM: number;
+  minWalkTimeSec: number;
+  calibrationParams?: Record<string, unknown>;
+  networkGeojson: Record<string, unknown>;
+}
+
+export interface StudyAreaTopology {
+  topologyId: string;
+  studyAreaId: string;
+  version: string;
+  networkGeojson: Record<string, unknown>;
+  sumoNetFile?: string | null;
+  intersectionsCount: number;
+  roadSegmentsCount: number;
+  isVerified: boolean;
+  canPromoteToAdvisory: boolean;
+  verificationLayers: Record<string, boolean>;
+  calibrationParams: Record<string, unknown>;
+  centerLatitude: number;
+  centerLongitude: number;
+  timezone: string;
+  status: string;
+  createdAt: string;
+}
