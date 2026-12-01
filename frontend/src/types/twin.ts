@@ -115,6 +115,10 @@ export interface ScenarioKPIs {
   average_delay_sec: number;
   p95_queue_length_meters: number;
   throughput_veh_per_hour: number;
+  car_average_delay_sec?: number;
+  bus_average_delay_sec?: number;
+  total_person_delay_hours?: number;
+  transit_punctuality_score?: number;
 }
 
 export interface ScenarioDeltas {
@@ -126,6 +130,11 @@ export interface ScenarioDeltas {
   queue_reduced_meters?: number;
   throughput_delta_pct?: number;
   additional_throughput_vph?: number;
+  bus_delay_delta_pct?: number;
+  bus_delay_saved_sec?: number;
+  person_delay_delta_pct?: number;
+  person_delay_saved_hours?: number;
+  transit_punctuality_score?: number;
   overall_verdict: string;
 }
 

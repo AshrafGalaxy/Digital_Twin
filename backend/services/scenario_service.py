@@ -64,6 +64,22 @@ APPROVED_TEMPLATES = [
             "coordinationOffsetSec": 35.0,
             "randomSeed": 42
         }
+    },
+    {
+        "id": "SCEN-TSP-01",
+        "name": "Multimodal Transit Signal Priority (PMPML)",
+        "description": "TraCI Transit Signal Priority (max +15s green extension, 150m upstream bus detection, 15s min conflicting green) optimizing person-delay across mixed-traffic fleets.",
+        "category": "MOBILITY_TRANSIT",
+        "parametersSchema": {
+            "greenExtensionSec": {"type": "number", "minimum": 5.0, "maximum": 15.0, "default": 15.0},
+            "demandMultiplier": {"type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.0},
+            "randomSeed": {"type": "integer", "default": 42}
+        },
+        "defaultParameters": {
+            "greenExtensionSec": 15.0,
+            "demandMultiplier": 1.0,
+            "randomSeed": 42
+        }
     }
 ]
 
@@ -104,11 +120,14 @@ class ScenarioService:
         run_id = f"urn:ngsi-ld:ScenarioRun:PUNE:{uuid.uuid4().hex[:12].upper()}"
         now_iso = datetime.now(timezone.utc).isoformat()
 
+        include_transit = intervention_template_id == "SCEN-TSP-01"
+
         # 1. Run Baseline (SCEN-BASE-01)
         base_result = self.runner.run_scenario(
             template_id="SCEN-BASE-01",
             seed=random_seed,
-            parameters={"demand_multiplier": demand_multiplier}
+            parameters={"demand_multiplier": demand_multiplier},
+            include_transit_metrics=include_transit,
         )
 
         # 2. Run Intervention
@@ -120,7 +139,8 @@ class ScenarioService:
         int_result = self.runner.run_scenario(
             template_id=intervention_template_id,
             seed=random_seed,
-            parameters=int_params
+            parameters=int_params,
+            include_transit_metrics=include_transit,
         )
 
         # 3. Calculate Comparative Deltas
@@ -134,6 +154,9 @@ class ScenarioService:
             scenario_name = f"Signal Split Extension (+{green_extension_sec}s, Seed {random_seed})"
         elif intervention_template_id == "SCEN-INT-02":
             scenario_name = f"Arterial Coordination ({coordination_offset_sec}s offset, Seed {random_seed})"
+        elif intervention_template_id == "SCEN-TSP-01":
+            capped_tsp = min(15.0, max(0.0, float(green_extension_sec)))
+            scenario_name = f"Multimodal Transit Signal Priority (+{capped_tsp}s max TSP green, Seed {random_seed})"
         elif intervention_template_id == "SCEN-BASE-01":
             scenario_name = f"Evening Peak Fixed-Time Baseline (Seed {random_seed})"
         else:
@@ -194,17 +217,18 @@ class ScenarioService:
         delay_pct = deltas.get("delay_delta_pct", 0.0)
         target_entity = (
             "urn:ngsi-ld:Intersection:PUNE:INT-VN-01"
-            if template_id == "SCEN-INT-01"
+            if template_id in ("SCEN-INT-01", "SCEN-TSP-01")
             else "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01"
         )
 
         rec_id = f"REC-SCEN-{uuid.uuid4().hex[:8].upper()}"
         severity = RecommendationSeverity.WARNING if delay_saved >= 10.0 else RecommendationSeverity.INFO
-        title = (
-            f"Simulated Dynamic Green Extension Proposed for Nagar Rd EB"
-            if template_id == "SCEN-INT-01"
-            else f"Simulated Arterial Progression Coordination Proposed (VN-01 ↔ SN-01)"
-        )
+        if template_id == "SCEN-INT-01":
+            title = "Simulated Dynamic Green Extension Proposed for Nagar Rd EB"
+        elif template_id == "SCEN-TSP-01":
+            title = "Simulated Multimodal Transit Signal Priority (TSP) Proposed for Corridor"
+        else:
+            title = "Simulated Arterial Progression Coordination Proposed (VN-01 <-> SN-01)"
         description = (
             f"Scenario run {run_id} simulated a {delay_pct}% delay reduction ({delay_saved}s saved per vehicle) "
             f"using template {template_id}. Seed: {run['randomSeed']}."

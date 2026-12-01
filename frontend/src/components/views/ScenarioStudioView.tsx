@@ -116,7 +116,8 @@ export const ScenarioStudioView: React.FC = () => {
     setError(null);
     setAdvisorySuccess(null);
     try {
-      const safeGreen = Math.max(5, Math.min(45, greenExtension || 15));
+      const maxAllowedGreen = selectedTemplateId === 'SCEN-TSP-01' ? 15 : 25;
+      const safeGreen = Math.max(5, Math.min(maxAllowedGreen, greenExtension || 15));
       const safeOffset = Math.max(5, Math.min(90, coordinationOffset || 35));
       const safeDemand = Math.max(0.5, Math.min(2.0, demandMultiplier || 1.0));
       const safeSeed = Math.max(1, Math.min(999999, parseInt(String(randomSeed), 10) || 42));
@@ -395,6 +396,49 @@ export const ScenarioStudioView: React.FC = () => {
                   50s Wide
                 </button>
               </div>
+            </div>
+          ) : selectedTemplateId === 'SCEN-TSP-01' ? (
+            <div className="control-group" style={{ marginBottom: '16px' }}>
+              <div className="slider-label-row">
+                <span className="control-label">Max TSP Green Extension Cap</span>
+                <span className="slider-value font-mono">+{Math.min(15, greenExtension)}s TSP Window</span>
+              </div>
+              <input
+                type="range"
+                min="5"
+                max="15"
+                step="1"
+                value={Math.min(15, Math.max(5, greenExtension))}
+                onChange={(e) => setGreenExtension(Number(e.target.value))}
+                className="control-slider"
+                aria-label="Maximum TSP Green Extension"
+              />
+              <div className="preset-pills-row">
+                <button
+                  type="button"
+                  className={`preset-pill-btn ${greenExtension === 5 ? 'active' : ''}`}
+                  onClick={() => setGreenExtension(5)}
+                >
+                  +5s Guarded
+                </button>
+                <button
+                  type="button"
+                  className={`preset-pill-btn ${greenExtension === 10 ? 'active' : ''}`}
+                  onClick={() => setGreenExtension(10)}
+                >
+                  +10s Balanced
+                </button>
+                <button
+                  type="button"
+                  className={`preset-pill-btn ${greenExtension >= 15 ? 'active' : ''}`}
+                  onClick={() => setGreenExtension(15)}
+                >
+                  +15s Full TSP
+                </button>
+              </div>
+              <span className="control-caption" style={{ display: 'block', marginTop: '6px' }}>
+                Upstream 150m transit loop detection grants green extension (max +15s) or safe red truncation (g_min = 15s).
+              </span>
             </div>
           ) : (
             <div className="control-group" style={{ marginBottom: '16px', padding: '12px 14px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm, 6px)', border: '1px solid var(--border-color)' }}>
@@ -692,6 +736,82 @@ export const ScenarioStudioView: React.FC = () => {
                       {renderThroughputDelta(runResult.deltas)}
                     </td>
                   </tr>
+
+                  {typeof runResult.intervention.kpis.bus_average_delay_sec === 'number' && (
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">Public Transit Bus Delay</div>
+                        <div className="metric-row-sub">Scheduled PMPML coaches across signalized approaches</div>
+                      </td>
+                      <td className="mono-cell">
+                        {typeof runResult.baseline.kpis.bus_average_delay_sec === 'number'
+                          ? `${runResult.baseline.kpis.bus_average_delay_sec.toFixed(1)} s`
+                          : '--'}
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.intervention.kpis.bus_average_delay_sec.toFixed(1)} s
+                      </td>
+                      <td>
+                        {typeof runResult.deltas.bus_delay_delta_pct === 'number' ? (
+                          <span className={`delta-badge ${runResult.deltas.bus_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
+                            {runResult.deltas.bus_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
+                            {runResult.deltas.bus_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.bus_delay_saved_sec ?? 0).toFixed(1)}s saved)
+                          </span>
+                        ) : (
+                          <span className="delta-badge delta-neutral">Transit Feed</span>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+
+                  {typeof runResult.intervention.kpis.total_person_delay_hours === 'number' && (
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">Corridor Person-Delay</div>
+                        <div className="metric-row-sub">Occupancy-weighted delay (O_bus=42, O_car=1.3, O_2w=1.1)</div>
+                      </td>
+                      <td className="mono-cell">
+                        {typeof runResult.baseline.kpis.total_person_delay_hours === 'number'
+                          ? `${runResult.baseline.kpis.total_person_delay_hours.toFixed(1)} hrs`
+                          : '--'}
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.intervention.kpis.total_person_delay_hours.toFixed(1)} hrs
+                      </td>
+                      <td>
+                        {typeof runResult.deltas.person_delay_delta_pct === 'number' ? (
+                          <span className={`delta-badge ${runResult.deltas.person_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
+                            {runResult.deltas.person_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
+                            {runResult.deltas.person_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.person_delay_saved_hours ?? 0).toFixed(1)}h saved)
+                          </span>
+                        ) : (
+                          <span className="delta-badge delta-neutral">Occupancy Weighted</span>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+
+                  {typeof runResult.intervention.kpis.transit_punctuality_score === 'number' && (
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">Transit Punctuality Score</div>
+                        <div className="metric-row-sub">On-schedule bus adherence within TSP priority corridor</div>
+                      </td>
+                      <td className="mono-cell">
+                        {typeof runResult.baseline.kpis.transit_punctuality_score === 'number'
+                          ? `${(runResult.baseline.kpis.transit_punctuality_score * 100).toFixed(1)}%`
+                          : '--'}
+                      </td>
+                      <td className="mono-cell">
+                        {(runResult.intervention.kpis.transit_punctuality_score * 100).toFixed(1)}%
+                      </td>
+                      <td>
+                        <span className="delta-badge delta-positive">
+                          Schedule Adherence
+                        </span>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
 

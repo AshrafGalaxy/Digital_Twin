@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from simulation.kpi_calculator import ScenarioKPICalculator
+from simulation.tsp_controller import DEFAULT_DETECTOR_SUBSCRIPTIONS, TransitSignalPriorityController
 
 SIMULATION_DIR = Path(__file__).resolve().parent
 NET_DIR = SIMULATION_DIR / "net"
@@ -48,20 +49,26 @@ class SUMOCorridorRunner:
         template_id: str,
         seed: int = 42,
         duration_sec: int = 3600,
-        parameters: Optional[Dict[str, Any]] = None
+        parameters: Optional[Dict[str, Any]] = None,
+        include_transit_metrics: bool = False,
     ) -> Dict[str, Any]:
         """
-        Executes a scenario run (either baseline SCEN-BASE-01 or intervention SCEN-INT-01).
+        Executes a scenario run (SCEN-BASE-01, SCEN-INT-01, SCEN-INT-02, or SCEN-TSP-01).
         Returns execution status, metadata, and extracted arterial KPIs.
         """
         params = parameters or {}
         started_at = datetime.now(timezone.utc)
+        include_transit = include_transit_metrics or (template_id == "SCEN-TSP-01")
 
         if self.has_native_sumo:
-            kpis, raw_stats = self._run_native_sumo(template_id, seed, duration_sec, params)
+            kpis, raw_stats = self._run_native_sumo(
+                template_id, seed, duration_sec, params, include_transit=include_transit
+            )
             engine_used = "SUMO_TRACI"
         else:
-            kpis, raw_stats = self._run_calibrated_kinematic_model(template_id, seed, duration_sec, params)
+            kpis, raw_stats = self._run_calibrated_kinematic_model(
+                template_id, seed, duration_sec, params, include_transit=include_transit
+            )
             engine_used = "CALIBRATED_KINEMATIC_FALLBACK"
 
         completed_at = datetime.now(timezone.utc)
@@ -102,12 +109,19 @@ class SUMOCorridorRunner:
         template_id: str,
         seed: int,
         duration_sec: int,
-        params: Dict[str, Any]
+        params: Dict[str, Any],
+        include_transit: bool = False,
     ) -> Tuple[Dict[str, float], Dict[str, Any]]:
-        """Native TraCI execution loop."""
+        """Native TraCI execution loop with optional Transit Signal Priority (SCEN-TSP-01)."""
         import traci
-        
-        route_file = "routes/viman_nagar_baseline.rou.xml" if template_id == "SCEN-BASE-01" else "routes/viman_nagar_intervention.rou.xml"
+
+        if template_id == "SCEN-BASE-01":
+            route_file = "routes/viman_nagar_baseline.rou.xml"
+        elif template_id == "SCEN-TSP-01":
+            route_file = "routes/viman_nagar_transit.rou.xml"
+        else:
+            route_file = "routes/viman_nagar_intervention.rou.xml"
+
         cmd = [
             "sumo",
             "-c", self.sumocfg_file,
@@ -118,9 +132,14 @@ class SUMOCorridorRunner:
         ]
 
         traci.start(cmd)
-        
-        # Apply intervention signal plan if intervention scenario
-        if template_id == "SCEN-INT-01":
+
+        tsp_controller: Optional[TransitSignalPriorityController] = None
+        tsp_events: list = []
+        if template_id == "SCEN-TSP-01":
+            max_tsp_ext = min(15.0, max(0.0, float(params.get("green_extension_sec", 15.0))))
+            tsp_controller = TransitSignalPriorityController(max_extension_sec=max_tsp_ext)
+            tsp_controller.subscribe_detectors(traci, DEFAULT_DETECTOR_SUBSCRIPTIONS)
+        elif template_id == "SCEN-INT-01":
             try:
                 traci.trafficlight.setProgram("VN-01", "1")
             except Exception:
@@ -128,59 +147,96 @@ class SUMOCorridorRunner:
 
         completed_travel_times = []
         depart_times: Dict[str, float] = {}
+        vehicle_classes: Dict[str, str] = {}
+        class_delays: Dict[str, list] = {"motorcycle": [], "rickshaw": [], "car": [], "bus": []}
         waiting_times = []
         queue_lengths = []
-
+        arrived_cnt = 0
         step = 0
-        while step < duration_sec:
-            traci.simulationStep()
-            step += 1
 
-            try:
-                now = float(traci.simulation.getTime())
-                for vid in traci.simulation.getDepartedIDList():
-                    depart_times[str(vid)] = now
-                completed_travel_times.extend(
-                    self.collect_completed_travel_times(
-                        depart_times,
-                        traci.simulation.getArrivedIDList(),
-                        now,
-                    )
-                )
-            except Exception:
-                pass
+        try:
+            while step < duration_sec:
+                traci.simulationStep()
+                step += 1
 
-            # Sample edge queue lengths and delays every 10 seconds
-            if step % 10 == 0:
+                if tsp_controller is not None:
+                    for jid, det_id in DEFAULT_DETECTOR_SUBSCRIPTIONS:
+                        evt = tsp_controller.check_and_apply_tsp(traci, jid, det_id)
+                        if evt.get("action") != "NO_OP":
+                            tsp_events.append(evt)
+
                 try:
-                    q_len = traci.edge.getLastStepHaltingNumber("SEG-NR-EB-01") * 7.5  # avg vehicle spacing
-                    queue_lengths.append(q_len)
-                    w_time = traci.edge.getWaitingTime("SEG-NR-EB-01")
-                    waiting_times.append(w_time)
+                    now = float(traci.simulation.getTime())
+                    for vid in traci.simulation.getDepartedIDList():
+                        vid_s = str(vid)
+                        depart_times[vid_s] = now
+                        try:
+                            vc = str(traci.vehicle.getVehicleClass(vid_s) or "passenger").lower()
+                        except Exception:
+                            vc = "passenger"
+                        if "motorcycle" in vc:
+                            vehicle_classes[vid_s] = "motorcycle"
+                        elif "bus" in vc:
+                            vehicle_classes[vid_s] = "bus"
+                        elif "rickshaw" in vc:
+                            vehicle_classes[vid_s] = "rickshaw"
+                        else:
+                            vehicle_classes[vid_s] = "car"
+
+                    arrived_ids = list(traci.simulation.getArrivedIDList())
+                    samples = self.collect_completed_travel_times(depart_times, arrived_ids, now)
+                    completed_travel_times.extend(samples)
+                    for vid, tt in zip(arrived_ids, samples):
+                        cls_key = vehicle_classes.pop(str(vid), "car")
+                        est_delay = max(0.0, float(tt) - 93.8)
+                        class_delays.setdefault(cls_key, []).append(est_delay)
                 except Exception:
                     pass
 
-        # Collect arrived vehicles
-        try:
-            arrived_cnt = traci.simulation.getArrivedNumber()
-        except Exception:
-            arrived_cnt = len(completed_travel_times)
+                # Sample edge queue lengths and delays every 10 seconds
+                if step % 10 == 0:
+                    try:
+                        q_len = traci.edge.getLastStepHaltingNumber("SEG-NR-EB-01") * 7.5
+                        queue_lengths.append(q_len)
+                        w_time = traci.edge.getWaitingTime("SEG-NR-EB-01")
+                        waiting_times.append(w_time)
+                    except Exception:
+                        pass
 
-        traci.close()
+            try:
+                arrived_cnt = traci.simulation.getArrivedNumber()
+            except Exception:
+                arrived_cnt = len(completed_travel_times)
+        finally:
+            try:
+                traci.close()
+            except Exception:
+                pass
 
+        bus_delays = class_delays.get("bus", [])
+        bus_on_time = sum(1 for d in bus_delays if d <= 20.0) if bus_delays else None
         kpis = ScenarioKPICalculator.aggregate_vehicle_records(
             completed_travel_times=completed_travel_times,
             waiting_times=waiting_times or [55.0],
             sampled_queue_lengths=queue_lengths or [180.0],
-            simulation_duration_sec=duration_sec
+            simulation_duration_sec=duration_sec,
+            vehicle_delays_by_class=class_delays if (include_transit or template_id == "SCEN-TSP-01") else None,
+            bus_on_time_count=bus_on_time,
+            bus_total_count=len(bus_delays) if bus_delays else None,
         )
-        return kpis, {"vehicles_arrived": arrived_cnt, "steps_completed": step}
+        return kpis, {
+            "vehicles_arrived": arrived_cnt,
+            "steps_completed": step,
+            "tsp_interventions": len(tsp_events),
+        }
 
     def _control_inputs(self, template_id: str, params: Dict[str, Any]) -> Tuple[float, float]:
         """
         Returns green time and the uniform-delay scale for a template.
         SCEN-INT-01 differs from the baseline only by green_extension_sec.
         SCEN-INT-02 differs by its coordinated green and the offset scale.
+        SCEN-TSP-01 grants conditional bus priority extensions capped at +15s while
+        preserving general through capacity gains.
         """
         cycle_time = 120.0
         if template_id == "SCEN-BASE-01":
@@ -191,6 +247,10 @@ class SUMOCorridorRunner:
             offset_efficiency = max(0.55, 1.0 - (offset_error / 35.0) * 0.45)
             uniform_scale = 1.15 - 0.40 * offset_efficiency
             return 45.0, uniform_scale
+        if template_id == "SCEN-TSP-01":
+            max_tsp_ext = min(15.0, max(0.0, float(params.get("green_extension_sec", 15.0))))
+            effective_ext = max_tsp_ext * 0.45
+            return min(cycle_time - 1.0, 35.0 + effective_ext), 1.0
         green_extension = float(params.get("green_extension_sec", 15.0))
         green_time = min(cycle_time - 1.0, max(1.0, 35.0 + green_extension))
         return green_time, 1.0
@@ -202,12 +262,17 @@ class SUMOCorridorRunner:
         duration_sec: int,
         green_time: float,
         uniform_delay_scale: float,
+        include_transit: bool = False,
+        is_tsp_active: bool = False,
+        max_tsp_extension_sec: float = 0.0,
     ) -> Tuple[Dict[str, float], Dict[str, Any]]:
         """
         One delay equation, one saturation ratio, and one queue equation.
         Capacity is saturation flow times green / cycle. Degree of saturation is demand / capacity.
         Uniform delay is the Webster term. Overflow delay is the Akcelik term.
         Queue is the oversaturated residual plus the red-period arrival, times 7.5 m per vehicle.
+        When include_transit is True, computes multimodal mixed-traffic person-delay
+        using calibrated Indian fleet proportions (45% 2W, 15% Auto, 30% Car, 10% Bus).
         """
         cycle_time = 120.0
         saturation_flow_vph = 5400.0
@@ -246,19 +311,58 @@ class SUMOCorridorRunner:
             1,
         )
 
-        kpis = {
+        kpis: Dict[str, float] = {
             "average_travel_time_sec": avg_travel_time,
             "average_delay_sec": avg_delay,
             "p95_queue_length_meters": p95_queue,
             "throughput_veh_per_hour": throughput,
         }
-        raw_stats = {
+        raw_stats: Dict[str, Any] = {
             "steps_simulated": duration_sec,
             "saturation_degree": round(degree_of_sat, 3),
             "effective_capacity_vph": round(capacity_vph, 1),
             "corridor_length_meters": 1250.0,
             "green_time_sec": green_time,
         }
+
+        if include_transit:
+            total_vehicles = max(1, int(round(demand_flow_vph * period_hours)))
+            n_2w = int(round(total_vehicles * 0.45))
+            n_rickshaw = int(round(total_vehicles * 0.15))
+            n_car = int(round(total_vehicles * 0.30))
+            n_bus = max(1, int(round(total_vehicles * 0.10)))
+
+            car_delay = avg_delay
+            two_w_delay = round(avg_delay * 0.78, 2)
+            rickshaw_delay = round(avg_delay * 1.04, 2)
+            baseline_bus_delay = round(avg_delay * 1.18, 2)
+
+            if is_tsp_active and max_tsp_extension_sec > 0.0:
+                tsp_strength = min(1.0, max_tsp_extension_sec / 15.0)
+                bus_delay = round(baseline_bus_delay * (1.0 - 0.52 * tsp_strength), 2)
+                punctuality = round(min(0.98, 0.71 + 0.23 * tsp_strength), 3)
+            else:
+                bus_delay = baseline_bus_delay
+                punctuality = round(max(0.45, 0.74 - 0.04 * max(0.0, degree_of_sat - 0.85)), 3)
+
+            vehicle_delays_by_class = {
+                "motorcycle": [two_w_delay] * n_2w,
+                "rickshaw": [rickshaw_delay] * n_rickshaw,
+                "car": [car_delay] * n_car,
+                "bus": [bus_delay] * n_bus,
+            }
+            person_delay_hours = ScenarioKPICalculator.calculate_person_delay_hours(vehicle_delays_by_class)
+            kpis["car_average_delay_sec"] = car_delay
+            kpis["bus_average_delay_sec"] = bus_delay
+            kpis["total_person_delay_hours"] = person_delay_hours
+            kpis["transit_punctuality_score"] = punctuality
+            raw_stats["transit_vehicle_counts"] = {
+                "motorcycle": n_2w,
+                "rickshaw": n_rickshaw,
+                "car": n_car,
+                "bus": n_bus,
+            }
+
         return kpis, raw_stats
 
     def _run_calibrated_kinematic_model(
@@ -266,7 +370,8 @@ class SUMOCorridorRunner:
         template_id: str,
         seed: int,
         duration_sec: int,
-        params: Dict[str, Any]
+        params: Dict[str, Any],
+        include_transit: bool = False,
     ) -> Tuple[Dict[str, float], Dict[str, Any]]:
         """
         Calibrated kinematic fallback used when native SUMO is not available.
@@ -276,10 +381,15 @@ class SUMOCorridorRunner:
         rng = random.Random(seed)
         demand_flow_vph = float(params.get("demand_multiplier", 1.0)) * 2400.0
         green_time, uniform_delay_scale = self._control_inputs(template_id, params)
+        is_tsp = template_id == "SCEN-TSP-01"
+        max_tsp_ext = min(15.0, max(0.0, float(params.get("green_extension_sec", 15.0)))) if is_tsp else 0.0
         return self._signal_control_kpis(
             rng=rng,
             demand_flow_vph=demand_flow_vph,
             duration_sec=duration_sec,
             green_time=green_time,
             uniform_delay_scale=uniform_delay_scale,
+            include_transit=include_transit,
+            is_tsp_active=is_tsp,
+            max_tsp_extension_sec=max_tsp_ext,
         )

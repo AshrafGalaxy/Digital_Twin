@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  viman_nagar_transit.rou.xml
+  Calibrated mixed-traffic vehicle fleet (45% Two-Wheeler, 15% Rickshaw, 30% Passenger Car, 10% Bus)
+  plus scheduled public transit bus routes stopping at bus_stop_vn_eb, bus_stop_sn_eb, and bus_stop_phx_wb.
+-->
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/routes_file.xsd">
+    <!-- Individual Calibrated Vehicle Types (TASK-04 Spec 2.1) -->
+    <vType id="motorcycle" length="1.8" width="0.8" minGap="0.8" maxSpeed="16.67" accel="2.5" decel="4.5" sigma="0.5" vClass="motorcycle" latAlignment="arbitrary" guiShape="motorcycle" color="240,180,40"/>
+    <vType id="rickshaw" length="2.6" width="1.3" minGap="1.0" maxSpeed="12.50" accel="1.8" decel="3.5" sigma="0.6" vClass="passenger" latAlignment="sublane" guiShape="passenger/sedan" color="34,139,34"/>
+    <vType id="passenger" length="4.5" width="1.8" minGap="1.5" maxSpeed="19.44" accel="2.2" decel="4.0" sigma="0.5" vClass="passenger" latAlignment="center" guiShape="passenger" color="70,130,180"/>
+    <vType id="bus" length="12.0" width="2.5" minGap="2.5" maxSpeed="13.89" accel="1.2" decel="3.0" sigma="0.3" vClass="bus" latAlignment="right" guiShape="bus" color="178,34,34"/>
+
+    <!-- Calibrated Heterogeneous Mixed-Traffic Distribution (45% / 15% / 30% / 10%) -->
+    <vTypeDistribution id="calibrated_mixed_fleet">
+        <vType id="mix_motorcycle" length="1.8" width="0.8" minGap="0.8" maxSpeed="16.67" accel="2.5" decel="4.5" sigma="0.5" vClass="motorcycle" latAlignment="arbitrary" probability="0.45" color="240,180,40"/>
+        <vType id="mix_rickshaw" length="2.6" width="1.3" minGap="1.0" maxSpeed="12.50" accel="1.8" decel="3.5" sigma="0.6" vClass="passenger" latAlignment="sublane" probability="0.15" color="34,139,34"/>
+        <vType id="mix_passenger" length="4.5" width="1.8" minGap="1.5" maxSpeed="19.44" accel="2.2" decel="4.0" sigma="0.5" vClass="passenger" latAlignment="center" probability="0.30" color="70,130,180"/>
+        <vType id="mix_bus" length="12.0" width="2.5" minGap="2.5" maxSpeed="13.89" accel="1.2" decel="3.0" sigma="0.3" vClass="bus" latAlignment="right" probability="0.10" color="178,34,34"/>
+    </vTypeDistribution>
+
+    <!-- Corridor Mixed-Traffic Routes -->
+    <route id="route_EB_through" edges="SEG-NR-EB-01 SEG-NR-EB-02 SEG-NR-EB-03"/>
+    <route id="route_WB_through" edges="SEG-NR-WB-01 SEG-NR-WB-02 SEG-NR-WB-03"/>
+    <route id="route_VN_turn_south" edges="SEG-NR-EB-01 SEG-VN-SB-01"/>
+    <route id="route_VN_inbound_EB" edges="SEG-VN-NB-01 SEG-NR-EB-02 SEG-NR-EB-03"/>
+    <route id="route_SN_cross" edges="SEG-SN-NB-01 SEG-SN-SB-01"/>
+
+    <!-- Background Mixed-Traffic Flows -->
+    <flow id="flow_EB_main" type="calibrated_mixed_fleet" route="route_EB_through" begin="0" end="3600" vehsPerHour="2280" departLane="best" departSpeed="max"/>
+    <flow id="flow_WB_main" type="calibrated_mixed_fleet" route="route_WB_through" begin="0" end="3600" vehsPerHour="1520" departLane="best" departSpeed="max"/>
+    <flow id="flow_VN_mall" type="calibrated_mixed_fleet" route="route_VN_turn_south" begin="0" end="3600" vehsPerHour="450" departLane="2" departSpeed="avg"/>
+    <flow id="flow_VN_in" type="calibrated_mixed_fleet" route="route_VN_inbound_EB" begin="0" end="3600" vehsPerHour="350" departLane="best" departSpeed="avg"/>
+    <flow id="flow_SN_cross" type="calibrated_mixed_fleet" route="route_SN_cross" begin="0" end="3600" vehsPerHour="250" departLane="best" departSpeed="avg"/>
+
+    <!-- Scheduled Public Transit Bus Routes with Physical Bus Stops & Realistic Dwell Times (20s +/- 5s) -->
+    <route id="route_transit_EB_line" edges="SEG-NR-EB-01 SEG-NR-EB-02 SEG-NR-EB-03">
+        <stop busStop="bus_stop_vn_eb" duration="20"/>
+        <stop busStop="bus_stop_sn_eb" duration="18"/>
+    </route>
+    <route id="route_transit_WB_line" edges="SEG-NR-WB-01 SEG-NR-WB-02 SEG-NR-WB-03">
+        <stop busStop="bus_stop_phx_wb" duration="22"/>
+    </route>
+
+    <flow id="flow_transit_EB" type="bus" route="route_transit_EB_line" begin="30" end="3570" period="180" departLane="0" departSpeed="max"/>
+    <flow id="flow_transit_WB" type="bus" route="route_transit_WB_line" begin="90" end="3570" period="180" departLane="0" departSpeed="max"/>
+</routes>

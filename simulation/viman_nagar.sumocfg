@@ -7,7 +7,7 @@
     <input>
         <net-file value="net/viman_nagar.net.xml"/>
         <route-files value="routes/viman_nagar_baseline.rou.xml"/>
-        <additional-files value="net/viman_nagar.tll.xml"/>
+        <additional-files value="net/viman_nagar.tll.xml,net/viman_nagar_transit.add.xml"/>
     </input>
     <time>
         <begin value="0"/>

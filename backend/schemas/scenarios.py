@@ -20,7 +20,8 @@ class ScenarioTemplateResponse(BaseModel):
 class RunScenarioRequest(BaseModel):
     templateId: str = Field("SCEN-INT-01", description="Intervention template ID to test")
     scenarioTemplateId: Optional[str] = Field(None, description="Alias for templateId per canonical naming")
-    greenExtensionSec: Optional[float] = Field(15.0, ge=5.0, le=25.0, description="Green time extension for Nagar Rd EB (seconds)")
+    greenExtensionSec: Optional[float] = Field(15.0, ge=5.0, le=25.0, description="Green time extension (seconds)")
+    maxGreenExtensionSec: Optional[float] = Field(None, ge=5.0, le=15.0, description="Maximum TSP green extension cap (seconds)")
     coordinationOffsetSec: Optional[float] = Field(35.0, ge=10.0, le=60.0, description="Progression offset for VN-01 <-> SN-01 (seconds)")
     demandMultiplier: float = Field(1.0, ge=0.5, le=2.0, description="Corridor traffic demand scaling factor")
     randomSeed: int = Field(42, description="Simulation random seed for reproducibility")
@@ -50,6 +51,10 @@ class ScenarioKPIs(BaseModel):
     average_delay_sec: float
     p95_queue_length_meters: float
     throughput_veh_per_hour: float
+    car_average_delay_sec: Optional[float] = None
+    bus_average_delay_sec: Optional[float] = None
+    total_person_delay_hours: Optional[float] = None
+    transit_punctuality_score: Optional[float] = None
 
 
 class ScenarioRunResponse(BaseModel):

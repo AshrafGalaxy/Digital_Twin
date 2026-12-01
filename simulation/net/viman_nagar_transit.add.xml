@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  viman_nagar_transit.add.xml
+  Public transit bus stops and 150m upstream inductive loop detectors for Transit Signal Priority (TSP).
+  Aligned with Nagar Road edges in simulation/net/viman_nagar.edg.xml and viman_nagar.net.xml.
+-->
+<additional xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/additional_file.xsd">
+    <!-- Curbside Public Transit Bus Bays (Lane 0) -->
+    <busStop id="bus_stop_vn_eb" lane="SEG-NR-EB-01_0" startPos="220.00" endPos="250.00" friendlyPos="true" name="Viman Nagar Chowk EB Bus Stop"/>
+    <busStop id="bus_stop_sn_eb" lane="SEG-NR-EB-02_0" startPos="980.00" endPos="1010.00" friendlyPos="true" name="Somnath Nagar Chowk EB Bus Stop"/>
+    <busStop id="bus_stop_phx_wb" lane="SEG-NR-WB-02_0" startPos="960.00" endPos="990.00" friendlyPos="true" name="Commercial Concourse WB Bus Stop"/>
+
+    <!-- Upstream TSP Inductive Loop Detectors (150m upstream of stop lines) -->
+    <!-- SEG-NR-EB-01 length = 480m -> detector at 330m (150m upstream of VN-01) -->
+    <inductionLoop id="det_tsp_vn_eb" lane="SEG-NR-EB-01_0" pos="330.00" period="60" file="NUL"/>
+    <!-- SEG-NR-EB-02 length = 1180m -> detector at 1030m (150m upstream of SN-01) -->
+    <inductionLoop id="det_tsp_sn_eb" lane="SEG-NR-EB-02_0" pos="1030.00" period="60" file="NUL"/>
+    <!-- SEG-NR-WB-02 length = 1180m -> detector at 1030m (150m upstream of VN-01 WB) -->
+    <inductionLoop id="det_tsp_vn_wb" lane="SEG-NR-WB-02_0" pos="1030.00" period="60" file="NUL"/>
+</additional>

@@ -1067,6 +1067,14 @@ async def _seed_scenario_templates(session: AsyncSession) -> int:
             "category": "MOBILITY_PROGRESSION",
             "parameters_schema": json.dumps({"type": "object", "properties": {"offset_sec": {"type": "integer", "default": 24}}}),
             "default_parameters": json.dumps({"offset_sec": 24, "target_speed_kmh": 45.0})
+        },
+        {
+            "id": "SCEN-TSP-01",
+            "name": "Multimodal Transit Signal Priority (PMPML)",
+            "description": "TraCI Transit Signal Priority (max +15s green extension, 150m upstream detection, 15s min green guard).",
+            "category": "MOBILITY_TRANSIT",
+            "parameters_schema": json.dumps({"type": "object", "properties": {"green_extension_sec": {"type": "number", "default": 15.0}}}),
+            "default_parameters": json.dumps({"green_extension_sec": 15.0, "detector_distance_m": 150.0})
         }
     ]
     count = 0

@@ -37,9 +37,12 @@ def run_scenario(request: RunScenarioRequest):
     Outputs are labeled SIMULATION and persisted separately from observed twin state.
     """
     try:
+        effective_green_ext = request.greenExtensionSec if request.greenExtensionSec is not None else 0.0
+        if request.templateId == "SCEN-TSP-01" and request.maxGreenExtensionSec is not None:
+            effective_green_ext = request.maxGreenExtensionSec
         run_record = service.execute_comparative_run(
             intervention_template_id=request.templateId,
-            green_extension_sec=request.greenExtensionSec if request.greenExtensionSec is not None else 0.0,
+            green_extension_sec=effective_green_ext,
             coordination_offset_sec=request.coordinationOffsetSec if request.coordinationOffsetSec is not None else 35.0,
             demand_multiplier=request.demandMultiplier,
             random_seed=request.randomSeed
