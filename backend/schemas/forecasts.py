@@ -103,3 +103,48 @@ class MultiHorizonLoadForecastResponse(BaseModel):
     provenance: QuantileForecastProvenance
     baselineMetrics: Optional[Dict[str, Any]] = None
     advisoryNotice: str
+
+
+class QueueQuantileValues(BaseModel):
+    q10: float
+    q50: float
+    q90: float
+
+
+class QueueHorizonItem(BaseModel):
+    horizonMinutes: int
+    forecastTimestamp: str
+    queueForecastMeters: QueueQuantileValues
+    spillbackProbability: float
+    conformalInterval90: List[float]
+
+
+class QueueShapAttribution(BaseModel):
+    feature: str
+    displayName: Optional[str] = None
+    contribution: float
+    impact: Optional[str] = None
+
+
+class QueueForecastProvenance(BaseModel):
+    sourceMode: str = "PREDICTED"
+    modelId: str = "xgb-quantile-queue-v1.4"
+    qualityStatus: str = "VALID"
+    evaluationMetrics: Optional[Dict[str, Any]] = None
+
+
+class QueueForecastResponse(BaseModel):
+    segmentId: str
+    forecastHorizonMinutes: int
+    generatedAt: str
+    forecastTimestamp: str
+    queueForecastMeters: QueueQuantileValues
+    spillbackProbability: float
+    storageMeters: float
+    baselinePersistenceMeters: float
+    shapAttributions: List[QueueShapAttribution]
+    explanation: Optional[Dict[str, Any]] = None
+    conformalIntervals: Optional[Dict[str, Any]] = None
+    horizons: List[QueueHorizonItem]
+    provenance: QueueForecastProvenance
+    advisoryNotice: str

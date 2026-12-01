@@ -1,0 +1,258 @@
+{
+  "modelId": "xgb-quantile-queue-v1.4",
+  "domain": "TRAFFIC",
+  "targetMetric": "queueLengthMeters",
+  "unit": "meters",
+  "horizonsMinutes": [
+    15,
+    30,
+    45,
+    60
+  ],
+  "quantiles": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "features": [
+    "queue_current_m",
+    "volume_capacity_ratio",
+    "upstream_speed_l1",
+    "upstream_density_l1",
+    "upstream_queue_l1",
+    "upstream_speed_l2",
+    "upstream_density_l2",
+    "downstream_speed_l1",
+    "downstream_queue_l1",
+    "queue_lag_5m",
+    "queue_lag_10m",
+    "queue_lag_15m",
+    "queue_lag_30m",
+    "queue_lag_60m",
+    "queue_roll_mean_60m",
+    "queue_roll_std_60m",
+    "sin_time",
+    "cos_time",
+    "day_of_week",
+    "rainfall_intensity_mmh",
+    "visibility_km",
+    "road_wetness_flag"
+  ],
+  "metricsByHorizon": {
+    "15": {
+      "horizonMinutes": 15,
+      "testMAE": 3.66,
+      "testRMSE": 5.56,
+      "baselineMAE": 6.04,
+      "baselineRMSE": 8.67,
+      "improvementVsPersistencePct": 39.33,
+      "pinballLoss": {
+        "p10": 0.779,
+        "p50": 1.832,
+        "p90": 0.9956
+      },
+      "quantileMonotonicityPct": 99.55
+    },
+    "30": {
+      "horizonMinutes": 30,
+      "testMAE": 5.53,
+      "testRMSE": 9.67,
+      "baselineMAE": 10.28,
+      "baselineRMSE": 14.79,
+      "improvementVsPersistencePct": 46.15,
+      "pinballLoss": {
+        "p10": 1.0051,
+        "p50": 2.7674,
+        "p90": 1.8953
+      },
+      "quantileMonotonicityPct": 99.55
+    },
+    "45": {
+      "horizonMinutes": 45,
+      "testMAE": 6.59,
+      "testRMSE": 12.06,
+      "baselineMAE": 13.99,
+      "baselineRMSE": 19.86,
+      "improvementVsPersistencePct": 52.87,
+      "pinballLoss": {
+        "p10": 1.1275,
+        "p50": 3.2967,
+        "p90": 2.9251
+      },
+      "quantileMonotonicityPct": 99.52
+    },
+    "60": {
+      "horizonMinutes": 60,
+      "testMAE": 7.91,
+      "testRMSE": 14.17,
+      "baselineMAE": 17.09,
+      "baselineRMSE": 24.1,
+      "improvementVsPersistencePct": 53.71,
+      "pinballLoss": {
+        "p10": 1.2087,
+        "p50": 3.9539,
+        "p90": 3.6952
+      },
+      "quantileMonotonicityPct": 99.62
+    }
+  },
+  "conformalCalibrations": {
+    "15": {
+      "available": true,
+      "reason": null,
+      "method": "split_conformal_discrete_order_statistic",
+      "calibrationSplit": "validation",
+      "testSplit": "test",
+      "calibrationSamples": 3216,
+      "testSamples": 3120,
+      "quantiles": {
+        "80": {
+          "alpha": 0.2,
+          "nominalCoverage": 0.8,
+          "quantile": 5.8261669921874955
+        },
+        "90": {
+          "alpha": 0.1,
+          "nominalCoverage": 0.9,
+          "quantile": 8.684060592651367
+        }
+      },
+      "empiricalCoverage": {
+        "80": {
+          "nominalCoverage": 0.8,
+          "empiricalTestCoverage": 0.8314,
+          "empiricalTestCoveragePct": 83.14,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        },
+        "90": {
+          "nominalCoverage": 0.9,
+          "empiricalTestCoverage": 0.9292,
+          "empiricalTestCoveragePct": 92.92,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        }
+      }
+    },
+    "30": {
+      "available": true,
+      "reason": null,
+      "method": "split_conformal_discrete_order_statistic",
+      "calibrationSplit": "validation",
+      "testSplit": "test",
+      "calibrationSamples": 3216,
+      "testSamples": 3120,
+      "quantiles": {
+        "80": {
+          "alpha": 0.2,
+          "nominalCoverage": 0.8,
+          "quantile": 7.664453353881836
+        },
+        "90": {
+          "alpha": 0.1,
+          "nominalCoverage": 0.9,
+          "quantile": 15.206908264160155
+        }
+      },
+      "empiricalCoverage": {
+        "80": {
+          "nominalCoverage": 0.8,
+          "empiricalTestCoverage": 0.8269,
+          "empiricalTestCoveragePct": 82.69,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        },
+        "90": {
+          "nominalCoverage": 0.9,
+          "empiricalTestCoverage": 0.9234,
+          "empiricalTestCoveragePct": 92.34,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        }
+      }
+    },
+    "45": {
+      "available": true,
+      "reason": null,
+      "method": "split_conformal_discrete_order_statistic",
+      "calibrationSplit": "validation",
+      "testSplit": "test",
+      "calibrationSamples": 3216,
+      "testSamples": 3120,
+      "quantiles": {
+        "80": {
+          "alpha": 0.2,
+          "nominalCoverage": 0.8,
+          "quantile": 8.656676025390624
+        },
+        "90": {
+          "alpha": 0.1,
+          "nominalCoverage": 0.9,
+          "quantile": 21.388776245117185
+        }
+      },
+      "empiricalCoverage": {
+        "80": {
+          "nominalCoverage": 0.8,
+          "empiricalTestCoverage": 0.8304,
+          "empiricalTestCoveragePct": 83.04,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        },
+        "90": {
+          "nominalCoverage": 0.9,
+          "empiricalTestCoverage": 0.9218,
+          "empiricalTestCoveragePct": 92.18,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        }
+      }
+    },
+    "60": {
+      "available": true,
+      "reason": null,
+      "method": "split_conformal_discrete_order_statistic",
+      "calibrationSplit": "validation",
+      "testSplit": "test",
+      "calibrationSamples": 3216,
+      "testSamples": 3120,
+      "quantiles": {
+        "80": {
+          "alpha": 0.2,
+          "nominalCoverage": 0.8,
+          "quantile": 9.970214233398437
+        },
+        "90": {
+          "alpha": 0.1,
+          "nominalCoverage": 0.9,
+          "quantile": 29.57111671447754
+        }
+      },
+      "empiricalCoverage": {
+        "80": {
+          "nominalCoverage": 0.8,
+          "empiricalTestCoverage": 0.8115,
+          "empiricalTestCoveragePct": 81.15,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        },
+        "90": {
+          "nominalCoverage": 0.9,
+          "empiricalTestCoverage": 0.926,
+          "empiricalTestCoveragePct": 92.6,
+          "coverageSplit": "test",
+          "testSamples": 3120
+        }
+      }
+    }
+  },
+  "splitSizes": {
+    "train": 25728,
+    "validation": 3216,
+    "test": 3120
+  },
+  "trainedAt": "2026-12-01T10:09:59.352812+00:00",
+  "status": "APPROVED_FOR_DEMO",
+  "joblibArtifact": "artifacts/models/quantile_queue_xgb_v1.joblib",
+  "localityCaveat": "Multi-horizon quantile queue forecaster trained on synthesized 5-minute corridor shockwave and precipitation series; non-actuating advisory predictions only."
+}

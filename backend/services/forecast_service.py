@@ -90,6 +90,50 @@ class ForecastService:
             quality_override=quality_override,
         )
 
+    def get_queue_forecast(
+        self,
+        segment_id: str,
+        horizon_minutes: int = 30,
+        current_queue_meters: Optional[float] = None,
+        queue_history_meters: Optional[List[float]] = None,
+        volume_capacity_ratio: Optional[float] = None,
+        storage_meters: Optional[float] = None,
+        rainfall_intensity_mmh: float = 0.0,
+    ) -> Dict[str, Any]:
+        """Generates multi-horizon quantile queue length & spillback forecasts with TreeSHAP."""
+        from ml.services.queue_forecast_service import queue_forecast_service
+
+        return queue_forecast_service.predict_queue(
+            segment_id=segment_id,
+            horizon_minutes=int(horizon_minutes),
+            current_queue_meters=current_queue_meters,
+            queue_history_meters=queue_history_meters,
+            volume_capacity_ratio=volume_capacity_ratio,
+            storage_meters=storage_meters,
+            rainfall_intensity_mmh=float(rainfall_intensity_mmh),
+        )
+
+    def _get_queue_model_metadata(self) -> Dict[str, Any]:
+        """Returns metadata for the multi-horizon quantile queue length forecaster."""
+        try:
+            from ml.services.queue_forecast_service import queue_forecast_service
+
+            return queue_forecast_service.get_model_metadata()
+        except Exception:
+            return {
+                "modelId": "xgb-quantile-queue-v1.4",
+                "domain": "TRAFFIC",
+                "targetMetric": "queueLengthMeters",
+                "horizonMinutes": 60,
+                "unit": "meters",
+                "status": "FALLBACK",
+                "testMae": None,
+                "testRmse": None,
+                "improvementVsPersistencePct": None,
+                "trainedAt": "",
+                "localityCaveat": "Queue quantile forecaster metadata unavailable.",
+            }
+
     def _get_quantile_model_metadata(self) -> Dict[str, Any]:
         """Returns metadata for the multi-horizon quantile load forecaster."""
         try:
@@ -220,6 +264,7 @@ class ForecastService:
 
         if self.forecaster.traffic_artifact is not None or self.forecaster.energy_artifact is not None:
             models.append(self._get_quantile_model_metadata())
+            models.append(self._get_queue_model_metadata())
 
         return models
 

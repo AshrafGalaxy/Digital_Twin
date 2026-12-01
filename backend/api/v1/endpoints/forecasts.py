@@ -16,11 +16,41 @@ from backend.services.forecast_service import ForecastService
 from backend.schemas.forecasts import (
     TrafficForecastResponse,
     EnergyForecastResponse,
-    ModelVersionInfo
+    ModelVersionInfo,
+    QueueForecastResponse,
 )
 
 router = APIRouter(prefix="/forecasts", tags=["Forecasts & Predictive ML"])
 forecast_service = ForecastService()
+
+
+@router.get("/queue/{segment_id}", response_model=QueueForecastResponse)
+def get_queue_forecast(
+    segment_id: str,
+    horizon_minutes: int = Query(30, description="Forecast horizon in minutes (15, 30, 45, or 60)"),
+    current_queue_meters: Optional[float] = Query(None, ge=0.0, description="Current observed queue length in meters"),
+    storage_meters: Optional[float] = Query(None, gt=0.0, description="Approach physical queue storage capacity in meters"),
+    volume_capacity_ratio: Optional[float] = Query(None, ge=0.0, le=2.0, description="Volume-to-capacity ratio (V/C)"),
+    rainfall_intensity_mmh: float = Query(0.0, ge=0.0, description="Current rainfall intensity in mm/h"),
+):
+    """
+    Returns multi-horizon quantile queue length (q10/q50/q90), spillback probability,
+    conformal intervals, and top-5 TreeSHAP attributions for a corridor segment.
+    """
+    try:
+        return forecast_service.get_queue_forecast(
+            segment_id=segment_id,
+            horizon_minutes=horizon_minutes,
+            current_queue_meters=current_queue_meters,
+            storage_meters=storage_meters,
+            volume_capacity_ratio=volume_capacity_ratio,
+            rainfall_intensity_mmh=rainfall_intensity_mmh,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        logger.error("Queue forecast generation failed for segment %s: %s", segment_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to generate queue length forecast.")
 
 
 @router.get("/traffic/{segment_id}", response_model=TrafficForecastResponse)

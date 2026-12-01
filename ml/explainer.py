@@ -57,7 +57,26 @@ class LocalModelExplainer:
         "solar_irradiance_wm2": "Solar Irradiance (W/m2)",
         "sin_time": "Time-of-Day Cyclical (Sin)",
         "cos_time": "Diurnal Rhythm (Cos)",
-        "is_holiday_flag": "Public Holiday Schedule"
+        "is_holiday_flag": "Public Holiday Schedule",
+        "queue_current_m": "Current Observed Queue (m)",
+        "volume_capacity_ratio": "Volume-to-Capacity Ratio (V/C)",
+        "upstream_speed_l1": "Upstream Link Speed (L-1)",
+        "upstream_density_l1": "Upstream Density (L-1)",
+        "upstream_queue_l1": "Upstream Queue Pressure (L-1)",
+        "upstream_speed_l2": "Second-Upstream Speed (L-2)",
+        "upstream_density_l2": "Second-Upstream Density (L-2)",
+        "downstream_speed_l1": "Downstream Exit Speed (L+1)",
+        "downstream_queue_l1": "Downstream Backpressure Queue (L+1)",
+        "queue_lag_5m": "Prior 5m Queue Length",
+        "queue_lag_10m": "Prior 10m Queue Length",
+        "queue_lag_15m": "Prior 15m Queue Length",
+        "queue_lag_30m": "Prior 30m Queue Length",
+        "queue_lag_60m": "Prior 60m Queue Length",
+        "queue_roll_mean_60m": "60m Rolling Mean Queue",
+        "queue_roll_std_60m": "60m Queue Volatility",
+        "rainfall_intensity_mmh": "Rainfall Intensity (mm/h)",
+        "visibility_km": "Atmospheric Visibility (km)",
+        "road_wetness_flag": "Wet Carriageway Surface"
     }
 
     @classmethod
