@@ -5,11 +5,10 @@ import * as api from '../../services/api';
 
 vi.mock('../../services/api', () => ({
   loginMunicipalUser: vi.fn(),
-  registerMunicipalUser: vi.fn(),
 }));
 
 describe('AuthPageView login workflow', () => {
-  it('submits credentials and invokes onAuthSuccess on valid sign-in', async () => {
+  it('submits credentials and invokes onAuthSuccess on valid sign-in without a signup tab', async () => {
     const mockUser = {
       id: 'usr-01',
       name: 'Arjun Deshmukh',
@@ -22,16 +21,19 @@ describe('AuthPageView login workflow', () => {
     vi.mocked(api.loginMunicipalUser).mockResolvedValueOnce(mockUser);
 
     const onAuthSuccess = vi.fn();
+    const onNavigateProvisioning = vi.fn();
     const { container } = render(
       <AuthPageView
-        initialMode="signin"
         onAuthSuccess={onAuthSuccess}
         onNavigateHome={vi.fn()}
+        onNavigateProvisioning={onNavigateProvisioning}
       />
     );
 
-    const emailInput = screen.getByPlaceholderText('officer@pmc.gov.in');
-    const passwordInput = screen.getByPlaceholderText('••••••••');
+    expect(screen.queryByRole('button', { name: /Create Account/i })).not.toBeInTheDocument();
+
+    const emailInput = screen.getByLabelText('Email');
+    const passwordInput = screen.getByLabelText('Password');
     const submitButton = container.querySelector('button[type="submit"]');
     expect(submitButton).not.toBeNull();
 
@@ -46,5 +48,8 @@ describe('AuthPageView login workflow', () => {
       );
       expect(onAuthSuccess).toHaveBeenCalledWith(mockUser);
     });
+
+    fireEvent.click(screen.getByRole('button', { name: /Request access/i }));
+    expect(onNavigateProvisioning).toHaveBeenCalledTimes(1);
   });
 });

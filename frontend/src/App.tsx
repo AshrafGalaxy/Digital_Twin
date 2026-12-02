@@ -95,17 +95,12 @@ export const App: React.FC = () => {
   const [authUser, setAuthUser] = useState<AuthUser | null>(getStoredAuthUser);
   const [hasOperationsError, setHasOperationsError] = useState<boolean>(false);
 
-  const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'signup'>(() => {
-    const rawHash = window.location.hash.replace('#', '');
-    return rawHash === 'signup' || rawHash === 'get-started' ? 'signup' : 'signin';
-  });
-
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     const rawHash = window.location.hash.replace('#', '');
-    if (rawHash === 'provisioning' || rawHash === 'request-access') {
+    if (rawHash === 'provisioning' || rawHash === 'request-access' || rawHash === 'signup' || rawHash === 'get-started') {
       return 'provisioning';
     }
-    if (rawHash === 'auth' || rawHash === 'signin' || rawHash === 'signup' || rawHash === 'get-started') {
+    if (rawHash === 'auth' || rawHash === 'signin') {
       return 'auth';
     }
     if (rawHash === 'landing') {
@@ -142,8 +137,8 @@ export const App: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     const viewParam = params.get('tab') || params.get('view');
     if (viewParam === 'landing') return 'landing';
-    if (viewParam === 'provisioning' || viewParam === 'request-access') return 'provisioning';
-    if (viewParam === 'auth' || viewParam === 'signin' || viewParam === 'signup' || viewParam === 'get-started') return 'auth';
+    if (viewParam === 'provisioning' || viewParam === 'request-access' || viewParam === 'signup' || viewParam === 'get-started') return 'provisioning';
+    if (viewParam === 'auth' || viewParam === 'signin') return 'auth';
     if (viewParam && validTabs.includes(viewParam as TabId)) {
       if (!initialUser) return 'auth';
       const allowed = ROLE_ALLOWED_TABS[initialUser.role] || ['landing', 'provisioning', 'auth', 'operations'];
@@ -160,17 +155,11 @@ export const App: React.FC = () => {
     }
     const handleHashChange = () => {
       const rawHash = window.location.hash.replace('#', '');
-      if (rawHash === 'provisioning' || rawHash === 'request-access') {
+      if (rawHash === 'provisioning' || rawHash === 'request-access' || rawHash === 'signup' || rawHash === 'get-started') {
         setActiveTab('provisioning');
         return;
       }
       if (rawHash === 'auth' || rawHash === 'signin') {
-        setAuthInitialMode('signin');
-        setActiveTab('auth');
-        return;
-      }
-      if (rawHash === 'signup' || rawHash === 'get-started') {
-        setAuthInitialMode('signup');
         setActiveTab('auth');
         return;
       }
@@ -181,7 +170,6 @@ export const App: React.FC = () => {
 
       // Intercept direct hash navigation for unauthenticated visitors
       if (!authUser) {
-        setAuthInitialMode('signin');
         setActiveTab('auth');
         window.location.hash = 'auth';
         return;
@@ -297,8 +285,12 @@ export const App: React.FC = () => {
   const userRole: MunicipalRole = authUser?.role || 'Civic Observer';
 
   const handleNavigateAuth = useCallback((mode: 'signin' | 'signup' = 'signin') => {
-    setAuthInitialMode(mode);
-    window.location.hash = mode === 'signup' ? 'signup' : 'signin';
+    if (mode === 'signup') {
+      window.location.hash = 'provisioning';
+      setActiveTab('provisioning');
+      return;
+    }
+    window.location.hash = 'signin';
     setActiveTab('auth');
   }, []);
 
@@ -563,9 +555,9 @@ export const App: React.FC = () => {
     }
   }, [effectiveUpdated, effectiveMode, advisorySummary, aggregates.avgSpeed]);
 
-  // Synchronize natural viewport scroll mode for landing and auth pages vs locked container for map console
+  // Synchronize natural viewport scroll mode for landing page vs locked container for auth & map console
   useEffect(() => {
-    if (activeTab === 'landing' || activeTab === 'auth') {
+    if (activeTab === 'landing') {
       document.documentElement.classList.add('landing-scroll-mode');
       document.body.classList.add('landing-scroll-mode');
     } else {
@@ -618,7 +610,6 @@ export const App: React.FC = () => {
               if (authUser) {
                 setActiveTab(targetTab || 'operations');
               } else {
-                setAuthInitialMode('signin');
                 window.location.hash = 'signin';
                 setActiveTab('auth');
               }
@@ -649,11 +640,14 @@ export const App: React.FC = () => {
         {activeTab === 'auth' && (
           <Suspense fallback={<ViewLoadingFallback label="Authentication Gateway" />}>
             <AuthPageView
-              initialMode={authInitialMode}
               onAuthSuccess={handleAuthSuccess}
               onNavigateHome={() => {
                 window.location.hash = 'landing';
                 setActiveTab('landing');
+              }}
+              onNavigateProvisioning={() => {
+                window.location.hash = 'provisioning';
+                setActiveTab('provisioning');
               }}
             />
           </Suspense>
