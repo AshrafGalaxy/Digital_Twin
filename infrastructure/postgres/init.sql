@@ -715,4 +715,61 @@ CREATE TABLE IF NOT EXISTS study_area_topologies (
 );
 CREATE INDEX IF NOT EXISTS idx_study_area_topologies_area ON study_area_topologies (study_area_id, created_at DESC);
 
+-- 42. Transit Stops Registry (TASK-06: Corridor-generalized bus stops)
+CREATE TABLE IF NOT EXISTS transit_stops (
+    id VARCHAR(128) PRIMARY KEY,
+    study_area_id VARCHAR(128) REFERENCES study_areas(id),
+    segment_id VARCHAR(128),
+    sumo_bus_stop_id VARCHAR(128),
+    tsp_detector_id VARCHAR(128),
+    junction_id VARCHAR(128),
+    stop_name VARCHAR(255) NOT NULL,
+    platform_area_m2 DOUBLE PRECISION NOT NULL DEFAULT 45.0,
+    latitude DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    longitude DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    routes_json TEXT NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_transit_stops_area ON transit_stops (study_area_id);
+
+-- 43. Transit Stop Observations (TASK-06: ToF optical crowd flow, segregated)
+CREATE TABLE IF NOT EXISTS transit_stop_observations (
+    id BIGSERIAL PRIMARY KEY,
+    stop_id VARCHAR(128) NOT NULL REFERENCES transit_stops(id),
+    observed_at TIMESTAMPTZ NOT NULL,
+    waiting_passengers INTEGER NOT NULL,
+    alighting_estimate INTEGER NOT NULL DEFAULT 0,
+    platform_area_m2 DOUBLE PRECISION NOT NULL DEFAULT 45.0,
+    crowd_density_pax_m2 DOUBLE PRECISION NOT NULL,
+    surge_risk VARCHAR(32) NOT NULL DEFAULT 'LOW',
+    surge_alert_triggered BOOLEAN NOT NULL DEFAULT FALSE,
+    source_mode VARCHAR(32) NOT NULL DEFAULT 'REPLAY',
+    sensor_type VARCHAR(64) NOT NULL DEFAULT 'TOF_OPTICAL_GRID',
+    quality_score DOUBLE PRECISION NOT NULL DEFAULT 0.99,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_transit_obs_stop_time ON transit_stop_observations (stop_id, observed_at DESC);
+
+-- 44. Transit Dwell Forecasts (TASK-06: PREDICTED dwell & T_ready outputs, segregated)
+CREATE TABLE IF NOT EXISTS transit_dwell_forecasts (
+    id BIGSERIAL PRIMARY KEY,
+    stop_id VARCHAR(128) NOT NULL REFERENCES transit_stops(id),
+    route_id VARCHAR(128) NOT NULL DEFAULT 'BUS-CORRIDOR-01',
+    model_version_id VARCHAR(128) REFERENCES model_versions(id),
+    forecast_generated_at TIMESTAMPTZ NOT NULL,
+    expected_dwell_sec DOUBLE PRECISION NOT NULL,
+    lower_90_sec DOUBLE PRECISION NOT NULL,
+    upper_90_sec DOUBLE PRECISION NOT NULL,
+    predicted_boarding DOUBLE PRECISION NOT NULL,
+    predicted_alighting DOUBLE PRECISION NOT NULL,
+    t_ready_offset_sec DOUBLE PRECISION NOT NULL,
+    crowd_density_pax_m2 DOUBLE PRECISION NOT NULL,
+    surge_risk VARCHAR(32) NOT NULL DEFAULT 'LOW',
+    source_mode VARCHAR(32) NOT NULL DEFAULT 'PREDICTED',
+    shap_attributions_json TEXT NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_transit_dwell_stop_time ON transit_dwell_forecasts (stop_id, forecast_generated_at DESC);
+
+
 

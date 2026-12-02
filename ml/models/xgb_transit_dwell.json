@@ -1,0 +1,78 @@
+{
+  "modelId": "transit-dwell-xgb-v1",
+  "domain": "TRAFFIC",
+  "targetMetric": "expectedDwellSec",
+  "horizonMinutes": 15,
+  "unit": "seconds",
+  "status": "APPROVED_FOR_DEMO",
+  "trainedAt": "2026-12-02T11:03:35.256744+00:00",
+  "splitStrategy": "chronological_80_10_10_embargo_4_steps",
+  "features": [
+    "current_crowd",
+    "n_boarding",
+    "n_alighting",
+    "crowd_density_pax_m2",
+    "platform_area_m2",
+    "route_headway_min",
+    "is_express_route",
+    "hour_sin",
+    "hour_cos",
+    "is_peak_hour",
+    "is_weekend"
+  ],
+  "physicsParams": {
+    "t_door_sec": 3.5,
+    "beta_boarding_sec_per_pax": 1.8,
+    "gamma_alighting_sec_per_pax": 1.2,
+    "default_platform_area_m2": 45.0,
+    "surge_density_threshold_pax_m2": 2.5,
+    "tsp_hold_lead_sec": 8.0
+  },
+  "metrics": {
+    "testMAE": 1.0493,
+    "testRMSE": 1.3162,
+    "baselineMAE": 13.7237,
+    "baselineRMSE": 21.1775,
+    "improvementVsPersistencePct": 92.35,
+    "trainSamples": 8064,
+    "valSamples": 1008,
+    "testSamples": 984
+  },
+  "conformalCalibration": {
+    "available": true,
+    "reason": null,
+    "method": "split_conformal_discrete_order_statistic",
+    "calibrationSplit": "validation",
+    "testSplit": "test",
+    "calibrationSamples": 1008,
+    "testSamples": 984,
+    "quantiles": {
+      "80": {
+        "alpha": 0.2,
+        "nominalCoverage": 0.8,
+        "quantile": 1.68928871154786
+      },
+      "90": {
+        "alpha": 0.1,
+        "nominalCoverage": 0.9,
+        "quantile": 2.1683087196350073
+      }
+    },
+    "empiricalCoverage": {
+      "80": {
+        "nominalCoverage": 0.8,
+        "empiricalTestCoverage": 0.8049,
+        "empiricalTestCoveragePct": 80.49,
+        "coverageSplit": "test",
+        "testSamples": 984
+      },
+      "90": {
+        "nominalCoverage": 0.9,
+        "empiricalTestCoverage": 0.8933,
+        "empiricalTestCoveragePct": 89.33,
+        "coverageSplit": "test",
+        "testSamples": 984
+      }
+    }
+  }
+}

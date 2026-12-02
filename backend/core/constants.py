@@ -54,6 +54,10 @@ MQTT_TOPIC_NAGARTWIN_ALL = "nagartwin/#"
 MQTT_TOPIC_SHM_TELEMETRY = "citytwin/v1/live/shm/#"
 MQTT_TOPIC_SHM_FORMAT = "citytwin/v1/live/shm/flyover/{structure_id}/telemetry"
 
+# Transit Crowd Sensor Topics (TASK-06)
+MQTT_TOPIC_TRANSIT_CROWD = "citytwin/v1/live/transit/+/crowd_sensor/+"
+MQTT_TOPIC_TRANSIT_ALL = "citytwin/v1/live/transit/#"
+
 # Sanity & Freshness Thresholds
 TRAFFIC_FRESHNESS_THRESHOLD_SEC = 180.0
 ENERGY_FRESHNESS_THRESHOLD_SEC = 900.0

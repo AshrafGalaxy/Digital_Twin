@@ -135,9 +135,14 @@ class SUMOCorridorRunner:
 
         tsp_controller: Optional[TransitSignalPriorityController] = None
         tsp_events: list = []
+        tsp_dwell_holds = 0
         if template_id == "SCEN-TSP-01":
             max_tsp_ext = min(15.0, max(0.0, float(params.get("green_extension_sec", 15.0))))
-            tsp_controller = TransitSignalPriorityController(max_extension_sec=max_tsp_ext)
+            dwell_lead = max(0.0, float(params.get("dwell_lead_sec", 8.0)))
+            tsp_controller = TransitSignalPriorityController(
+                max_extension_sec=max_tsp_ext,
+                dwell_lead_sec=dwell_lead,
+            )
             tsp_controller.subscribe_detectors(traci, DEFAULT_DETECTOR_SUBSCRIPTIONS)
         elif template_id == "SCEN-INT-01":
             try:
@@ -162,6 +167,8 @@ class SUMOCorridorRunner:
                 if tsp_controller is not None:
                     for jid, det_id in DEFAULT_DETECTOR_SUBSCRIPTIONS:
                         evt = tsp_controller.check_and_apply_tsp(traci, jid, det_id)
+                        if evt.get("reason") == "DWELL_SYNC_HOLD_ACTIVE":
+                            tsp_dwell_holds += 1
                         if evt.get("action") != "NO_OP":
                             tsp_events.append(evt)
 
@@ -228,6 +235,7 @@ class SUMOCorridorRunner:
             "vehicles_arrived": arrived_cnt,
             "steps_completed": step,
             "tsp_interventions": len(tsp_events),
+            "tsp_dwell_holds": tsp_dwell_holds,
         }
 
     def _control_inputs(self, template_id: str, params: Dict[str, Any]) -> Tuple[float, float]:

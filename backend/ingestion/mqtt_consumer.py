@@ -19,6 +19,7 @@ from backend.core.constants import (
     MQTT_TOPIC_ENERGY_OBS,
     MQTT_TOPIC_ENV_OBS,
     MQTT_TOPIC_TRAFFIC_OBS,
+    MQTT_TOPIC_TRANSIT_ALL,
     MQTT_TOPIC_NAGARTWIN_ALL,
     MQTT_TOPIC_NAGARTWIN_PREFIX
 )
@@ -48,7 +49,8 @@ class MQTTConsumer:
             logger.info("Successfully connected to MQTT Broker at %s:%d", settings.MQTT_BROKER_HOST, settings.MQTT_BROKER_PORT)
             client.subscribe(MQTT_TOPIC_ALL)
             client.subscribe(MQTT_TOPIC_NAGARTWIN_ALL)
-            logger.info("Subscribed to MQTT corridor topics: %s and %s", MQTT_TOPIC_ALL, MQTT_TOPIC_NAGARTWIN_ALL)
+            client.subscribe(MQTT_TOPIC_TRANSIT_ALL)
+            logger.info("Subscribed to MQTT corridor topics: %s, %s, %s", MQTT_TOPIC_ALL, MQTT_TOPIC_NAGARTWIN_ALL, MQTT_TOPIC_TRANSIT_ALL)
         else:
             logger.error("Failed to connect to MQTT broker, return code: %d", rc)
 
@@ -77,6 +79,8 @@ class MQTTConsumer:
                     domain = "energy"
                 elif topic == MQTT_TOPIC_ENV_OBS or "/environment/" in topic or "/env/" in topic:
                     domain = "environment"
+                elif "/transit/" in topic or "/crowd_sensor/" in topic:
+                    domain = "transit"
 
                 # 2. Process by domain
                 if domain == "traffic":
@@ -134,6 +138,47 @@ class MQTTConsumer:
                                 "powerFactor": event.powerFactor,
                                 "energyConsumptionKwh": event.energyConsumptionKwh
                             }
+                        }
+                        if inspect.iscoroutinefunction(self.broadcast_callback):
+                            await self.broadcast_callback(update_msg)
+                        else:
+                            self.broadcast_callback(update_msg)
+
+                elif domain == "transit":
+                    from backend.services.transit_dwell_service import transit_dwell_service
+
+                    stop_id = str(payload.get("stopId") or topic.rstrip("/").split("/")[-1])
+                    waiting_pax = int(payload.get("waitingPassengers", 0))
+                    alighting_est = int(payload.get("alightingEstimate", 0))
+                    area_val = payload.get("platformAreaM2")
+                    platform_area = float(area_val) if isinstance(area_val, (int, float)) else None
+                    prov = payload.get("provenance") if isinstance(payload.get("provenance"), dict) else {}
+                    source_mode = str(prov.get("sourceMode") or payload.get("sourceMode") or "LIVE")
+                    sensor_type = str(prov.get("sensorType") or "TOF_OPTICAL_GRID")
+                    q_score = float(prov.get("qualityScore") or 0.99)
+                    recorded = transit_dwell_service.record_observation(
+                        stop_id=stop_id,
+                        waiting_passengers=waiting_pax,
+                        alighting_estimate=alighting_est,
+                        platform_area_m2=platform_area,
+                        observed_at=payload.get("observedAt"),
+                        source_mode=source_mode,
+                        sensor_type=sensor_type,
+                        quality_score=q_score,
+                    )
+                    if self.broadcast_callback:
+                        update_msg = {
+                            "eventType": "TRANSIT_STOP_UPDATED",
+                            "entityId": recorded["stopId"],
+                            "sourceMode": recorded["provenance"]["sourceMode"],
+                            "observedAt": recorded["observedAt"],
+                            "metrics": {
+                                "waitingPassengers": recorded["waitingPassengers"],
+                                "crowdDensityPaxM2": recorded["crowdDensityPaxM2"],
+                                "surgeRisk": recorded["surgeRisk"],
+                                "surgeAlertActive": recorded["surgeAlertActive"],
+                                "alertCode": recorded["alertCode"],
+                            },
                         }
                         if inspect.iscoroutinefunction(self.broadcast_callback):
                             await self.broadcast_callback(update_msg)

@@ -76,7 +76,16 @@ class LocalModelExplainer:
         "queue_roll_std_60m": "60m Queue Volatility",
         "rainfall_intensity_mmh": "Rainfall Intensity (mm/h)",
         "visibility_km": "Atmospheric Visibility (km)",
-        "road_wetness_flag": "Wet Carriageway Surface"
+        "road_wetness_flag": "Wet Carriageway Surface",
+        "current_crowd": "Waiting Platform Crowd (pax)",
+        "n_boarding": "Forecasted Boarding Passengers",
+        "n_alighting": "Forecasted Alighting Passengers",
+        "crowd_density_pax_m2": "Platform Crowd Density (pax/m2)",
+        "platform_area_m2": "Effective Shelter Platform Area (m2)",
+        "route_headway_min": "Scheduled Route Headway (min)",
+        "is_express_route": "Express Corridor Service Flag",
+        "hour_sin": "Time-of-Day Cyclical (Sin)",
+        "hour_cos": "Diurnal Rhythm (Cos)",
     }
 
     @classmethod

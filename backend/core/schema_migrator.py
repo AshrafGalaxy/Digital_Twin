@@ -702,6 +702,62 @@ SQLITE_TABLE_DDL = [
         status TEXT NOT NULL DEFAULT 'UNVERIFIED_IMPORT',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    """,
+    # 42. Transit Stops Registry (TASK-06: Corridor-generalized bus stops)
+    """
+    CREATE TABLE IF NOT EXISTS transit_stops (
+        id TEXT PRIMARY KEY,
+        study_area_id TEXT REFERENCES study_areas(id),
+        segment_id TEXT,
+        sumo_bus_stop_id TEXT,
+        tsp_detector_id TEXT,
+        junction_id TEXT,
+        stop_name TEXT NOT NULL,
+        platform_area_m2 REAL NOT NULL DEFAULT 45.0,
+        latitude REAL NOT NULL DEFAULT 0.0,
+        longitude REAL NOT NULL DEFAULT 0.0,
+        routes_json TEXT NOT NULL DEFAULT '[]',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    # 43. Transit Stop Observations (TASK-06: Privacy-preserving ToF optical crowd flow, segregated)
+    """
+    CREATE TABLE IF NOT EXISTS transit_stop_observations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        stop_id TEXT NOT NULL REFERENCES transit_stops(id),
+        observed_at TIMESTAMP NOT NULL,
+        waiting_passengers INTEGER NOT NULL,
+        alighting_estimate INTEGER NOT NULL DEFAULT 0,
+        platform_area_m2 REAL NOT NULL DEFAULT 45.0,
+        crowd_density_pax_m2 REAL NOT NULL,
+        surge_risk TEXT NOT NULL DEFAULT 'LOW',
+        surge_alert_triggered BOOLEAN NOT NULL DEFAULT 0,
+        source_mode TEXT NOT NULL DEFAULT 'REPLAY',
+        sensor_type TEXT NOT NULL DEFAULT 'TOF_OPTICAL_GRID',
+        quality_score REAL NOT NULL DEFAULT 0.99,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
+    # 44. Transit Dwell Forecasts (TASK-06: PREDICTED dwell & T_ready outputs, segregated)
+    """
+    CREATE TABLE IF NOT EXISTS transit_dwell_forecasts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        stop_id TEXT NOT NULL REFERENCES transit_stops(id),
+        route_id TEXT NOT NULL DEFAULT 'BUS-CORRIDOR-01',
+        model_version_id TEXT REFERENCES model_versions(id),
+        forecast_generated_at TIMESTAMP NOT NULL,
+        expected_dwell_sec REAL NOT NULL,
+        lower_90_sec REAL NOT NULL,
+        upper_90_sec REAL NOT NULL,
+        predicted_boarding REAL NOT NULL,
+        predicted_alighting REAL NOT NULL,
+        t_ready_offset_sec REAL NOT NULL,
+        crowd_density_pax_m2 REAL NOT NULL,
+        surge_risk TEXT NOT NULL DEFAULT 'LOW',
+        source_mode TEXT NOT NULL DEFAULT 'PREDICTED',
+        shap_attributions_json TEXT NOT NULL DEFAULT '[]',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
     """
 ]
 
@@ -744,7 +800,10 @@ SQLITE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_sensors_linked_segment ON sensors (linked_segment_id);",
     "CREATE INDEX IF NOT EXISTS idx_sensors_study_area ON sensors (study_area_id);",
     "CREATE INDEX IF NOT EXISTS idx_solar_forecasts_array_time ON solar_pv_forecasts (array_id, target_timestamp DESC);",
-    "CREATE INDEX IF NOT EXISTS idx_study_area_topologies_area ON study_area_topologies (study_area_id, created_at DESC);"
+    "CREATE INDEX IF NOT EXISTS idx_study_area_topologies_area ON study_area_topologies (study_area_id, created_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_transit_stops_area ON transit_stops (study_area_id);",
+    "CREATE INDEX IF NOT EXISTS idx_transit_obs_stop_time ON transit_stop_observations (stop_id, observed_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_transit_dwell_stop_time ON transit_dwell_forecasts (stop_id, forecast_generated_at DESC);"
 ]
 
 
@@ -1801,7 +1860,23 @@ async def _seed_model_versions(session: AsyncSession, is_pg: bool) -> int:
             "is_active": True if is_pg else 1,
             "approved_for_demo": True if is_pg else 1,
             "model_card_path": "docs/tasks/energy-microgrid/TASK-04-quantile-load-forecasting.md",
-        }
+        },
+        {
+            "id": "transit-dwell-xgb-v1",
+            "domain": "TRAFFIC",
+            "algorithm": "XGBoost + Conformal Transit Stop Dwell Forecaster",
+            "horizon_minutes": 15,
+            "training_data_version": "corridor-transit-dwell-v1",
+            "metrics": json.dumps({
+                "tDoorSec": 3.5,
+                "boardingRateSecPerPax": 1.8,
+                "alightingRateSecPerPax": 1.2,
+                "surgeDensityThresholdPaxM2": 2.5,
+            }),
+            "is_active": True if is_pg else 1,
+            "approved_for_demo": True if is_pg else 1,
+            "model_card_path": "docs/tasks/traffic-mobility/TASK-06-multimodal-transit-crowd-forecaster.md",
+        },
     ]
     count = 0
     for model_entry in models:
@@ -1903,6 +1978,132 @@ async def _seed_solar_pv_arrays(session: AsyncSession, is_pg: bool) -> int:
     return count
 
 
+async def _seed_transit_stops(session: AsyncSession, is_pg: bool) -> int:
+    """
+    Idempotently seeds reference corridor transit stops and initial ToF optical
+    crowd flow telemetry (REPLAY baseline, segregated from dwell forecasts).
+    """
+    study_area_id = "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR"
+    obs_time = datetime.now(timezone.utc).isoformat()
+    stops: List[Dict[str, Any]] = [
+        {
+            "id": "STOP-VN-01",
+            "study_area_id": study_area_id,
+            "segment_id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01",
+            "sumo_bus_stop_id": "bus_stop_vn_eb",
+            "tsp_detector_id": "det_tsp_vn_eb",
+            "junction_id": "VN-01",
+            "stop_name": "Viman Nagar Chowk EB Bus Stop",
+            "platform_area_m2": 45.0,
+            "latitude": 18.5668,
+            "longitude": 73.9142,
+            "routes_json": json.dumps(["BUS-158", "BUS-165", "BUS-CORRIDOR-01"]),
+            "waiting_passengers": 28,
+            "alighting_estimate": 9,
+            "surge_risk": "LOW",
+        },
+        {
+            "id": "STOP-SN-01",
+            "study_area_id": study_area_id,
+            "segment_id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02",
+            "sumo_bus_stop_id": "bus_stop_sn_eb",
+            "tsp_detector_id": "det_tsp_sn_eb",
+            "junction_id": "SN-01",
+            "stop_name": "Somnath Nagar Chowk EB Bus Stop",
+            "platform_area_m2": 45.0,
+            "latitude": 18.5612,
+            "longitude": 73.9248,
+            "routes_json": json.dumps(["BUS-158", "BUS-235", "BUS-CORRIDOR-01"]),
+            "waiting_passengers": 34,
+            "alighting_estimate": 11,
+            "surge_risk": "LOW",
+        },
+        {
+            "id": "STOP-PHX-02",
+            "study_area_id": study_area_id,
+            "segment_id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02",
+            "sumo_bus_stop_id": "bus_stop_phx_wb",
+            "tsp_detector_id": "det_tsp_vn_wb",
+            "junction_id": "VN-01",
+            "stop_name": "Commercial Concourse WB Bus Stop",
+            "platform_area_m2": 45.0,
+            "latitude": 18.5622,
+            "longitude": 73.9188,
+            "routes_json": json.dumps(["BUS-158", "BUS-165", "BUS-235"]),
+            "waiting_passengers": 52,
+            "alighting_estimate": 18,
+            "surge_risk": "MODERATE",
+        },
+    ]
+
+    count = 0
+    for stop in stops:
+        if is_pg:
+            stmt_stop = text("""
+                INSERT INTO transit_stops (
+                    id, study_area_id, segment_id, sumo_bus_stop_id,
+                    tsp_detector_id, junction_id, stop_name, platform_area_m2,
+                    latitude, longitude, routes_json
+                ) VALUES (
+                    :id, :study_area_id, :segment_id, :sumo_bus_stop_id,
+                    :tsp_detector_id, :junction_id, :stop_name, :platform_area_m2,
+                    :latitude, :longitude, :routes_json
+                ) ON CONFLICT (id) DO NOTHING;
+            """)
+        else:
+            stmt_stop = text("""
+                INSERT OR IGNORE INTO transit_stops (
+                    id, study_area_id, segment_id, sumo_bus_stop_id,
+                    tsp_detector_id, junction_id, stop_name, platform_area_m2,
+                    latitude, longitude, routes_json
+                ) VALUES (
+                    :id, :study_area_id, :segment_id, :sumo_bus_stop_id,
+                    :tsp_detector_id, :junction_id, :stop_name, :platform_area_m2,
+                    :latitude, :longitude, :routes_json
+                );
+            """)
+        await session.execute(stmt_stop, {
+            "id": stop["id"],
+            "study_area_id": stop["study_area_id"],
+            "segment_id": stop["segment_id"],
+            "sumo_bus_stop_id": stop["sumo_bus_stop_id"],
+            "tsp_detector_id": stop["tsp_detector_id"],
+            "junction_id": stop["junction_id"],
+            "stop_name": stop["stop_name"],
+            "platform_area_m2": stop["platform_area_m2"],
+            "latitude": stop["latitude"],
+            "longitude": stop["longitude"],
+            "routes_json": stop["routes_json"],
+        })
+
+        waiting = int(stop["waiting_passengers"])
+        area = float(stop["platform_area_m2"])
+        density = round(waiting / max(1.0, area), 4)
+        stmt_obs = text("""
+            INSERT INTO transit_stop_observations (
+                stop_id, observed_at, waiting_passengers, alighting_estimate,
+                platform_area_m2, crowd_density_pax_m2, surge_risk,
+                surge_alert_triggered, source_mode, sensor_type, quality_score
+            ) VALUES (
+                :stop_id, :observed_at, :waiting_passengers, :alighting_estimate,
+                :platform_area_m2, :crowd_density_pax_m2, :surge_risk,
+                :surge_alert_triggered, 'REPLAY', 'TOF_OPTICAL_GRID', 0.99
+            );
+        """)
+        await session.execute(stmt_obs, {
+            "stop_id": stop["id"],
+            "observed_at": obs_time,
+            "waiting_passengers": waiting,
+            "alighting_estimate": int(stop["alighting_estimate"]),
+            "platform_area_m2": area,
+            "crowd_density_pax_m2": density,
+            "surge_risk": stop["surge_risk"],
+            "surge_alert_triggered": (density > 2.5) if is_pg else (1 if density > 2.5 else 0),
+        })
+        count += 1
+    return count
+
+
 async def init_db_schema() -> Dict[str, Any]:
     """
     Primary entrypoint called on FastAPI startup lifespan.
@@ -1975,6 +2176,15 @@ async def init_db_schema() -> Dict[str, Any]:
             # Ensure registered model_versions and solar PV arrays exist idempotently
             seeded_assets["modelVersions"] = await _seed_model_versions(session, is_pg)
             seeded_assets["solarArrays"] = await _seed_solar_pv_arrays(session, is_pg)
+
+            # Check if transit stops need seeding (TASK-06)
+            check_transit_stops = await session.execute(text("SELECT COUNT(*) FROM transit_stops"))
+            transit_stops_count = check_transit_stops.scalar() or 0
+            if transit_stops_count == 0:
+                logger.info("Seeding reference corridor transit stops and baseline crowd observations...")
+                seeded_assets["transitStops"] = await _seed_transit_stops(session, is_pg)
+                logger.info("Transit stops seeded (%s stops).", seeded_assets.get("transitStops"))
+
             await session.commit()
 
             # 3. Query total existing tables

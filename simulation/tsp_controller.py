@@ -9,11 +9,12 @@ intergreen yellow clearance protection.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 
 DETECTOR_UPSTREAM_DISTANCE_M = 150.0
 MAX_GREEN_EXTENSION_SEC = 15.0
 MIN_CONFLICTING_GREEN_SEC = 15.0
+DEFAULT_DWELL_HOLD_LEAD_SEC = 8.0
 
 DEFAULT_TRANSIT_PHASE_MAP: Dict[Tuple[str, str], int] = {
     ("VN-01", "det_tsp_vn_eb"): 0,
@@ -27,6 +28,12 @@ DEFAULT_DETECTOR_SUBSCRIPTIONS: Tuple[Tuple[str, str], ...] = (
     ("SN-01", "det_tsp_sn_eb"),
 )
 
+DEFAULT_DETECTOR_STOP_MAP: Dict[str, str] = {
+    "det_tsp_vn_eb": "STOP-VN-01",
+    "det_tsp_sn_eb": "STOP-SN-01",
+    "det_tsp_vn_wb": "STOP-PHX-02",
+}
+
 
 class TransitSignalPriorityController:
     """
@@ -39,10 +46,16 @@ class TransitSignalPriorityController:
         max_extension_sec: float = MAX_GREEN_EXTENSION_SEC,
         min_green_sec: float = MIN_CONFLICTING_GREEN_SEC,
         detector_distance_m: float = DETECTOR_UPSTREAM_DISTANCE_M,
+        dwell_lead_sec: float = DEFAULT_DWELL_HOLD_LEAD_SEC,
+        dwell_predictor: Optional[Callable[..., Any]] = None,
+        detector_stop_map: Optional[Dict[str, str]] = None,
     ) -> None:
         self.max_extension_sec = max(0.0, min(MAX_GREEN_EXTENSION_SEC, float(max_extension_sec)))
         self.min_green_sec = max(MIN_CONFLICTING_GREEN_SEC, float(min_green_sec))
         self.detector_distance_m = max(10.0, float(detector_distance_m))
+        self.dwell_lead_sec = max(0.0, float(dwell_lead_sec))
+        self._dwell_predictor = dwell_predictor
+        self.detector_stop_map = dict(detector_stop_map) if detector_stop_map is not None else dict(DEFAULT_DETECTOR_STOP_MAP)
         self._cycle_extensions: Dict[str, float] = {}
         self._last_phase_by_junction: Dict[str, int] = {}
         self._phase_entered_at: Dict[str, float] = {}
@@ -110,12 +123,97 @@ class TransitSignalPriorityController:
             pass
         return 0.0
 
+    def _resolve_dwell_predictor(self) -> Optional[Callable[..., Any]]:
+        if self._dwell_predictor is not None:
+            return self._dwell_predictor
+        try:
+            from backend.services.transit_dwell_service import predict_dwell_time
+
+            return predict_dwell_time
+        except Exception:
+            return None
+
+    def _is_vehicle_stopped_at_bay(self, traci_conn: Any, bus_id: str) -> bool:
+        try:
+            veh_api = getattr(traci_conn, "vehicle", None)
+            if veh_api is not None and hasattr(veh_api, "isStopped"):
+                return bool(veh_api.isStopped(bus_id) is True)
+        except Exception:
+            return False
+        return False
+
+    def _evaluate_dwell_hold(
+        self,
+        traci_conn: Any,
+        bus_id: str,
+        detector_id: str,
+        sim_time: float,
+        dwell_context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        Queries dynamic transit dwell time (TASK-06 Section 2.3) when a bus is
+        actively dwelling or dwell_context is provided. Computes:
+          T_ready = T_arrival + t_dwell
+        and withholds green extension until T_ready - dwell_lead_sec (8.0s).
+        """
+        is_stopped = self._is_vehicle_stopped_at_bay(traci_conn, bus_id)
+        if dwell_context is None and not is_stopped:
+            return {"active": False, "withhold": False}
+
+        ctx = dwell_context or {}
+        stop_id = str(ctx.get("stop_id") or self.detector_stop_map.get(detector_id) or "STOP-VN-01")
+        route_id = str(ctx.get("route_id") or "BUS-CORRIDOR-01")
+        raw_crowd = ctx.get("current_crowd")
+        current_crowd = int(raw_crowd) if isinstance(raw_crowd, (int, float)) else None
+        raw_hour = ctx.get("hour")
+        hour = int(raw_hour) if isinstance(raw_hour, (int, float)) else int((sim_time // 3600) % 24)
+
+        predicted_dwell_sec: Optional[float] = None
+        predictor = self._resolve_dwell_predictor()
+        if predictor is not None:
+            try:
+                pred_res = predictor(
+                    stop_id=stop_id,
+                    route_id=route_id,
+                    current_crowd=current_crowd,
+                    hour=hour,
+                )
+                if hasattr(pred_res, "expectedDwellSec"):
+                    predicted_dwell_sec = float(pred_res.expectedDwellSec)
+                elif isinstance(pred_res, dict):
+                    raw_val = pred_res.get("expectedDwellSec", pred_res.get("expected"))
+                    if isinstance(raw_val, (int, float)):
+                        predicted_dwell_sec = float(raw_val)
+                elif isinstance(pred_res, (int, float)):
+                    predicted_dwell_sec = float(pred_res)
+            except Exception:
+                predicted_dwell_sec = None
+
+        if predicted_dwell_sec is None:
+            return {"active": False, "withhold": False}
+
+        raw_arrival = ctx.get("arrival_time_sec")
+        t_arrival = float(raw_arrival) if isinstance(raw_arrival, (int, float)) else float(sim_time)
+        t_ready = t_arrival + predicted_dwell_sec
+        withhold_until = max(0.0, t_ready - self.dwell_lead_sec)
+        withhold = float(sim_time) < withhold_until
+
+        return {
+            "active": True,
+            "stopId": stop_id,
+            "predictedDwellSec": round(predicted_dwell_sec, 2),
+            "tReadySec": round(t_ready, 2),
+            "withholdUntilSec": round(withhold_until, 2),
+            "withhold": withhold,
+        }
+
     def check_and_apply_tsp(
         self,
         traci_conn: Any,
         junction_id: str,
         detector_id: str,
         priority_phase_idx: Optional[int] = None,
+        dwell_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Evaluates an upstream 150m transit detector and applies safe green extension
@@ -165,6 +263,28 @@ class TransitSignalPriorityController:
                 "busId": bus_id,
                 "action": "NO_OP",
                 "reason": "INTERGREEN_CLEARANCE_PROTECTED",
+                "appliedDeltaSec": 0.0,
+            }
+
+        dwell_gate = self._evaluate_dwell_hold(
+            traci_conn=traci_conn,
+            bus_id=bus_id,
+            detector_id=detector_id,
+            sim_time=sim_time,
+            dwell_context=dwell_context,
+        )
+        if dwell_gate.get("withhold"):
+            return {
+                "junctionId": junction_id,
+                "detectorId": detector_id,
+                "busId": bus_id,
+                "stopId": dwell_gate["stopId"],
+                "etaSec": round(eta_sec, 2),
+                "predictedDwellSec": dwell_gate["predictedDwellSec"],
+                "tReadySec": dwell_gate["tReadySec"],
+                "withholdUntilSec": dwell_gate["withholdUntilSec"],
+                "action": "NO_OP",
+                "reason": "DWELL_SYNC_HOLD_ACTIVE",
                 "appliedDeltaSec": 0.0,
             }
 
@@ -253,15 +373,21 @@ def check_and_apply_tsp(
     max_extension_sec: float = MAX_GREEN_EXTENSION_SEC,
     min_green_sec: float = MIN_CONFLICTING_GREEN_SEC,
     priority_phase_idx: Optional[int] = None,
+    dwell_lead_sec: float = DEFAULT_DWELL_HOLD_LEAD_SEC,
+    dwell_predictor: Optional[Callable[..., Any]] = None,
+    dwell_context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Stateless convenience entry point delegating to TransitSignalPriorityController."""
     controller = TransitSignalPriorityController(
         max_extension_sec=max_extension_sec,
         min_green_sec=min_green_sec,
+        dwell_lead_sec=dwell_lead_sec,
+        dwell_predictor=dwell_predictor,
     )
     return controller.check_and_apply_tsp(
         traci_conn=traci_conn,
         junction_id=junction_id,
         detector_id=detector_id,
         priority_phase_idx=priority_phase_idx,
+        dwell_context=dwell_context,
     )

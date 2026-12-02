@@ -26,6 +26,7 @@ from .endpoints import (
     study_area,
     study_areas,
     traffic,
+    transit,
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -43,6 +44,7 @@ api_v1_router.include_router(state.router)
 api_v1_router.include_router(stream.router)
 api_v1_router.include_router(analytics.router)
 api_v1_router.include_router(traffic.router)
+api_v1_router.include_router(transit.router)
 api_v1_router.include_router(shm.router)
 api_v1_router.include_router(energy.router)
 api_v1_router.include_router(scenarios.router)

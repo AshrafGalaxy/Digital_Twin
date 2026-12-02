@@ -134,6 +134,27 @@ class ForecastService:
                 "localityCaveat": "Queue quantile forecaster metadata unavailable.",
             }
 
+    def _get_transit_dwell_model_metadata(self) -> Dict[str, Any]:
+        """Returns metadata for the transit stop dynamic dwell time forecaster."""
+        try:
+            from backend.services.transit_dwell_service import transit_dwell_service
+
+            return transit_dwell_service.get_model_metadata()
+        except Exception:
+            return {
+                "modelId": "transit-dwell-xgb-v1",
+                "domain": "TRAFFIC",
+                "targetMetric": "expectedDwellSec",
+                "horizonMinutes": 15,
+                "unit": "seconds",
+                "status": "FALLBACK",
+                "testMae": None,
+                "testRmse": None,
+                "improvementVsPersistencePct": None,
+                "trainedAt": "",
+                "localityCaveat": "Transit dwell forecaster metadata unavailable.",
+            }
+
     def _get_quantile_model_metadata(self) -> Dict[str, Any]:
         """Returns metadata for the multi-horizon quantile load forecaster."""
         try:
@@ -265,6 +286,7 @@ class ForecastService:
         if self.forecaster.traffic_artifact is not None or self.forecaster.energy_artifact is not None:
             models.append(self._get_quantile_model_metadata())
             models.append(self._get_queue_model_metadata())
+            models.append(self._get_transit_dwell_model_metadata())
 
         return models
 
