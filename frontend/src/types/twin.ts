@@ -488,6 +488,44 @@ export interface SPaTHistoryRecord {
   qualityStatus: string;
 }
 
+export interface TransitStopStatus {
+  stopId: string;
+  studyAreaId?: string | null;
+  segmentId?: string | null;
+  sumoBusStopId?: string | null;
+  tspDetectorId?: string | null;
+  junctionId?: string | null;
+  stopName: string;
+  observedAt: string;
+  waitingPassengers: number;
+  alightingEstimate: number;
+  platformAreaM2: number;
+  crowdDensityPaxM2: number;
+  surgeRisk: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL' | string;
+  surgeAlertActive: boolean;
+  alertCode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  routes: string[];
+  expectedDwellSec?: number | null;
+  confidenceInterval90?: number[] | null;
+  provenance: {
+    sourceMode: SourceMode;
+    sensorType?: string;
+    qualityStatus: string;
+    qualityScore?: number;
+    unit?: string;
+  };
+  advisoryNotice: string;
+}
+
+export interface TransitStopsListResponse {
+  count: number;
+  surgeAlertsCount: number;
+  surgeThresholdPaxM2: number;
+  stops: TransitStopStatus[];
+}
+
 export type EnergyNodeType =
   | 'SUBSTATION'
   | 'FEEDER'

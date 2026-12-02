@@ -11925,6 +11925,294 @@ body {
   max-height: 280px;
 }
 
+/* 3D Animated Signal Head Marker & Countdown Ring (TASK-09) */
+.mapboxgl-marker {
+  font-family: var(--font-sans);
+}
+
+.signal-head-marker-host {
+  font-family: var(--font-sans);
+  cursor: pointer;
+  user-select: none;
+  z-index: 6;
+}
+
+.signal-head-marker-host.is-selected {
+  z-index: 12;
+}
+
+.signal-head-anchor-root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: 224px;
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.signal-head-marker-host:hover .signal-head-anchor-root,
+.signal-head-anchor-root.selected {
+  transform: translateY(-3px) scale(1.03);
+}
+
+.signal-head-pole-card {
+  font-family: var(--font-sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  max-width: 210px;
+  padding: 4px 8px 4px 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.90);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.40);
+  color: #F8FAFC;
+}
+
+.signal-head-anchor-root[data-phase="GREEN"] .signal-head-pole-card {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.signal-head-anchor-root[data-phase="YELLOW"] .signal-head-pole-card,
+.signal-head-anchor-root[data-phase="FLASHING_YELLOW"] .signal-head-pole-card {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.signal-head-anchor-root[data-phase="RED"] .signal-head-pole-card {
+  border-color: rgba(239, 68, 68, 0.52);
+}
+
+.signal-head-anchor-root.selected .signal-head-pole-card {
+  border-color: #38BDF8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 10px 24px rgba(2, 6, 23, 0.55);
+}
+
+.signal-head-lamps {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.signal-head-ring-wrap {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.signal-head-ring-wrap svg circle[data-role="sh-ring"] {
+  transition: stroke-dashoffset 0.35s cubic-bezier(0.32, 0.72, 0, 1), stroke 0.25s ease;
+}
+
+.signal-head-count-text {
+  font-family: var(--font-mono);
+  position: absolute;
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.signal-head-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 132px;
+}
+
+.signal-head-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #F8FAFC;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+
+.signal-head-phase-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.signal-head-phase-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.signal-head-sub {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: #CBD5E1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+
+.signal-head-mast-stem {
+  width: 2px;
+  height: 10px;
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.75), rgba(56, 189, 248, 0.9));
+}
+
+.signal-head-beacon-pin {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #0F172A;
+  border: 2px solid #10B981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+}
+
+/* Transit Stop Crowd Density Marker Badge (TASK-09) */
+.transit-crowd-host {
+  font-family: var(--font-sans);
+  pointer-events: auto;
+  user-select: none;
+  z-index: 4;
+}
+
+.transit-crowd-badge {
+  display: inline-block;
+  width: max-content;
+}
+
+.transit-crowd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.90);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.42);
+  font-size: 10px;
+  font-weight: 600;
+  color: #F8FAFC;
+}
+
+.transit-crowd-badge.is-surge .transit-crowd-pill {
+  border-color: #F43F5E;
+  background: rgba(127, 29, 29, 0.94);
+  color: #FEF2F2;
+  animation: transitSurgePulse 1.6s ease-in-out infinite;
+}
+
+.transit-crowd-pax {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.transit-crowd-status {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+}
+
+.transit-crowd-badge[data-level="elevated"] .transit-crowd-pill {
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.transit-crowd-badge[data-level="elevated"] .transit-crowd-status {
+  background: rgba(245, 158, 11, 0.18);
+  color: #FBBF24;
+}
+
+.transit-crowd-badge.is-surge .transit-crowd-status {
+  background: #F59E0B;
+  color: #111827;
+}
+
+[data-theme="light"] .transit-crowd-badge[data-level="elevated"] .transit-crowd-status {
+  background: rgba(245, 158, 11, 0.16);
+  color: #B45309;
+}
+
+/* Bottom-left Mapbox 3D Telemetry Kinematics Badge */
+.map-3d-telemetry-pill {
+  position: absolute;
+  left: var(--space-3, 12px);
+  bottom: 16px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.90);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #F8FAFC;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.4);
+  pointer-events: none;
+}
+
+.map-3d-telemetry-pill svg {
+  color: #10B981;
+  flex-shrink: 0;
+}
+
+[data-theme="light"] .map-3d-telemetry-pill {
+  background: rgba(255, 255, 255, 0.94);
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.18);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .signal-head-pole-card {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0F172A;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+}
+
+[data-theme="light"] .signal-head-title {
+  color: #0F172A;
+}
+
+[data-theme="light"] .signal-head-sub {
+  color: #475569;
+}
+
+[data-theme="light"] .transit-crowd-pill {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0F172A;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .transit-crowd-status {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+@keyframes transitSurgePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(244, 63, 94, 0);
+  }
+}
+
+
 
 
 

@@ -24,6 +24,8 @@ vi.mock('mapbox-gl', () => {
     setMinZoom = vi.fn();
     fitBounds = vi.fn();
     flyTo = vi.fn();
+    easeTo = vi.fn();
+    getZoom = vi.fn(() => 15.0);
     setStyle = vi.fn();
     isStyleLoaded = vi.fn(() => true);
     getCanvas = vi.fn(() => ({ style: {} }));

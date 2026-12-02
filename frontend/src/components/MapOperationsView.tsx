@@ -1,24 +1,46 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   GeoJSONSource as MapboxGeoJSONSource,
   Map as MapboxMap,
   MapLayerMouseEvent as MapboxMapLayerMouseEvent,
   Marker as MapboxMarker
 } from 'mapbox-gl';
-import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw } from 'lucide-react';
+import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw, Radio, Layers, Bus, Activity } from 'lucide-react';
 
 type MapboxModule = typeof import('mapbox-gl')['default'];
-import { EntityCurrentState, IntersectionAsset, RoadSegmentAsset, StudyAreaTopology } from '../types/twin';
+import {
+  EntityCurrentState,
+  IntersectionAsset,
+  RoadSegmentAsset,
+  SourceMode,
+  SPaTState,
+  StudyAreaTopology,
+  TransitStopStatus,
+} from '../types/twin';
 import { ProvenanceBadge } from './ProvenanceBadge';
-import { ViewLoadingFallback } from './common/ViewLoadingFallback';
 import { WebGLRecoveryOverlay } from './common/WebGLRecoveryOverlay';
 import { attachWebGLContextListeners } from '../utils/webglRecovery';
 import { fetchCorridor3DGeoJson } from '../services/spatialApi';
+import { fetchIntersectionSPaT, fetchTransitStops } from '../services/api';
 import { Corridor3DFeatureCollection } from '../types/spatial';
+import { syncSignalHeadMarkers } from './map/layers/SignalHeadLayer';
+import { syncLaneQueueLayer } from './map/layers/LaneQueueLayer';
+import { syncTransitStopCrowdOverlay } from './map/layers/TransitStopCrowdLayer';
 
-const CesiumCorridorViewer = React.lazy(() =>
-  import('./CesiumCorridorViewer').then((m) => ({ default: m.CesiumCorridorViewer }))
-);
+export function filterVerifiedBuildingFeatures(features: any[] = []): any[] {
+  return features.filter((f) => {
+    if (f?.properties?.layer !== 'buildings') return false;
+    if (f?.id?.includes('BLD-METRO-') || f?.properties?.category === 'TRANSIT_INFRASTRUCTURE') {
+      return false;
+    }
+    // Exclude rough 4-corner synthetic bounding boxes (<= 6 vertices) that misalign with real OSM footprints
+    const ring = f?.geometry?.type === 'Polygon' ? f?.geometry?.coordinates?.[0] : null;
+    if (!Array.isArray(ring) || ring.length <= 6) {
+      return false;
+    }
+    return true;
+  });
+}
 
 interface MapOperationsViewProps {
   studyAreaGeoJson: any;
@@ -28,6 +50,20 @@ interface MapOperationsViewProps {
   roadSegments: RoadSegmentAsset[];
   intersections: IntersectionAsset[];
   liveStates: Record<string, EntityCurrentState>;
+  sourceMode?: SourceMode;
+  liveTransitUpdates?: Record<
+    string,
+    {
+      waitingPassengers: number;
+      crowdDensityPaxM2: number;
+      surgeRisk: string;
+      surgeAlertActive: boolean;
+      alertCode?: string | null;
+      observedAt: string;
+      sourceMode: SourceMode;
+    }
+  >;
+  liveSpatUpdates?: Record<string, { data: SPaTState; fetchedAtMs: number }>;
   selectedEntity?: RoadSegmentAsset | IntersectionAsset | null;
   compareEntity?: RoadSegmentAsset | null;
   currentTheme?: 'light' | 'dark';
@@ -300,6 +336,9 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   roadSegments,
   intersections,
   liveStates,
+  sourceMode = 'SIMULATION',
+  liveTransitUpdates,
+  liveSpatUpdates,
   selectedEntity,
   compareEntity,
   currentTheme = 'dark',
@@ -313,6 +352,18 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   const map = useRef<MapboxMap | null>(null);
   const mapboxRef = useRef<MapboxModule | null>(null);
   const markersRef = useRef<MapboxMarker[]>([]);
+  const signalHeadMarkersRef = useRef(
+    new globalThis.Map<string, { marker: MapboxMarker; el: HTMLDivElement }>()
+  );
+  const transitMarkersRef = useRef(
+    new globalThis.Map<string, { marker: MapboxMarker; el: HTMLDivElement }>()
+  );
+  const [showSignalHeads, setShowSignalHeads] = useState<boolean>(true);
+  const [showLaneQueues, setShowLaneQueues] = useState<boolean>(true);
+  const [showTransitStops, setShowTransitStops] = useState<boolean>(true);
+  const [spatStates, setSpatStates] = useState<Record<string, { data: SPaTState; fetchedAtMs: number }>>({});
+  const [transitStops, setTransitStops] = useState<TransitStopStatus[]>([]);
+  const [spatTick, setSpatTick] = useState<number>(0);
   const [is3DMode, setIs3DMode] = useState<boolean>(false);
   const [basemapMode, setBasemapMode] = useState<'satellite' | 'streets'>('streets');
   const [styleRevision, setStyleRevision] = useState<number>(0);
@@ -489,6 +540,10 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
       }
       markersRef.current.forEach(m => m.remove());
       markersRef.current = [];
+      signalHeadMarkersRef.current.forEach(({ marker }) => marker.remove());
+      signalHeadMarkersRef.current.clear();
+      transitMarkersRef.current.forEach(({ marker }) => marker.remove());
+      transitMarkersRef.current.clear();
       if (activeMap) {
         activeMap.remove();
       }
@@ -557,6 +612,100 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
       currentMap.off('styledata', applyTheme);
     };
   }, [currentTheme]);
+
+  // Poll SPaT signal phase states & smooth 1Hz local countdown progression (TASK-09)
+  useEffect(() => {
+    if (isTableView || intersections.length === 0) return;
+    let isMounted = true;
+
+    const loadAllSpat = async () => {
+      const results = await Promise.allSettled(
+        intersections.map((ix) => fetchIntersectionSPaT(ix.id))
+      );
+      if (!isMounted) return;
+      const nowMs = Date.now();
+      setSpatStates((prev) => {
+        const next = { ...prev };
+        results.forEach((res, idx) => {
+          if (res.status === 'fulfilled' && res.value) {
+            next[intersections[idx].id] = { data: res.value, fetchedAtMs: nowMs };
+          }
+        });
+        return next;
+      });
+    };
+
+    void loadAllSpat();
+    const pollId = window.setInterval(() => {
+      void loadAllSpat();
+    }, 2500);
+    const tickId = window.setInterval(() => {
+      setSpatTick((t) => (t + 1) % 10000);
+    }, 1000);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(pollId);
+      window.clearInterval(tickId);
+    };
+  }, [intersections, isTableView]);
+
+  // Poll Transit Stop crowd density telemetry (TASK-06 & TASK-09)
+  useEffect(() => {
+    if (isTableView) return;
+    let isMounted = true;
+
+    const loadTransitStops = async () => {
+      try {
+        const data = await fetchTransitStops(activeStudyArea?.studyAreaId || null);
+        if (isMounted && Array.isArray(data?.stops)) {
+          setTransitStops(data.stops);
+        }
+      } catch {
+        // Keep last valid state cleanly on transient network failures
+      }
+    };
+
+    void loadTransitStops();
+    const transitPollId = window.setInterval(() => {
+      void loadTransitStops();
+    }, 10000);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(transitPollId);
+    };
+  }, [activeStudyArea?.studyAreaId, isTableView]);
+
+  // Apply live WebSocket SPaT pushes immediately without waiting for poll cycle
+  useEffect(() => {
+    if (!liveSpatUpdates || Object.keys(liveSpatUpdates).length === 0) return;
+    setSpatStates((prev) => ({ ...prev, ...liveSpatUpdates }));
+  }, [liveSpatUpdates]);
+
+  // Merge live WebSocket TRANSIT_STOP_UPDATED frames into transit stop markers immediately
+  useEffect(() => {
+    if (!liveTransitUpdates || Object.keys(liveTransitUpdates).length === 0) return;
+    setTransitStops((prev) =>
+      prev.map((stop) => {
+        const update = liveTransitUpdates[stop.stopId];
+        if (!update) return stop;
+        return {
+          ...stop,
+          waitingPassengers: update.waitingPassengers,
+          crowdDensityPaxM2: update.crowdDensityPaxM2,
+          surgeRisk: update.surgeRisk,
+          surgeAlertActive: update.surgeAlertActive,
+          alertCode: update.alertCode ?? null,
+          observedAt: update.observedAt,
+          provenance: {
+            ...stop.provenance,
+            sourceMode: update.sourceMode,
+          },
+        };
+      })
+    );
+  }, [liveTransitUpdates]);
 
   // Render Study Area, Assets, and 3D Extrusions when data is ready
   useEffect(() => {
@@ -1065,12 +1214,8 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         });
       }
 
-      // 4. Add 2D & 3D Building Layers (Authoritative Digital Twin Footprints Aligned with 3D CCM)
-      const bldFeatures = corridorGeoJson?.features.filter(f => {
-        if (f.properties?.layer !== 'buildings') return false;
-        if (f.id?.includes('BLD-METRO-') || f.properties?.category === 'TRANSIT_INFRASTRUCTURE') return false;
-        return true;
-      }) || [];
+      // 4. Add Verified 2D & 3D Building Layers (Real OSM Footprints Only)
+      const bldFeatures = filterVerifiedBuildingFeatures(corridorGeoJson?.features);
       const categoryColorMap: Record<string, { fill: string; border: string }> = {
         COMMERCIAL_RETAIL: { fill: '#0284C7', border: '#38BDF8' },
         COMMERCIAL_IT: { fill: '#2563EB', border: '#60A5FA' },
@@ -1153,8 +1298,8 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           }
         });
 
-        // Interactive Cursor Hover Tooltip for Buildings
-        currentMap.on('mousemove', 'corridor-buildings-2d-fill', (e) => {
+        // Interactive Cursor Hover Tooltip for Buildings (2D + 3D)
+        const handleBldEnter = (e: MapboxMapLayerMouseEvent) => {
           if (!e.features || !e.features[0]) return;
           const p = e.features[0].properties || {};
           setHoveredBuilding({
@@ -1167,13 +1312,40 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           });
           setHoverPos({ x: e.point.x, y: e.point.y });
           currentMap.getCanvas().style.cursor = 'pointer';
-        });
-
-        currentMap.on('mouseleave', 'corridor-buildings-2d-fill', () => {
+        };
+        const handleBldLeave = () => {
           setHoveredBuilding(null);
           setHoverPos(null);
           currentMap.getCanvas().style.cursor = '';
-        });
+        };
+        currentMap.on('mousemove', 'corridor-buildings-2d-fill', handleBldEnter);
+        currentMap.on('mouseleave', 'corridor-buildings-2d-fill', handleBldLeave);
+        currentMap.on('mousemove', 'corridor-buildings-extrusion', handleBldEnter);
+        currentMap.on('mouseleave', 'corridor-buildings-extrusion', handleBldLeave);
+
+        // Native Mapbox Vector 3D Buildings context layer (Streets basemaps)
+        if (currentMap.getSource('composite') && !currentMap.getLayer('mapbox-native-3d-buildings')) {
+          currentMap.addLayer(
+            {
+              id: 'mapbox-native-3d-buildings',
+              source: 'composite',
+              'source-layer': 'building',
+              filter: ['==', 'extrude', 'true'],
+              type: 'fill-extrusion',
+              minzoom: 14,
+              layout: {
+                visibility: is3DMode && basemapMode !== 'satellite' ? 'visible' : 'none'
+              },
+              paint: {
+                'fill-extrusion-color': currentTheme === 'light' ? '#CBD5E1' : '#1E293B',
+                'fill-extrusion-height': ['coalesce', ['get', 'height'], 12],
+                'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0],
+                'fill-extrusion-opacity': 0.55
+              }
+            },
+            'corridor-buildings-extrusion'
+          );
+        }
       } else {
         (currentMap.getSource('corridor-buildings-source') as MapboxGeoJSONSource).setData(buildingsGeoJson as any);
         if (currentMap.getLayer('corridor-buildings-2d-fill')) {
@@ -1184,6 +1356,18 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         }
         if (currentMap.getLayer('corridor-buildings-extrusion')) {
           currentMap.setLayoutProperty('corridor-buildings-extrusion', 'visibility', is3DMode ? 'visible' : 'none');
+        }
+        if (currentMap.getLayer('mapbox-native-3d-buildings')) {
+          currentMap.setLayoutProperty(
+            'mapbox-native-3d-buildings',
+            'visibility',
+            is3DMode && basemapMode !== 'satellite' ? 'visible' : 'none'
+          );
+          currentMap.setPaintProperty(
+            'mapbox-native-3d-buildings',
+            'fill-extrusion-color',
+            currentTheme === 'light' ? '#CBD5E1' : '#1E293B'
+          );
         }
       }
 
@@ -1217,75 +1401,89 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         currentMap.setLayoutProperty('corridor-buildings-extrusion', 'visibility', !isCustomPreview && is3DMode ? 'visible' : 'none');
       }
 
-      // 5. Add Signalized Intersection Markers (Reference Corridor Only)
+      // 5. Add Signalized Intersection Markers / Animated 3D Signal Heads (TASK-09)
       markersRef.current.forEach(m => m.remove());
       markersRef.current = [];
       const mapboxgl = mapboxRef.current;
-      if (!mapboxgl || isCustomPreview) return;
 
-      intersections.forEach(ix => {
-        const isSelected = selectedEntity?.id === ix.id;
-        const el = document.createElement('div');
-        el.className = `junction-marker-container ${isSelected ? 'selected' : ''}`;
-        el.title = `${ix.name} (${ix.controlType}) - Click to inspect`;
+      // Sync 3D Extruded Approach Lane Queue Layer
+      syncLaneQueueLayer(currentMap, roadSegments, liveStates, !isCustomPreview && showLaneQueues);
 
-        const pulse = document.createElement('div');
-        pulse.className = 'junction-pulse-ring';
-        el.appendChild(pulse);
+      // Sync Transit Stop Crowd Density Overlay & Markers
+      if (mapboxgl) {
+        syncTransitStopCrowdOverlay(
+          currentMap,
+          mapboxgl,
+          transitMarkersRef.current,
+          isCustomPreview ? [] : transitStops,
+          !isCustomPreview && showTransitStops
+        );
+      }
 
-        const beacon = document.createElement('div');
-        beacon.className = 'junction-beacon';
-        beacon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-cyan-400"><rect width="14" height="20" x="5" y="2" rx="3"/><circle cx="12" cy="7" r="1.5" fill="#EF4444"/><circle cx="12" cy="12" r="1.5" fill="#F59E0B"/><circle cx="12" cy="17" r="1.5" fill="#10B981"/></svg>';
-        el.appendChild(beacon);
+      if (!mapboxgl || isCustomPreview) {
+        signalHeadMarkersRef.current.forEach(({ marker }) => marker.remove());
+        signalHeadMarkersRef.current.clear();
+        return;
+      }
 
-        const label = document.createElement('div');
-        label.className = 'junction-label-pill';
-        label.title = `${ix.name} (${ix.controlType}) - Click to inspect`;
+      if (showSignalHeads) {
+        syncSignalHeadMarkers(
+          currentMap,
+          mapboxgl,
+          signalHeadMarkersRef.current,
+          intersections,
+          spatStates,
+          selectedEntity?.id,
+          true,
+          onSelectEntity
+        );
+      } else {
+        signalHeadMarkersRef.current.forEach(({ marker }) => marker.remove());
+        signalHeadMarkersRef.current.clear();
+        intersections.forEach(ix => {
+          const isSelected = selectedEntity?.id === ix.id;
+          const el = document.createElement('div');
+          el.className = `junction-marker-container ${isSelected ? 'selected' : ''}`;
+          el.title = `${ix.name} (${ix.controlType}) - Click to inspect`;
 
-        const title = document.createElement('span');
-        title.className = 'junction-title';
-        const cleanName = ix.name.includes('(') ? ix.name.split('(')[0].trim() : ix.name;
-        title.textContent = cleanName;
-        title.title = ix.name;
-        label.appendChild(title);
+          const pulse = document.createElement('div');
+          pulse.className = 'junction-pulse-ring';
+          el.appendChild(pulse);
 
-        const sub = document.createElement('span');
-        sub.className = 'junction-subtitle';
-        sub.textContent = `${ix.cycleTimeSec ? ix.cycleTimeSec + 's' : 'Signal'} • ${ix.controlType === 'SIGNALIZED' ? 'Adaptive' : ix.controlType}`;
-        label.appendChild(sub);
+          const beacon = document.createElement('div');
+          beacon.className = 'junction-beacon';
+          beacon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-cyan-400"><rect width="14" height="20" x="5" y="2" rx="3"/><circle cx="12" cy="7" r="1.5" fill="#EF4444"/><circle cx="12" cy="12" r="1.5" fill="#F59E0B"/><circle cx="12" cy="17" r="1.5" fill="#10B981"/></svg>';
+          el.appendChild(beacon);
 
-        el.appendChild(label);
+          const label = document.createElement('div');
+          label.className = 'junction-label-pill';
+          label.title = `${ix.name} (${ix.controlType}) - Click to inspect`;
 
-        el.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          onSelectEntity(ix);
+          const title = document.createElement('span');
+          title.className = 'junction-title';
+          const cleanName = ix.name.includes('(') ? ix.name.split('(')[0].trim() : ix.name;
+          title.textContent = cleanName;
+          title.title = ix.name;
+          label.appendChild(title);
+
+          const sub = document.createElement('span');
+          sub.className = 'junction-subtitle';
+          sub.textContent = `${ix.cycleTimeSec ? ix.cycleTimeSec + 's' : 'Signal'} - ${ix.controlType === 'SIGNALIZED' ? 'Adaptive' : ix.controlType}`;
+          label.appendChild(sub);
+
+          el.appendChild(label);
+
+          el.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            onSelectEntity(ix);
+          });
+
+          const marker = new mapboxgl.Marker({ element: el })
+            .setLngLat(ix.coordinates)
+            .addTo(currentMap);
+          markersRef.current.push(marker);
         });
-
-        const marker = new mapboxgl.Marker({ element: el })
-          .setLngLat(ix.coordinates)
-          .addTo(currentMap);
-        markersRef.current.push(marker);
-      });
-
-      // 6. Add Energy Entity Marker (Commercial Facility) per UI_UX_SPEC §7.3
-      const energyEl = document.createElement('div');
-      energyEl.className = 'energy-entity-marker';
-      energyEl.title = 'Commercial Facility Energy Zone (Sanctioned: 8,500 kVA)';
-      energyEl.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Commercial Facility (Energy)</span>';
-      const energyMarker = new mapboxgl.Marker({ element: energyEl })
-        .setLngLat([73.9170, 18.5625])
-        .addTo(currentMap);
-      markersRef.current.push(energyMarker);
-
-      // 7. Add Environmental Context Station Marker (Lohegaon CAAQMS) per UI_UX_SPEC §7.3
-      const envEl = document.createElement('div');
-      envEl.className = 'env-station-marker';
-      envEl.title = 'Pune Airport / Lohegaon CAAQMS Air Quality Reference Station (NAAQS: Moderate)';
-      envEl.innerHTML = '<span class="env-station-marker-dot"></span><span>Lohegaon CAAQMS</span>';
-      const envMarker = new mapboxgl.Marker({ element: envEl })
-        .setLngLat([73.9215, 18.5665])
-        .addTo(currentMap);
-      markersRef.current.push(envMarker);
+      }
     };
 
     if (!mapLoaded) return;
@@ -1294,7 +1492,25 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
     return () => {
       currentMap.off('styledata', onMapLoad);
     };
-  }, [mapLoaded, styleRevision, studyAreaGeoJson, activeStudyArea, roadSegments, intersections, liveStates, selectedEntity, compareEntity, onSelectEntity, onSelectCompareEntity, is3DMode, currentTheme, corridorGeoJson]);
+  }, [mapLoaded, styleRevision, studyAreaGeoJson, activeStudyArea, roadSegments, intersections, liveStates, selectedEntity, compareEntity, onSelectEntity, onSelectCompareEntity, is3DMode, basemapMode, currentTheme, corridorGeoJson, showSignalHeads, showLaneQueues, showTransitStops, transitStops]);
+
+  // Smoothly update SPaT signal head countdown rings & colors in place without rebuilding map layers
+  useEffect(() => {
+    const currentMap = map.current;
+    const mapboxgl = mapboxRef.current;
+    if (!currentMap || !mapLoaded || !mapboxgl || isTableView) return;
+    const isCustomPreview = Boolean(activeStudyArea);
+    syncSignalHeadMarkers(
+      currentMap,
+      mapboxgl,
+      signalHeadMarkersRef.current,
+      intersections,
+      spatStates,
+      selectedEntity?.id,
+      !isCustomPreview && showSignalHeads,
+      onSelectEntity
+    );
+  }, [mapLoaded, isTableView, activeStudyArea, intersections, spatStates, spatTick, selectedEntity?.id, showSignalHeads, onSelectEntity]);
 
   useEffect(() => {
     const currentMap = map.current;
@@ -1340,17 +1556,30 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         setIs3DMode(true);
         on3DModeChange?.(true);
       }
+      if (map.current && typeof map.current.easeTo === 'function') {
+        const curZoom = typeof map.current.getZoom === 'function' ? map.current.getZoom() : 15.0;
+        map.current.easeTo({
+          pitch: 58,
+          bearing: -16,
+          zoom: Math.max(curZoom, 15.6),
+          duration: 750,
+          essential: true,
+        });
+      }
     } else {
       // '2d'
       if (isTableView) handleToggleTableView(false);
       if (is3DMode) {
         setIs3DMode(false);
         on3DModeChange?.(false);
-        if (map.current) {
-          setTimeout(() => {
-            map.current?.resize();
-          }, 60);
-        }
+      }
+      if (map.current && typeof map.current.easeTo === 'function') {
+        map.current.easeTo({
+          pitch: 0,
+          bearing: 0,
+          duration: 600,
+          essential: true,
+        });
       }
     }
   };
@@ -1379,20 +1608,20 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         </div>
       )}
 
-      {/* 2D MapLibre Canvas */}
+      {/* Unified Mapbox 2D / 3D Corridor Canvas */}
       <div
         ref={mapContainer}
         className="maplibre-container"
         style={{
           width: '100%',
           height: '100%',
-          display: is3DMode ? 'none' : 'block'
+          display: isTableView ? 'none' : 'block'
         }}
         role="region"
-        aria-label="Interactive 2D Corridor Map Canvas"
+        aria-label={is3DMode ? 'Interactive 3D Corridor Map Canvas' : 'Interactive 2D Corridor Map Canvas'}
       />
 
-      {!mapLoaded && !is3DMode && !isTableView && !webglContextLost && (
+      {!mapLoaded && !isTableView && !webglContextLost && (
         <div className="map-canvas-placeholder" aria-live="polite">
           <Map size={22} />
           <span className="map-canvas-placeholder-title">Corridor Digital Twin Canvas</span>
@@ -1400,15 +1629,15 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         </div>
       )}
 
-      {webglContextLost && !is3DMode && !isTableView && (
+      {webglContextLost && !isTableView && (
         <WebGLRecoveryOverlay
-          viewLabel="2D Corridor Map"
+          viewLabel={is3DMode ? '3D Corridor Map' : '2D Corridor Map'}
           onRebuild={handleManualMapRebuild}
         />
       )}
 
-      {/* 2D Building Interactive Hover Tooltip Card */}
-      {hoveredBuilding && hoverPos && !is3DMode && (
+      {/* Building Interactive Hover Tooltip Card */}
+      {hoveredBuilding && hoverPos && !isTableView && (
         <div
           className="building-hover-card"
           style={{
@@ -1457,19 +1686,12 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         </div>
       )}
 
-      {/* 3D Cesium WebGL Digital Twin Viewer */}
-      {is3DMode && (
-        <Suspense fallback={<ViewLoadingFallback label="3D Corridor Twin Viewer" />}>
-          <CesiumCorridorViewer
-            roadSegments={roadSegments}
-            intersections={intersections}
-            liveStates={liveStates}
-            selectedEntity={selectedEntity}
-            currentTheme={currentTheme}
-            basemapMode={basemapMode === 'satellite' ? 'satellite' : currentTheme === 'dark' ? 'dark' : 'streets'}
-            onSelectEntity={onSelectEntity}
-          />
-        </Suspense>
+      {/* Bottom-Left 3D Telemetry Kinematics Badge (rendered directly on Mapbox 3D mode) */}
+      {is3DMode && !isTableView && (
+        <div className="map-3d-telemetry-pill" role="status" aria-live="polite">
+          <Activity size={13} aria-hidden="true" />
+          <span>3D Corridor Telemetry: {sourceMode} Kinematics</span>
+        </div>
       )}
 
       {/* Unified Corridor Presentation & Map Controls */}
@@ -1551,6 +1773,46 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           >
             <Compass size={12} aria-hidden="true" />
             <span>Streets</span>
+          </button>
+        </div>
+
+        <div className="toolbar-divider" aria-hidden="true" />
+
+        {/* Dynamic Overlay Layer Toggles (TASK-09) */}
+        <div
+          className={`toolbar-segmented-group ${isTableView ? 'dimmed' : ''}`}
+          role="group"
+          aria-label="Corridor Spatial Overlay Layers"
+        >
+          <button
+            type="button"
+            className={`toolbar-segmented-btn ${showSignalHeads ? 'active' : ''}`}
+            onClick={() => setShowSignalHeads(prev => !prev)}
+            aria-pressed={showSignalHeads}
+            title="Toggle Animated Signal Heads & SPaT Countdowns"
+          >
+            <Radio size={12} aria-hidden="true" />
+            <span>Signal Heads</span>
+          </button>
+          <button
+            type="button"
+            className={`toolbar-segmented-btn ${showLaneQueues ? 'active' : ''}`}
+            onClick={() => setShowLaneQueues(prev => !prev)}
+            aria-pressed={showLaneQueues}
+            title="Toggle 3D Extruded Approach Lane Queues"
+          >
+            <Layers size={12} aria-hidden="true" />
+            <span>Lane Queues</span>
+          </button>
+          <button
+            type="button"
+            className={`toolbar-segmented-btn ${showTransitStops ? 'active' : ''}`}
+            onClick={() => setShowTransitStops(prev => !prev)}
+            aria-pressed={showTransitStops}
+            title="Toggle Transit Stop Crowd Density Halos"
+          >
+            <Bus size={12} aria-hidden="true" />
+            <span>Transit Stops</span>
           </button>
         </div>
       </div>

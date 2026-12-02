@@ -11,6 +11,7 @@ import {
   IntersectionAsset,
   RoadSegmentAsset,
   SourceMode,
+  SPaTState,
   MunicipalRole,
   BuildingAsset,
   EnvironmentState,
@@ -273,6 +274,23 @@ export const App: React.FC = () => {
   // Dynamic Real-Time Corridor Telemetry State
   const [liveEnergyKw, setLiveEnergyKw] = useState<number | null>(null);
   const [liveSensorsCount, setLiveSensorsCount] = useState<number>(10);
+  const [liveTransitUpdates, setLiveTransitUpdates] = useState<
+    Record<
+      string,
+      {
+        waitingPassengers: number;
+        crowdDensityPaxM2: number;
+        surgeRisk: string;
+        surgeAlertActive: boolean;
+        alertCode?: string | null;
+        observedAt: string;
+        sourceMode: SourceMode;
+      }
+    >
+  >({});
+  const [liveSpatUpdates, setLiveSpatUpdates] = useState<
+    Record<string, { data: SPaTState; fetchedAtMs: number }>
+  >({});
   const [isAdminModalOpen, setIsAdminModalOpen] = useState<boolean>(false);
   const lastWsMessageRef = useRef<number>(Date.now());
 
@@ -451,6 +469,35 @@ export const App: React.FC = () => {
               qualityStatus: 'VALID',
               freshnessSeconds: 1.0
             }
+          }));
+        } else if (data.eventType === 'TRANSIT_STOP_UPDATED' && data.entityId) {
+          const stopId = String(data.entityId);
+          setLiveTransitUpdates(prev => ({
+            ...prev,
+            [stopId]: {
+              waitingPassengers: Number(data.metrics?.waitingPassengers ?? 0),
+              crowdDensityPaxM2: Number(data.metrics?.crowdDensityPaxM2 ?? 0),
+              surgeRisk: String(data.metrics?.surgeRisk || 'LOW'),
+              surgeAlertActive: Boolean(data.metrics?.surgeAlertActive),
+              alertCode: data.metrics?.alertCode ?? null,
+              observedAt: data.observedAt || new Date().toISOString(),
+              sourceMode: (data.sourceMode as SourceMode) || 'LIVE',
+            },
+          }));
+        } else if (
+          (data.eventType === 'SPAT_PHASE_CHANGED' || data.eventType === 'SPAT_STATE_UPDATED') &&
+          data.intersectionId
+        ) {
+          const rawId = String(data.intersectionId);
+          setLiveSpatUpdates(prev => ({
+            ...prev,
+            [rawId]: {
+              data: {
+                ...(data as unknown as SPaTState),
+                observedAt: data.observedAt || data.timestamp || new Date().toISOString(),
+              },
+              fetchedAtMs: Date.now(),
+            },
           }));
         }
       },
@@ -639,6 +686,9 @@ export const App: React.FC = () => {
                   roadSegments={roadSegments}
                   intersections={intersections}
                   liveStates={effectiveStates}
+                  sourceMode={effectiveMode}
+                  liveTransitUpdates={liveTransitUpdates}
+                  liveSpatUpdates={liveSpatUpdates}
                   selectedEntity={selectedEntity}
                   compareEntity={compareEntity}
                   currentTheme={currentTheme}

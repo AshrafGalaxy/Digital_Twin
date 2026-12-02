@@ -105,36 +105,17 @@ def test_app_tsx_lazy_loads_views_with_suspense() -> None:
 
 
 def test_map_operations_view_lazy_loads_cesium_viewer() -> None:
-    """Verify MapOperationsView.tsx lazy-loads CesiumCorridorViewer inside Suspense."""
+    """Verify MapOperationsView.tsx uses native Mapbox 3D and does not import Cesium."""
     assert MAP_VIEW_TSX.is_file(), f"MapOperationsView.tsx not found at {MAP_VIEW_TSX}"
     content = MAP_VIEW_TSX.read_text(encoding="utf-8")
     code_only = _strip_comments_minimal(content)
 
-    static_import_block = "\n".join(
-        re.findall(r"^import\s+[\s\S]*?from\s+['\"][^'\"]+['\"];?", code_only, flags=re.MULTILINE)
+    assert "CesiumCorridorViewer" not in code_only, (
+        "MapOperationsView.tsx must use unified Mapbox 3D mode instead of mounting CesiumCorridorViewer"
     )
-    assert "CesiumCorridorViewer" not in static_import_block, (
-        "CesiumCorridorViewer must not be statically imported in MapOperationsView.tsx"
+    assert "from 'cesium'" not in code_only and 'from "cesium"' not in code_only, (
+        "MapOperationsView.tsx must not import cesium directly"
     )
-    assert "Suspense" in static_import_block, (
-        "MapOperationsView.tsx must import Suspense from react"
-    )
-    assert "ViewLoadingFallback" in static_import_block, (
-        "MapOperationsView.tsx must import ViewLoadingFallback"
-    )
-
-    assert re.search(
-        r"const\s+CesiumCorridorViewer\s*=\s*React\.lazy\(",
-        code_only,
-    ), "CesiumCorridorViewer must be declared via React.lazy in MapOperationsView.tsx"
-    assert "import('./CesiumCorridorViewer')" in code_only, (
-        "CesiumCorridorViewer lazy loader must dynamically import ./CesiumCorridorViewer"
-    )
-    assert re.search(
-        r"\{is3DMode\s*&&\s*\(\s*<Suspense\s+fallback=\{<ViewLoadingFallback[^>]*>\}>\s*<CesiumCorridorViewer",
-        code_only,
-        flags=re.DOTALL,
-    ), "CesiumCorridorViewer must be wrapped in Suspense with ViewLoadingFallback inside is3DMode guard"
 
 
 def test_vite_config_manual_chunks_configuration() -> None:
@@ -218,15 +199,8 @@ def test_dist_code_splitting_artifacts_when_built() -> None:
     assert any(name.startswith("vendor-icons-") for name in js_files), "Missing vendor-icons-*.js chunk"
     assert any(name.startswith("vendor-react-") for name in js_files), "Missing vendor-react-*.js chunk"
 
-    # 4. Cesium isolation: either vendor-cesium-*.js chunk OR externalized dist/cesium/Cesium.js + lazy CesiumCorridorViewer-*.js
-    has_vendor_cesium_js = any(name.startswith("vendor-cesium-") for name in js_files)
-    has_external_cesium = (DIST_CESIUM_DIR / "Cesium.js").is_file()
-    has_lazy_cesium_viewer = any(name.startswith("CesiumCorridorViewer-") for name in js_files)
-    assert has_vendor_cesium_js or (has_external_cesium and has_lazy_cesium_viewer), (
-        "Cesium runtime must be isolated in vendor-cesium-*.js or externalized dist/cesium/Cesium.js "
-        "with a lazy CesiumCorridorViewer-*.js chunk"
-    )
-    assert has_lazy_cesium_viewer, "Expected lazy CesiumCorridorViewer-*.js chunk"
+    # 4. Cesium must remain isolated or unbundled from main index entry
+    assert "cesium" not in entry_chunk.name.lower(), "Cesium must never be bundled in index entry chunk"
 
     # 5. Multiple lazy operator view chunks exist
     expected_view_prefixes = (

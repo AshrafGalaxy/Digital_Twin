@@ -895,6 +895,15 @@ export async function fetchSPaTHistory(
   }
 }
 
+export async function fetchTransitStops(studyAreaId?: string | null): Promise<import('../types/twin').TransitStopsListResponse> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/transit/stops${query}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch transit stops: ${res.status}`);
+  }
+  return res.json();
+}
+
 export async function fetchIntersectionOptimalTiming(
   intersectionId: string,
   baselineCycleSec: number = 90
