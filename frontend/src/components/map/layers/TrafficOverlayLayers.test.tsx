@@ -283,7 +283,7 @@ describe('MapOperationsView Layer Toggles', () => {
     expect(transitBtn).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('switches to Mapbox 3D mode with bottom-left telemetry pill and zero preset view buttons', () => {
+  it('switches to Mapbox 3D mode cleanly without preset view buttons or telemetry pill', () => {
     render(
       <MapOperationsView
         studyAreaGeoJson={null}
@@ -299,7 +299,8 @@ describe('MapOperationsView Layer Toggles', () => {
     const btn3d = screen.getByRole('radio', { name: /3D Twin/i });
     fireEvent.click(btn3d);
 
-    expect(screen.getByText(/3D Corridor Telemetry: SIMULATION Kinematics/i)).toBeInTheDocument();
+    expect(btn3d).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByText(/3D Corridor Telemetry: SIMULATION Kinematics/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Full Corridor/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Westbound Chowk/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Commercial Zone/i)).not.toBeInTheDocument();

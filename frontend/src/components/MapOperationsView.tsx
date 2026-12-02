@@ -5,7 +5,7 @@ import type {
   MapLayerMouseEvent as MapboxMapLayerMouseEvent,
   Marker as MapboxMarker
 } from 'mapbox-gl';
-import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw, Radio, Layers, Bus, Activity } from 'lucide-react';
+import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw, Radio, Layers, Bus } from 'lucide-react';
 
 type MapboxModule = typeof import('mapbox-gl')['default'];
 import {
@@ -336,7 +336,6 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   roadSegments,
   intersections,
   liveStates,
-  sourceMode = 'SIMULATION',
   liveTransitUpdates,
   liveSpatUpdates,
   selectedEntity,
@@ -1683,14 +1682,6 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
               <span>Sanctioned Demand: {hoveredBuilding.demandKw.toLocaleString()} kW</span>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Bottom-Left 3D Telemetry Kinematics Badge (rendered directly on Mapbox 3D mode) */}
-      {is3DMode && !isTableView && (
-        <div className="map-3d-telemetry-pill" role="status" aria-live="polite">
-          <Activity size={13} aria-hidden="true" />
-          <span>3D Corridor Telemetry: {sourceMode} Kinematics</span>
         </div>
       )}
 
