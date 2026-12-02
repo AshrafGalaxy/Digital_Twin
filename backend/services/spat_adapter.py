@@ -180,9 +180,13 @@ REGISTERED_SIGNAL_IDS = frozenset(CANONICAL_INTERSECTION_PHASES)
 
 REGISTERED_INTERSECTION_ALIASES: Dict[str, str] = {
     "urn:ngsi-ld:Intersection:PUNE:INT-VN-01": "urn:ngsi-ld:Intersection:PUNE:INT-VN-01",
+    "urn:ngsi-ld:Intersection:PUNE:VN-01": "urn:ngsi-ld:Intersection:PUNE:INT-VN-01",
     "INT-VN-01": "urn:ngsi-ld:Intersection:PUNE:INT-VN-01",
+    "VN-01": "urn:ngsi-ld:Intersection:PUNE:INT-VN-01",
     "urn:ngsi-ld:Intersection:PUNE:INT-SN-01": "urn:ngsi-ld:Intersection:PUNE:INT-SN-01",
+    "urn:ngsi-ld:Intersection:PUNE:SN-01": "urn:ngsi-ld:Intersection:PUNE:INT-SN-01",
     "INT-SN-01": "urn:ngsi-ld:Intersection:PUNE:INT-SN-01",
+    "SN-01": "urn:ngsi-ld:Intersection:PUNE:INT-SN-01",
 }
 
 

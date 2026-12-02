@@ -1995,8 +1995,8 @@ async def _seed_transit_stops(session: AsyncSession, is_pg: bool) -> int:
             "junction_id": "VN-01",
             "stop_name": "Viman Nagar Chowk EB Bus Stop",
             "platform_area_m2": 45.0,
-            "latitude": 18.5668,
-            "longitude": 73.9142,
+            "latitude": 18.56018,
+            "longitude": 73.91626,
             "routes_json": json.dumps(["BUS-158", "BUS-165", "BUS-CORRIDOR-01"]),
             "waiting_passengers": 28,
             "alighting_estimate": 9,
@@ -2011,8 +2011,8 @@ async def _seed_transit_stops(session: AsyncSession, is_pg: bool) -> int:
             "junction_id": "SN-01",
             "stop_name": "Somnath Nagar Chowk EB Bus Stop",
             "platform_area_m2": 45.0,
-            "latitude": 18.5612,
-            "longitude": 73.9248,
+            "latitude": 18.56267,
+            "longitude": 73.92690,
             "routes_json": json.dumps(["BUS-158", "BUS-235", "BUS-CORRIDOR-01"]),
             "waiting_passengers": 34,
             "alighting_estimate": 11,
@@ -2027,8 +2027,8 @@ async def _seed_transit_stops(session: AsyncSession, is_pg: bool) -> int:
             "junction_id": "VN-01",
             "stop_name": "Commercial Concourse WB Bus Stop",
             "platform_area_m2": 45.0,
-            "latitude": 18.5622,
-            "longitude": 73.9188,
+            "latitude": 18.56133,
+            "longitude": 73.91934,
             "routes_json": json.dumps(["BUS-158", "BUS-165", "BUS-235"]),
             "waiting_passengers": 52,
             "alighting_estimate": 18,
@@ -2177,13 +2177,27 @@ async def init_db_schema() -> Dict[str, Any]:
             seeded_assets["modelVersions"] = await _seed_model_versions(session, is_pg)
             seeded_assets["solarArrays"] = await _seed_solar_pv_arrays(session, is_pg)
 
-            # Check if transit stops need seeding (TASK-06)
+            # Check if transit stops need seeding or legacy coordinate healing (TASK-06 / TASK-09)
             check_transit_stops = await session.execute(text("SELECT COUNT(*) FROM transit_stops"))
             transit_stops_count = check_transit_stops.scalar() or 0
             if transit_stops_count == 0:
                 logger.info("Seeding reference corridor transit stops and baseline crowd observations...")
                 seeded_assets["transitStops"] = await _seed_transit_stops(session, is_pg)
                 logger.info("Transit stops seeded (%s stops).", seeded_assets.get("transitStops"))
+            else:
+                legacy_curb_fixes = [
+                    ("STOP-VN-01", 18.56018, 73.91626, 18.5668),
+                    ("STOP-SN-01", 18.56267, 73.92690, 18.5612),
+                    ("STOP-PHX-02", 18.56133, 73.91934, 18.5622),
+                ]
+                for stop_id, new_lat, new_lng, old_lat in legacy_curb_fixes:
+                    await session.execute(
+                        text(
+                            "UPDATE transit_stops SET latitude = :lat, longitude = :lng "
+                            "WHERE id = :id AND ABS(latitude - :old_lat) < 0.0005"
+                        ),
+                        {"id": stop_id, "lat": new_lat, "lng": new_lng, "old_lat": old_lat},
+                    )
 
             await session.commit()
 

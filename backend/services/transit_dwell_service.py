@@ -65,6 +65,8 @@ FALLBACK_CORRIDOR_STOPS: List[Dict[str, Any]] = [
         "junctionId": "VN-01",
         "stopName": "Viman Nagar Chowk EB Bus Stop",
         "platformAreaM2": 45.0,
+        "latitude": 18.56018,
+        "longitude": 73.91626,
         "waitingPassengers": 28,
         "alightingEstimate": 9,
         "routes": ["BUS-158", "BUS-165", "BUS-CORRIDOR-01"],
@@ -78,6 +80,8 @@ FALLBACK_CORRIDOR_STOPS: List[Dict[str, Any]] = [
         "junctionId": "SN-01",
         "stopName": "Somnath Nagar Chowk EB Bus Stop",
         "platformAreaM2": 45.0,
+        "latitude": 18.56267,
+        "longitude": 73.92690,
         "waitingPassengers": 34,
         "alightingEstimate": 11,
         "routes": ["BUS-158", "BUS-235", "BUS-CORRIDOR-01"],
@@ -91,6 +95,8 @@ FALLBACK_CORRIDOR_STOPS: List[Dict[str, Any]] = [
         "junctionId": "VN-01",
         "stopName": "Commercial Concourse WB Bus Stop",
         "platformAreaM2": 45.0,
+        "latitude": 18.56133,
+        "longitude": 73.91934,
         "waitingPassengers": 52,
         "alightingEstimate": 18,
         "routes": ["BUS-158", "BUS-165", "BUS-235"],
@@ -246,7 +252,7 @@ class TransitDwellService:
                         """
                         SELECT id, study_area_id, segment_id, sumo_bus_stop_id,
                                tsp_detector_id, junction_id, stop_name,
-                               platform_area_m2, routes_json
+                               platform_area_m2, latitude, longitude, routes_json
                         FROM transit_stops
                         WHERE id = ? OR sumo_bus_stop_id = ?
                         LIMIT 1
@@ -284,6 +290,8 @@ class TransitDwellService:
                             "junctionId": stop_row["junction_id"],
                             "stopName": str(stop_row["stop_name"]),
                             "platformAreaM2": float(stop_row["platform_area_m2"] or DEFAULT_PLATFORM_AREA_M2),
+                            "latitude": float(stop_row["latitude"]) if stop_row["latitude"] is not None else None,
+                            "longitude": float(stop_row["longitude"]) if stop_row["longitude"] is not None else None,
                             "routes": [str(r) for r in parsed_routes] if isinstance(parsed_routes, list) else [],
                             "waitingPassengers": int(obs_row["waiting_passengers"]) if obs_row is not None else 20,
                             "alightingEstimate": int(obs_row["alighting_estimate"]) if obs_row is not None else None,
@@ -405,6 +413,8 @@ class TransitDwellService:
                 "surgeRisk": surge["surgeRisk"],
                 "surgeAlertActive": surge["surgeAlertActive"],
                 "alertCode": surge["alertCode"],
+                "latitude": meta.get("latitude"),
+                "longitude": meta.get("longitude"),
                 "routes": routes_list,
                 "expectedDwellSec": pred.expectedDwellSec,
                 "confidenceInterval90": pred.confidenceInterval90,

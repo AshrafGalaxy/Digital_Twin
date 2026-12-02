@@ -37,6 +37,8 @@ class TransitStopCrowdResponse(BaseModel):
     surgeRisk: str
     surgeAlertActive: bool
     alertCode: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     routes: List[str] = []
     expectedDwellSec: Optional[float] = None
     confidenceInterval90: Optional[List[float]] = None

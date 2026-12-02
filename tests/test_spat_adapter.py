@@ -445,6 +445,15 @@ def test_api_spat_exact_match_and_unregistered_rejection():
     assert res_exact_alias.status_code == 200
     assert res_exact_alias.json()["intersectionId"] == "urn:ngsi-ld:Intersection:PUNE:INT-VN-01"
 
+    # Corridor spatial URN aliases (VN-01 / SN-01)
+    for asset_urn in (
+        "urn:ngsi-ld:Intersection:PUNE:VN-01",
+        "urn:ngsi-ld:Intersection:PUNE:SN-01",
+    ):
+        res_asset = client.get(f"/api/v1/traffic/signals/{asset_urn}/spat")
+        assert res_asset.status_code == 200
+        assert res_asset.json()["timeToNextPhaseSec"] >= 0.0
+
     # History lookup for unregistered intersection must return 404
     res_hist_unknown = client.get("/api/v1/traffic/signals/NOT-A-REAL-INTERSECTION-99/spat/history")
     assert res_hist_unknown.status_code == 404
