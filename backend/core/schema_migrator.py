@@ -758,6 +758,18 @@ SQLITE_TABLE_DDL = [
         shap_attributions_json TEXT NOT NULL DEFAULT '[]',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    """,
+    # 45. Persistent Advisory Recommendations (survive restarts & reloads)
+    """
+    CREATE TABLE IF NOT EXISTS advisory_recommendations (
+        recommendation_id TEXT PRIMARY KEY,
+        domain TEXT NOT NULL,
+        status TEXT NOT NULL,
+        is_fixture INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
     """
 ]
 
@@ -778,6 +790,7 @@ SQLITE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_signal_phase_hist ON signal_phase_history (intersection_id, start_time DESC);",
     "CREATE INDEX IF NOT EXISTS idx_advisory_audit_rec ON advisory_audit_log (recommendation_id, created_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_advisory_audit_time ON advisory_audit_log (created_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_advisory_recs_status ON advisory_recommendations (is_fixture, domain, status, updated_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_energy_nodes_parent ON energy_network_nodes (parent_node_id);",
     "CREATE INDEX IF NOT EXISTS idx_energy_nodes_type ON energy_network_nodes (node_type);",
     "CREATE INDEX IF NOT EXISTS idx_energy_telemetry_asset_time ON energy_asset_telemetry (asset_id, observed_at DESC);",

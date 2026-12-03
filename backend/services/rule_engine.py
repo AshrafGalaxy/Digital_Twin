@@ -10,11 +10,14 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import logging
+import sqlite3
 from typing import Any, Dict, List, Optional, Tuple
 import threading
 import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.core.config import settings
 
 from backend.core.constants import SourceMode
 from backend.schemas.recommendations import (
@@ -286,7 +289,8 @@ class AdvisoryRuleEngine:
             rec.status = new_status
             rec.updatedAt = now
             rec.auditTrail.append(audit_entry)
-            return rec
+        self._persist_recommendation_to_db(rec)
+        return rec
 
     def evaluate_rules(self) -> List[AdvisoryRecommendation]:
         """
@@ -355,6 +359,11 @@ class AdvisoryRuleEngine:
                 rec_id = "REC-NRG-20260920-002"
                 if rec_id in self._recommendations:
                     rec = self._recommendations[rec_id]
+                    rec.isFixture = False
+                    rec.description = (
+                        f"60-minute energy demand forecast projects electrical load of {predicted_load:.1f} kW, "
+                        f"crossing the {peak_thresh:.0f} kW elevated demand advisory threshold."
+                    )
                     rec.evidence.observedOrPredictedValue = predicted_load
                     rec.evidence.timestamp = now
                     rec.updatedAt = now
@@ -395,6 +404,11 @@ class AdvisoryRuleEngine:
                         updatedAt=now
                     )
                     self._recommendations[rec_id] = new_energy_rec
+
+            # Persist evaluated non-fixture recommendations
+            for rec in self._recommendations.values():
+                if not rec.isFixture:
+                    self._persist_recommendation_to_db(rec)
 
             return list(self._recommendations.values())
 
@@ -513,6 +527,7 @@ class AdvisoryRuleEngine:
 
         with self._lock:
             self._recommendations[rec.recommendationId] = rec
+        self._persist_recommendation_to_db(rec)
         return rec
 
     def authorize_advisory(
@@ -624,7 +639,8 @@ class AdvisoryRuleEngine:
             rec.auditTrail.append(audit_entry)
 
             self._dispatch_orders[rec.recommendationId] = dispatch_order
-            return rec, dispatch_order
+        self._persist_recommendation_to_db(rec)
+        return rec, dispatch_order
 
     def get_dispatch_order(self, rec_id: str) -> Optional[DispatchWorkOrder]:
         """Retrieves an active or historical dispatch work order for a recommendation."""
@@ -670,6 +686,41 @@ class AdvisoryRuleEngine:
 
         reloaded_count = 0
         try:
+            # 1. Reload persisted non-fixture advisory dossiers first
+            try:
+                if target_rec_id:
+                    rec_query = text("""
+                        SELECT recommendation_id, payload_json
+                        FROM advisory_recommendations
+                        WHERE recommendation_id = :rec_id AND is_fixture = 0
+                    """)
+                    rec_res = await session.execute(rec_query, {"rec_id": target_rec_id})
+                else:
+                    rec_query = text("""
+                        SELECT recommendation_id, payload_json
+                        FROM advisory_recommendations
+                        WHERE is_fixture = 0
+                        ORDER BY updated_at DESC
+                    """)
+                    rec_res = await session.execute(rec_query)
+
+                rec_rows = rec_res.fetchall()
+                with self._lock:
+                    for rec_row in rec_rows:
+                        r_id = str(rec_row[0])
+                        raw_payload = rec_row[1]
+                        if r_id in self._recommendations and not self._recommendations[r_id].isFixture:
+                            continue
+                        try:
+                            data = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                            restored = AdvisoryRecommendation(**data)
+                            restored.isFixture = False
+                            self._recommendations[r_id] = restored
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+
             if target_rec_id:
                 query = text("""
                     SELECT recommendation_id, target_entity_id, new_status,
@@ -882,14 +933,61 @@ class AdvisoryRuleEngine:
 
         with self._lock:
             self._recommendations[rec_id] = rec
-
+        self._persist_recommendation_to_db(rec)
         return rec
+
+    def _persist_recommendation_to_db(self, rec: AdvisoryRecommendation) -> None:
+        """Best-effort persistence of non-fixture advisory dossiers to SQLite."""
+        if rec.isFixture:
+            return
+        try:
+            db_path = settings.resolved_sqlite_path
+            if not db_path.exists():
+                return
+            payload_str = json.dumps(rec.model_dump(mode="json"))
+            domain_val = rec.domain.value if hasattr(rec.domain, "value") else str(rec.domain)
+            status_val = rec.status.value if hasattr(rec.status, "value") else str(rec.status)
+            with sqlite3.connect(str(db_path)) as conn:
+                cur = conn.cursor()
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS advisory_recommendations (
+                        recommendation_id TEXT PRIMARY KEY,
+                        domain TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        is_fixture INTEGER NOT NULL DEFAULT 0,
+                        payload_json TEXT NOT NULL,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    INSERT OR REPLACE INTO advisory_recommendations (
+                        recommendation_id, domain, status, is_fixture,
+                        payload_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, 0, ?, ?, ?)
+                    """,
+                    (
+                        rec.recommendationId,
+                        domain_val,
+                        status_val,
+                        payload_str,
+                        rec.createdAt.isoformat(),
+                        rec.updatedAt.isoformat(),
+                    ),
+                )
+                conn.commit()
+        except Exception as err:
+            logger.debug("Best-effort advisory dossier persistence skipped: %s", err)
 
     def add_custom_recommendation(self, rec: AdvisoryRecommendation) -> AdvisoryRecommendation:
         """Inserts or updates a custom advisory recommendation thread-safely."""
         with self._lock:
             self._recommendations[rec.recommendationId] = rec
-            return rec
+        self._persist_recommendation_to_db(rec)
+        return rec
 
     def get_summary(self) -> AdvisorySummary:
         """Returns aggregated counters of recommendations across severity and domain."""

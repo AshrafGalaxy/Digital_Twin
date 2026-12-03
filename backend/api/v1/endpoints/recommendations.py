@@ -49,10 +49,13 @@ async def list_recommendations(
 
 
 @router.get("/summary", response_model=AdvisorySummary)
-async def get_advisory_summary():
+async def get_advisory_summary(
+    session: AsyncSession = Depends(get_db_session)
+):
     """
     Returns aggregated metrics on active recommendations by domain and severity.
     """
+    await rule_engine.reload_persisted_state(session=session)
     return rule_engine.get_summary()
 
 

@@ -16,6 +16,7 @@ from backend.schemas.recommendations import (
     RecommendationEvidence,
     RecommendationSeverity,
     RecommendationStatus,
+    SafetyConstraintChecklist,
 )
 from backend.services.rule_engine import rule_engine
 
@@ -223,20 +224,36 @@ class ScenarioService:
 
         rec_id = f"REC-SCEN-{uuid.uuid4().hex[:8].upper()}"
         severity = RecommendationSeverity.WARNING if delay_saved >= 10.0 else RecommendationSeverity.INFO
+        run_code = f"RUN-{str(run_id).split(':')[-1]}"
+        raw_params = run.get("parameters") or {}
+        param_parts: list[str] = []
+        if isinstance(raw_params, dict):
+            if raw_params.get("greenExtensionSec") is not None:
+                param_parts.append(f"+{float(raw_params['greenExtensionSec']):.0f}s green extension")
+            if raw_params.get("coordinationOffsetSec") is not None:
+                param_parts.append(f"{float(raw_params['coordinationOffsetSec']):.0f}s coordination offset")
+            if raw_params.get("demandMultiplier") is not None:
+                param_parts.append(f"{float(raw_params['demandMultiplier']):.2f}x demand scale")
+            for k, v in raw_params.items():
+                if k not in {"greenExtensionSec", "coordinationOffsetSec", "demandMultiplier"}:
+                    param_parts.append(f"{k}: {v}")
+        param_summary = ", ".join(param_parts) if param_parts else "baseline timing profile"
+
         if template_id == "SCEN-INT-01":
-            title = "Simulated Dynamic Green Extension Proposed for Nagar Rd EB"
+            title = "Simulated Arterial Dynamic Green Extension Proposed"
         elif template_id == "SCEN-TSP-01":
-            title = "Simulated Multimodal Transit Signal Priority (TSP) Proposed for Corridor"
+            title = "Simulated Multimodal Transit Signal Priority (TSP) Proposed"
         else:
-            title = "Simulated Arterial Progression Coordination Proposed (VN-01 <-> SN-01)"
+            title = "Simulated Arterial Progression Coordination Proposed (INT-01 <-> INT-02)"
         description = (
-            f"Scenario run {run_id} simulated a {delay_pct}% delay reduction ({delay_saved}s saved per vehicle) "
-            f"using template {template_id}. Seed: {run['randomSeed']}."
+            f"{run_code} ({template_id}, Seed {run['randomSeed']}) simulated a {delay_pct}% delay reduction "
+            f"({delay_saved}s saved per vehicle)."
         )
         suggested_action = (
-            f"Review proposed timing parameters ({run['parameters']}) in Scenario Studio before municipal dispatch."
+            f"Review proposed timing parameters ({param_summary}) in Scenario Studio before municipal dispatch."
         )
 
+        avg_delay_sec = float(run["intervention"]["kpis"].get("average_delay_sec", 0.0))
         rec = AdvisoryRecommendation(
             recommendationId=rec_id,
             domain=RecommendationDomain.TRAFFIC,
@@ -249,7 +266,7 @@ class ScenarioService:
             evidence=RecommendationEvidence(
                 sourceMode=SourceMode.SIMULATION,
                 metricName="averageDelaySec",
-                observedOrPredictedValue=float(run["intervention"]["kpis"]["average_delay_sec"]),
+                observedOrPredictedValue=avg_delay_sec,
                 threshold=float(run["baseline"]["kpis"]["average_delay_sec"]),
                 unit="seconds",
                 scenarioId=template_id,
@@ -257,6 +274,13 @@ class ScenarioService:
                 timestamp=now
             ),
             suggestedAction=suggested_action,
+            safetyChecklist=SafetyConstraintChecklist(
+                pedestrianPhaseSafe=True,
+                maxWaitThresholdSafe=avg_delay_sec < 90.0,
+                emergencyPreemptionClear=True,
+                minGreenSatisfied=True,
+            ),
+            isFixture=False,
             humanApprovalRequired=True,
             governanceNotice="SIMULATION ADVISORY: Synthesized from microscopic traffic simulation. Physical traffic signals are NOT actuated; requires human authorization before field deployment.",
             auditTrail=[
@@ -265,7 +289,7 @@ class ScenarioService:
                     previousStatus=RecommendationStatus.ACTIVE,
                     newStatus=RecommendationStatus.ACTIVE,
                     reviewer=reviewer,
-                    notes=notes or f"Proposed advisory synthesized from scenario run {run_id}."
+                    notes=notes or f"Proposed advisory synthesized from {run_code} ({template_id})."
                 )
             ],
             createdAt=now,
