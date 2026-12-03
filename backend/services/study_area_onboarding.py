@@ -66,6 +66,9 @@ def parse_network_geojson(network_geojson: Dict[str, Any]) -> Dict[str, Any]:
 
     intersections_count = 0
     road_segments_count = 0
+    buildings_count = 0
+    secondary_streets_count = 0
+    transit_stops_count = 0
     all_lons: List[float] = []
     all_lats: List[float] = []
     total_length_km = 0.0
@@ -74,6 +77,9 @@ def parse_network_geojson(network_geojson: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(feat, dict):
             continue
         geom = feat.get("geometry")
+        props = dict(feat.get("properties") or {})
+        layer = str(props.get("layer") or "").strip().lower()
+        entity_type = str(props.get("entityType") or "").strip()
         if not isinstance(geom, dict):
             continue
         gtype = str(geom.get("type") or "")
@@ -84,9 +90,16 @@ def parse_network_geojson(network_geojson: Dict[str, Any]) -> Dict[str, Any]:
             lat = float(coords[1])
             all_lons.append(lon)
             all_lats.append(lat)
-            intersections_count += 1
+            if layer == "transit_stops" or entity_type == "TransitStop":
+                transit_stops_count += 1
+            elif layer in ("intersections", "") or entity_type == "Intersection":
+                intersections_count += 1
         elif gtype == "LineString" and isinstance(coords, list) and len(coords) >= 2:
-            road_segments_count += 1
+            is_secondary = layer == "secondary_streets"
+            if is_secondary:
+                secondary_streets_count += 1
+            elif layer in ("roads", "") or entity_type == "RoadSegment":
+                road_segments_count += 1
             prev_lat: Optional[float] = None
             prev_lon: Optional[float] = None
             for pt in coords:
@@ -95,14 +108,18 @@ def parse_network_geojson(network_geojson: Dict[str, Any]) -> Dict[str, Any]:
                     lat = float(pt[1])
                     all_lons.append(lon)
                     all_lats.append(lat)
-                    if prev_lat is not None and prev_lon is not None:
+                    if not is_secondary and prev_lat is not None and prev_lon is not None:
                         total_length_km += _haversine_km(prev_lat, prev_lon, lat, lon)
                     prev_lat = lat
                     prev_lon = lon
         elif gtype == "MultiLineString" and isinstance(coords, list):
+            is_secondary = layer == "secondary_streets"
             for line in coords:
                 if isinstance(line, list) and len(line) >= 2:
-                    road_segments_count += 1
+                    if is_secondary:
+                        secondary_streets_count += 1
+                    else:
+                        road_segments_count += 1
                     prev_lat_m: Optional[float] = None
                     prev_lon_m: Optional[float] = None
                     for pt in line:
@@ -111,13 +128,33 @@ def parse_network_geojson(network_geojson: Dict[str, Any]) -> Dict[str, Any]:
                             lat = float(pt[1])
                             all_lons.append(lon)
                             all_lats.append(lat)
-                            if prev_lat_m is not None and prev_lon_m is not None:
+                            if not is_secondary and prev_lat_m is not None and prev_lon_m is not None:
                                 total_length_km += _haversine_km(prev_lat_m, prev_lon_m, lat, lon)
                             prev_lat_m = lat
                             prev_lon_m = lon
+        elif gtype == "Polygon" and isinstance(coords, list):
+            if layer == "buildings" or entity_type == "BuildingZone":
+                buildings_count += 1
+            for ring in coords:
+                if isinstance(ring, list):
+                    for pt in ring:
+                        if isinstance(pt, list) and len(pt) >= 2:
+                            all_lons.append(float(pt[0]))
+                            all_lats.append(float(pt[1]))
+        elif gtype == "MultiPolygon" and isinstance(coords, list):
+            if layer == "buildings" or entity_type == "BuildingZone":
+                buildings_count += 1
+            for poly in coords:
+                if isinstance(poly, list):
+                    for ring in poly:
+                        if isinstance(ring, list):
+                            for pt in ring:
+                                if isinstance(pt, list) and len(pt) >= 2:
+                                    all_lons.append(float(pt[0]))
+                                    all_lats.append(float(pt[1]))
 
     if not all_lons or not all_lats:
-        raise ValueError("networkGeojson contains no valid WGS84 Point or LineString coordinates.")
+        raise ValueError("networkGeojson contains no valid WGS84 coordinates.")
 
     min_lon, max_lon = min(all_lons), max(all_lons)
     min_lat, max_lat = min(all_lats), max(all_lats)
@@ -138,6 +175,9 @@ def parse_network_geojson(network_geojson: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "intersectionsCount": intersections_count,
         "roadSegmentsCount": road_segments_count,
+        "buildingsCount": buildings_count,
+        "secondaryStreetsCount": secondary_streets_count,
+        "transitStopsCount": transit_stops_count,
         "centerLatitude": round(center_lat, 6),
         "centerLongitude": round(center_lon, 6),
         "corridorLengthKm": round(total_length_km, 3),
@@ -162,7 +202,9 @@ class StudyAreaOnboardingService:
                 text(
                     "SELECT id, study_area_id, version, intersections_count, road_segments_count, "
                     "is_verified, verification_layers_json, center_latitude, center_longitude, "
-                    "timezone, status, created_at FROM study_area_topologies ORDER BY created_at DESC"
+                    "timezone, status, created_at, "
+                    "CASE WHEN network_geojson LIKE '%\"buildings\"%' OR network_geojson LIKE '%\"secondary_streets\"%' THEN 1 ELSE 0 END AS has_rich_gis "
+                    "FROM study_area_topologies ORDER BY created_at DESC"
                 )
             )
             topo_by_area: Dict[str, Any] = {}
@@ -198,6 +240,7 @@ class StudyAreaOnboardingService:
                 "centerLongitude": float(trow[8]) if trow is not None else None,
                 "timezone": str(trow[9]) if trow is not None else "UTC",
                 "status": str(trow[10]) if trow is not None else "ACTIVE",
+                "hasRichGis": bool(trow[12]) if trow is not None else True,
                 "createdAt": str(row[10]) if row[10] is not None else datetime.now(timezone.utc).isoformat(),
             })
         return results
@@ -394,6 +437,53 @@ class StudyAreaOnboardingService:
             "status": str(row[13]),
             "createdAt": str(row[14]),
         }
+
+    async def update_topology_geojson(
+        self, study_area_id: str, enriched_geojson: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """Updates an existing study area's stored topology GeoJSON and recomputed counts."""
+        parsed = parse_network_geojson(enriched_geojson)
+        async with AsyncSessionLocal() as session:
+            res = await session.execute(
+                text(
+                    "SELECT id FROM study_area_topologies WHERE study_area_id = :sa_id "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"sa_id": study_area_id},
+            )
+            row = res.fetchone()
+            if row is None:
+                return None
+
+            topo_id = str(row[0])
+            await session.execute(
+                text(
+                    "UPDATE study_area_topologies SET network_geojson = :geojson, "
+                    "intersections_count = :ic, road_segments_count = :rc, "
+                    "center_latitude = :lat, center_longitude = :lon WHERE id = :id"
+                ),
+                {
+                    "geojson": json.dumps(enriched_geojson),
+                    "ic": int(parsed["intersectionsCount"]),
+                    "rc": int(parsed["roadSegmentsCount"]),
+                    "lat": float(parsed["centerLatitude"]),
+                    "lon": float(parsed["centerLongitude"]),
+                    "id": topo_id,
+                },
+            )
+            await session.execute(
+                text(
+                    "UPDATE study_areas SET corridor_length_km = :len_km, geom = :geom WHERE id = :sa_id"
+                ),
+                {
+                    "len_km": float(parsed["corridorLengthKm"]),
+                    "geom": json.dumps(parsed["boundingBoxGeojson"]),
+                    "sa_id": study_area_id,
+                },
+            )
+            await session.commit()
+
+        return await self.get_topology(study_area_id)
 
 
 study_area_onboarding_service = StudyAreaOnboardingService()
