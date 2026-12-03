@@ -14,6 +14,20 @@ import {
   AccessInquiryRecord,
   ApproveInquiryResponse
 } from '../../services/api';
+import { readPlatformPreferences, PlatformPreferences } from '../SettingsModal';
+
+const PYTEST_FIXTURE_EMAILS = new Set([
+  'mobility.director@city.gov',
+  'ops.director@mta-corridor.gov',
+  'bot@unverified-domain.com',
+  'pastexpiry.proof@example.com',
+  'badparse.proof@example.com'
+]);
+
+const isPytestFixtureInquiry = (inq: AccessInquiryRecord): boolean => {
+  const email = (inq.work_email || '').trim().toLowerCase();
+  return PYTEST_FIXTURE_EMAILS.has(email);
+};
 
 interface AdminProvisioningModalProps {
   isOpen: boolean;
@@ -51,6 +65,22 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
   // Reject dialog state
   const [rejectingInquiry, setRejectingInquiry] = useState<AccessInquiryRecord | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>('');
+  const [showTestFixtures, setShowTestFixtures] = useState<boolean>(
+    () => readPlatformPreferences().showTestFixtures
+  );
+
+  useEffect(() => {
+    const syncPrefs = (e: Event) => {
+      const detail = (e as CustomEvent<PlatformPreferences>).detail;
+      if (detail && typeof detail.showTestFixtures === 'boolean') {
+        setShowTestFixtures(detail.showTestFixtures);
+      } else {
+        setShowTestFixtures(readPlatformPreferences().showTestFixtures);
+      }
+    };
+    window.addEventListener('platform-preferences-change', syncPrefs);
+    return () => window.removeEventListener('platform-preferences-change', syncPrefs);
+  }, []);
 
   const loadInquiries = async () => {
     setLoading(true);
@@ -67,6 +97,7 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setShowTestFixtures(readPlatformPreferences().showTestFixtures);
       loadInquiries();
     }
   }, [isOpen, statusFilter]);
@@ -125,11 +156,16 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
     setTimeout(() => setCopiedEmail(false), 2000);
   };
 
+  const visibleInquiries = showTestFixtures
+    ? inquiries
+    : inquiries.filter((inq) => !isPytestFixtureInquiry(inq));
+  const hiddenFixtureCount = Math.max(0, inquiries.length - visibleInquiries.length);
+
   const counts = {
-    total: inquiries.length,
-    pending: inquiries.filter((i) => i.status === 'PENDING').length,
-    approved: inquiries.filter((i) => i.status === 'APPROVED').length,
-    rejected: inquiries.filter((i) => i.status === 'REJECTED').length
+    total: visibleInquiries.length,
+    pending: visibleInquiries.filter((i) => i.status === 'PENDING').length,
+    approved: visibleInquiries.filter((i) => i.status === 'APPROVED').length,
+    rejected: visibleInquiries.filter((i) => i.status === 'REJECTED').length
   };
 
   return (
@@ -154,14 +190,14 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
         }}
       >
         {/* Modal Header */}
-        <div className="settings-modal-header" style={{ borderBottom: '1px solid var(--color-border)' }}>
+        <div className="settings-modal-header">
           <div className="settings-header-title-group">
-            <div className="settings-icon-badge" style={{ backgroundColor: 'rgba(47, 129, 247, 0.15)' }}>
-              <ShieldCheck size={18} color="#2F81F7" />
+            <div className="settings-icon-badge">
+              <ShieldCheck size={17} color="var(--color-primary)" />
             </div>
             <div>
               <h2 id="admin-provisioning-title" className="settings-title">
-                Platform Administration: Access & Provisioning Console
+                Platform Administration: Access &amp; Provisioning Console
               </h2>
               <p className="settings-description">
                 Evaluate prospective agency requests, authorize operational roles, and issue single-use cryptographic magic links.
@@ -174,7 +210,7 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
             onClick={onClose}
             aria-label="Close administration console"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
@@ -214,9 +250,14 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
             ))}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-              Pending: <strong>{counts.pending}</strong> &bull; Approved: <strong>{counts.approved}</strong> &bull; Rejected: <strong>{counts.rejected}</strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {hiddenFixtureCount > 0 && (
+              <span className="analytics-meta-pill" style={{ height: '24px', fontSize: '10.5px' }}>
+                {hiddenFixtureCount} test fixtures hidden in Settings
+              </span>
+            )}
+            <span style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>
+              Pending: <strong>{counts.pending}</strong> | Approved: <strong>{counts.approved}</strong> | Rejected: <strong>{counts.rejected}</strong>
             </span>
             <button
               type="button"
@@ -267,7 +308,7 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
                 marginBottom: '20px',
                 padding: '16px',
                 borderRadius: '8px',
-                backgroundColor: 'rgba(63, 185, 80, 0.12)',
+                backgroundColor: 'var(--color-success-subtle)',
                 border: '1px solid var(--color-success)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -276,7 +317,7 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <CheckCircle2 size={18} color="#3FB950" />
+                  <CheckCircle2 size={18} color="var(--color-success)" />
                   <span style={{ fontWeight: 700, color: 'var(--color-text)', fontSize: '14px' }}>
                     Access Granted for {approvalResult.inquiry_id} (Role: {approvalResult.assigned_role})
                   </span>
@@ -599,13 +640,13 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--color-text-muted)', fontSize: '13px' }}>
               Loading access inquiries from authoritative database...
             </div>
-          ) : inquiries.length === 0 ? (
+          ) : visibleInquiries.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--color-text-muted)', fontSize: '13px' }}>
-              No inquiries found for filter: {statusFilter}.
+              No genuine inquiries found for filter: {statusFilter}.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {inquiries.map((inq) => (
+              {visibleInquiries.map((inq) => (
                 <div
                   key={inq.id}
                   style={{
@@ -659,7 +700,7 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
                           {inq.organization}
                         </span>
                         <span style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>
-                          ({inq.contact_name} &bull; {inq.work_email})
+                          ({inq.contact_name} | {inq.work_email})
                         </span>
                       </div>
                     </div>
@@ -737,9 +778,9 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="settings-modal-footer" style={{ borderTop: '1px solid var(--color-border)' }}>
+        <div className="settings-modal-footer">
           <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-            Authoritative Platform System of Record &bull; Single-use cryptographic tokens
+            Authoritative Platform System of Record | Single-use cryptographic tokens
           </span>
           <button
             type="button"

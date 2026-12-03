@@ -23,5 +23,5 @@ def test_caveat_evidence_and_notice_banners_support_light_theme() -> None:
     css = INDEX_CSS_PATH.read_text(encoding="utf-8")
 
     assert "[data-theme=\"light\"] .integrity-caveat-banner" in css
-    assert ".advisory-evidence-box {\n  background: var(--bg-surface-elevated);" in css
+    assert ".advisory-evidence-box {\n  background: var(--color-surface-subtle);" in css
     assert ".analytics-notice-box {\n  display: flex;\n  align-items: flex-start;\n  gap: var(--space-2);\n  padding: var(--space-2) var(--space-3);\n  background: var(--bg-surface-elevated);" in css

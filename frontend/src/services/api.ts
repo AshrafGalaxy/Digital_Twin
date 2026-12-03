@@ -1467,4 +1467,75 @@ export async function fetchStudyAreaTopology(
   return res.json();
 }
 
+export interface FetchOsmTopologyPayload {
+  studyAreaId?: string;
+  name?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  primaryHighway?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
+  seedGeojson?: Record<string, unknown>;
+}
+
+export interface FetchOsmTopologyResponse {
+  networkGeojson: Record<string, unknown>;
+  centerLatitude: number;
+  centerLongitude: number;
+  resolvedLocation: string;
+  summary: import('../types/twin').OsmTopologySummary;
+}
+
+export async function fetchOsmCorridorTopology(
+  payload: FetchOsmTopologyPayload
+): Promise<FetchOsmTopologyResponse> {
+  const res = await resilientFetch(`${API_BASE}/study-areas/fetch-osm`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let detail = `Failed to fetch OSM map geometry (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) detail = String(errBody.detail);
+    } catch {
+      // Ignore parse fallback
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+export async function enrichStudyAreaOsm(
+  studyAreaId: string,
+  primaryHighway?: string
+): Promise<{
+  studyArea: StudyAreaSummary;
+  topology: StudyAreaTopology;
+  summary: import('../types/twin').OsmTopologySummary;
+}> {
+  const res = await resilientFetch(
+    `${API_BASE}/study-areas/${encodeURIComponent(studyAreaId)}/enrich-osm`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ primaryHighway: primaryHighway || '' }),
+    }
+  );
+  if (!res.ok) {
+    let detail = `Failed to enrich study area with OSM map data (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) detail = String(errBody.detail);
+    } catch {
+      // Ignore parse fallback
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
 

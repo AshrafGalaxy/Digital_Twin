@@ -732,7 +732,19 @@ export interface StudyAreaSummary {
   centerLongitude?: number | null;
   timezone: string;
   status: string;
+  hasRichGis?: boolean;
   createdAt: string;
+}
+
+export interface OsmTopologySummary {
+  intersectionsCount: number;
+  roadSegmentsCount: number;
+  buildingsCount: number;
+  secondaryStreetsCount: number;
+  transitStopsCount: number;
+  centerLatitude: number;
+  centerLongitude: number;
+  corridorLengthKm: number;
 }
 
 export interface StudyAreaOnboardRequest {

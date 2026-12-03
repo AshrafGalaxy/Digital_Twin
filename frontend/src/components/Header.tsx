@@ -14,12 +14,11 @@ import {
   LogIn,
   Settings,
   ChevronDown,
-  Sparkles,
-  Compass,
   KeyRound,
   Clock,
   Sun,
-  Moon
+  Moon,
+  BookOpen
 } from 'lucide-react';
 import { SourceMode, MunicipalRole, AuthUser } from '../types/twin';
 import { ProvenanceBadge } from './ProvenanceBadge';
@@ -37,12 +36,13 @@ export type TabId =
   | 'scenarios'
   | 'recommendations'
   | 'evaluation'
-  | 'health';
+  | 'health'
+  | 'about';
 
 export const ROLE_ALLOWED_TABS: Record<MunicipalRole, TabId[]> = {
-  'Traffic Systems Engineer': ['landing', 'provisioning', 'auth', 'operations', 'traffic', 'scenarios', 'recommendations'],
-  'Energy Grid Manager': ['landing', 'provisioning', 'auth', 'operations', 'energy', 'environment', 'recommendations'],
-  'Executive Auditor': ['landing', 'provisioning', 'auth', 'recommendations', 'evaluation', 'health'],
+  'Traffic Systems Engineer': ['landing', 'provisioning', 'auth', 'operations', 'traffic', 'scenarios', 'recommendations', 'about'],
+  'Energy Grid Manager': ['landing', 'provisioning', 'auth', 'operations', 'energy', 'environment', 'recommendations', 'about'],
+  'Executive Auditor': ['landing', 'provisioning', 'auth', 'recommendations', 'evaluation', 'health', 'about'],
   'Municipal Analyst': [
     'landing',
     'provisioning',
@@ -54,9 +54,10 @@ export const ROLE_ALLOWED_TABS: Record<MunicipalRole, TabId[]> = {
     'scenarios',
     'recommendations',
     'evaluation',
-    'health'
+    'health',
+    'about'
   ],
-  'Civic Observer': ['landing', 'provisioning', 'auth', 'operations']
+  'Civic Observer': ['landing', 'provisioning', 'auth', 'operations', 'about']
 };
 
 interface HeaderProps {
@@ -293,9 +294,9 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label="Toggle visual theme"
             >
               {currentTheme === 'dark' ? (
-                <Sun size={15} color="#F59E0B" />
+                <Sun size={15} aria-hidden="true" />
               ) : (
-                <Moon size={15} color="#58A6FF" />
+                <Moon size={15} aria-hidden="true" />
               )}
             </button>
 
@@ -436,29 +437,13 @@ export const Header: React.FC<HeaderProps> = ({
                       className="dropdown-menu-item"
                       onClick={() => {
                         setIsProfileOpen(false);
-                        onSelectTab('provisioning');
-                      }}
-                      role="menuitem"
-                    >
-                      <Sparkles size={14} className="dropdown-item-icon" />
-                      <div className="dropdown-item-text">
-                        <span className="dropdown-item-title">Digital Twin Intake Portal</span>
-                        <span className="dropdown-item-desc">Provision new corridor assets</span>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="dropdown-menu-item"
-                      onClick={() => {
-                        setIsProfileOpen(false);
                         onSelectTab('health');
                       }}
                       role="menuitem"
                     >
                       <Server size={14} className="dropdown-item-icon" />
                       <div className="dropdown-item-text">
-                        <span className="dropdown-item-title">System Health & Telemetry</span>
+                        <span className="dropdown-item-title">System Health &amp; Telemetry</span>
                         <span className="dropdown-item-desc">Data ingestion, feeds, and audits</span>
                       </div>
                     </button>
@@ -474,7 +459,7 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <FileText size={14} className="dropdown-item-icon" />
                       <div className="dropdown-item-text">
-                        <span className="dropdown-item-title">Evaluation & Reports</span>
+                        <span className="dropdown-item-title">Evaluation &amp; Reports</span>
                         <span className="dropdown-item-desc">Corridor pilot verification</span>
                       </div>
                     </button>
@@ -484,14 +469,14 @@ export const Header: React.FC<HeaderProps> = ({
                       className="dropdown-menu-item"
                       onClick={() => {
                         setIsProfileOpen(false);
-                        onSelectTab('landing');
+                        onSelectTab('about');
                       }}
                       role="menuitem"
                     >
-                      <Compass size={14} className="dropdown-item-icon" />
+                      <BookOpen size={14} className="dropdown-item-icon" />
                       <div className="dropdown-item-text">
-                        <span className="dropdown-item-title">Platform Architecture Overview</span>
-                        <span className="dropdown-item-desc">Return to system landing view</span>
+                        <span className="dropdown-item-title">Platform Guide &amp; Architecture</span>
+                        <span className="dropdown-item-desc">Equations, models, signals &amp; workflow</span>
                       </div>
                     </button>
                   </div>

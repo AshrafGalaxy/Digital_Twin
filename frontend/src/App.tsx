@@ -53,6 +53,7 @@ const ScenarioStudioView = lazyNamed(() => import('./components/views/ScenarioSt
 const RecommendationsView = lazyNamed(() => import('./components/views/RecommendationsView'), 'RecommendationsView');
 const SystemHealthView = lazyNamed(() => import('./components/views/SystemHealthView'), 'SystemHealthView');
 const PilotEvaluationView = lazyNamed(() => import('./components/views/PilotEvaluationView'), 'PilotEvaluationView');
+const AboutPlatformView = lazyNamed(() => import('./components/views/AboutPlatformView'), 'AboutPlatformView');
 const AdminProvisioningModal = lazyNamed(() => import('./components/admin/AdminProvisioningModal'), 'AdminProvisioningModal');
 const EntityDetailDrawer = lazyNamed(() => import('./components/EntityDetailDrawer'), 'EntityDetailDrawer');
 
@@ -119,7 +120,8 @@ export const App: React.FC = () => {
       'scenarios',
       'recommendations',
       'evaluation',
-      'health'
+      'health',
+      'about'
     ];
 
     if (validTabs.includes(rawHash as TabId)) {
@@ -186,7 +188,8 @@ export const App: React.FC = () => {
         'scenarios',
         'recommendations',
         'evaluation',
-        'health'
+        'health',
+        'about'
       ];
       if (validTabs.includes(rawHash as TabId)) {
         const allowed = ROLE_ALLOWED_TABS[authUser.role] || ['landing', 'provisioning', 'auth', 'operations'];
@@ -822,6 +825,19 @@ export const App: React.FC = () => {
         {activeTab === 'evaluation' && (
           <Suspense fallback={<ViewLoadingFallback label="Pilot Evaluation" />}>
             <PilotEvaluationView />
+          </Suspense>
+        )}
+
+        {/* VIEW 9: Platform Guide, Equations & White-Box Reference */}
+        {activeTab === 'about' && (
+          <Suspense fallback={<ViewLoadingFallback label="Platform Guide" />}>
+            <AboutPlatformView
+              userRole={authUser?.role}
+              onNavigateTab={(tab) => {
+                window.location.hash = tab;
+                setActiveTab(tab);
+              }}
+            />
           </Suspense>
         )}
 

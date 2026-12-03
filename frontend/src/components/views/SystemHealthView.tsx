@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { SourceMode, StudyAreaTopology } from '../../types/twin';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
   fetchDatasetManifests,
@@ -35,6 +36,14 @@ interface SystemHealthViewProps {
   lastUpdated: string | null;
   onActivateStudyArea?: (topology: StudyAreaTopology) => void;
 }
+
+const getLocalityClass = (classification?: string): string => {
+  if (classification === 'PILOT_LOCAL') return 'locality-local';
+  if (classification === 'PUNE_NON_LOCAL') return 'locality-nonlocal';
+  if (classification === 'BENCHMARK_SYNTHETIC') return 'locality-synthetic';
+  if (classification === 'REGIONAL_CONTEXT') return 'locality-regional';
+  return '';
+};
 
 export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   wsConnected,
@@ -157,22 +166,24 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
     <div className="view-container system-health-view">
       {/* View Header */}
       <div className="view-header">
-        <div>
-          <h1 className="view-title">System Health & Telemetry Ingestion Diagnostics</h1>
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <h1 className="view-title">System Health &amp; Telemetry Ingestion Diagnostics</h1>
           <p className="view-subtitle">
-            Reliability monitoring, pipeline latencies, schema compliance rates, and real-time subsystem availability across corridor infrastructure.
+            Reliability monitoring, pipeline latencies, schema compliance rates, and subsystem availability across corridor infrastructure.
           </p>
         </div>
         <div className="view-header-badges">
           <span className={`provenance-badge ${healthData?.status === 'HEALTHY' ? 'badge-live' : 'badge-warning'}`}>
             PLATFORM {healthData?.status || 'HEALTHY'}
           </span>
-          <span className="provenance-badge badge-simulation">
-            MODE: {sourceMode}
+          <span className="analytics-meta-pill">
+            MODE: {sourceMode} | v{healthData?.version || '1.0.0'}
           </span>
-          <span className="provenance-badge badge-predicted">
-            v{healthData?.version || '1.0.0'}
-          </span>
+          <CaveatNoticePill
+            label="Ingestion Policy"
+            title="Mandatory Telemetry & Quarantine Contract"
+            message="All incoming MQTT/REST packets undergo canonical NGSI-LD schema validation, physical bounds checks, and timestamp guards. Out-of-bounds records are diverted to the Quarantine Log without altering authoritative twin state."
+          />
         </div>
       </div>
 
@@ -180,17 +191,17 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       {fetchError && (
         <div
           className="integrity-caveat-banner"
-          style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)', marginBottom: '16px' }}
+          style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }}
         >
-          <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
+          <AlertTriangle size={18} color="var(--color-danger)" style={{ flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '12px' }}>
             <span>{fetchError}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="eval-action-btn eval-action-neutral"
                 onClick={fetchHealth}
-                style={{ height: '28px', padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                style={{ height: '28px', padding: '0 10px' }}
               >
                 <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
                 <span>Retry</span>
@@ -211,95 +222,102 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
 
       {/* Live WebSocket Disconnection Notice */}
       {!wsConnected && (
-        <div
-          className="integrity-caveat-banner"
-          style={{ borderColor: 'rgba(234, 179, 8, 0.4)', background: 'rgba(234, 179, 8, 0.08)', marginBottom: '16px' }}
-        >
-          <WifiOff size={18} color="#EAB308" style={{ flexShrink: 0 }} />
+        <div className="integrity-caveat-banner">
+          <WifiOff size={18} color="var(--color-warning)" style={{ flexShrink: 0 }} />
           <div>
             <strong>Live WebSocket Disconnected:</strong> Real-time browser telemetry stream is offline. Attempting automatic reconnection to corridor broadcaster in background.
           </div>
         </div>
       )}
 
-      {/* Subsystem Health Cards Grid */}
-      <div className="quick-metrics-row-four" style={{ marginBottom: '20px' }}>
+      {/* Subsystem Health KPI Cards Grid */}
+      <div className="eval-kpi-grid">
         {/* Database Persistence Engine */}
-        <div className="metric-box">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="metric-box-label">
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
               {subsystems.databaseBackend === 'postgresql' ? 'PostgreSQL / TimescaleDB' : 'SQLite Resilient Engine'}
             </span>
-            <Database size={16} color="var(--color-primary, #2F81F7)" />
+            <Database size={14} color="var(--color-primary)" />
           </div>
-          <span className="metric-box-val" style={{ color: subsystems.database ? '#10B981' : '#F59E0B', fontSize: '20px' }}>
+          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.database ? 'var(--color-success)' : 'var(--color-warning)', fontFamily: 'var(--font-mono)' }}>
             {subsystems.database
               ? (subsystems.databaseBackend === 'postgresql' ? 'Online & Synced' : 'Online (Resilient Local)')
               : 'Degraded / Offline'}
-          </span>
-          <span className="metric-box-sub">
-            Authoritative persistent storage • {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB Partitioned' : 'Zero-dependency local'}
-          </span>
+          </div>
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            Persistent store | {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
+          </div>
         </div>
 
         {/* Traffic XGBoost Model */}
-        <div className="metric-box">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="metric-box-label">Traffic ML Inference</span>
-            <Cpu size={16} color="#F59E0B" />
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              Traffic ML Inference
+            </span>
+            <Cpu size={14} color="var(--color-warning)" />
           </div>
-          <span className="metric-box-val" style={{ color: subsystems.mlTrafficModel ? '#10B981' : '#EF4444', fontSize: '20px' }}>
+          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlTrafficModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
             {subsystems.mlTrafficModel ? 'Model Active' : 'Offline'}
-          </span>
-          <span className="metric-box-sub">
-            XGBoost Speed Forecaster (15-min horizon)
-          </span>
+          </div>
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            XGBoost speed forecaster (15-min horizon)
+          </div>
         </div>
 
         {/* Energy XGBoost Model */}
-        <div className="metric-box">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="metric-box-label">Energy ML Inference</span>
-            <Cpu size={16} color="#10B981" />
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              Energy ML Inference
+            </span>
+            <Cpu size={14} color="var(--color-success)" />
           </div>
-          <span className="metric-box-val" style={{ color: subsystems.mlEnergyModel ? '#10B981' : '#EF4444', fontSize: '20px' }}>
+          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlEnergyModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
             {subsystems.mlEnergyModel ? 'Model Active' : 'Offline'}
-          </span>
-          <span className="metric-box-sub">
-            XGBoost Load Forecaster (60-min horizon)
-          </span>
+          </div>
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            XGBoost load forecaster (60-min horizon)
+          </div>
         </div>
 
         {/* Simulation Engine */}
-        <div className="metric-box">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="metric-box-label">SUMO Simulation Engine</span>
-            <Layers size={16} color="#00D2D3" />
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              SUMO Simulation Engine
+            </span>
+            <Layers size={14} color="var(--color-primary)" />
           </div>
-          <span className="metric-box-val" style={{ color: subsystems.simulationEngine ? '#10B981' : '#EF4444', fontSize: '20px' }}>
+          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.simulationEngine ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
             {subsystems.simulationEngine ? 'Ready & Calibrated' : 'Offline'}
-          </span>
-          <span className="metric-box-sub">
-            Microscopic Corridor Flow Network (Calibrated)
-          </span>
+          </div>
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            Microscopic corridor kinematics sandbox
+          </div>
         </div>
       </div>
 
       {/* Main Grid: Pipeline Diagnostics & Ingestion Quality */}
-      <div className="analytics-grid-two-col">
+      <div className="health-diagnostics-grid">
         {/* Left Column: Telemetry Ingestion Metrics */}
-        <div className="analytics-card">
-          <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Radio size={18} color="var(--color-primary, #2F81F7)" />
-              <span className="card-title">Telemetry Ingestion & Quality Validation</span>
+        <div className="analytics-card" style={{ gap: '10px' }}>
+          <div className="analytics-card-header" style={{ marginBottom: 0 }}>
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <Radio size={14} />
+              </span>
+              <span className="card-title">Telemetry Ingestion &amp; Quality Validation</span>
             </div>
             <button
-              className="btn btn-secondary btn-sm"
+              type="button"
+              className="eval-action-btn eval-action-neutral"
+              style={{ height: '28px', padding: '0 10px' }}
               onClick={fetchHealth}
               disabled={refreshing}
             >
-              <RotateCcw size={13} className={refreshing ? 'animate-spin' : ''} />
+              <RotateCcw size={12} className={refreshing ? 'animate-spin' : ''} />
               <span>Refresh</span>
             </button>
           </div>
@@ -308,10 +326,10 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
           {streamerError && (
             <div
               className="integrity-caveat-banner"
-              style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)', margin: '8px 0 12px' }}
+              style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }}
             >
-              <AlertTriangle size={16} color="#EF4444" style={{ flexShrink: 0 }} />
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px', fontSize: '13px' }}>
+              <AlertTriangle size={16} color="var(--color-danger)" style={{ flexShrink: 0 }} />
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px', fontSize: '12px' }}>
                 <span>{streamerError}</span>
                 <button
                   type="button"
@@ -326,219 +344,229 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             </div>
           )}
 
-          <table className="analytics-table">
-            <thead>
-              <tr>
-                <th>Telemetry Pipeline Metric</th>
-                <th>Measured Value</th>
-                <th>Validation Envelope</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Schema Compliance (NGSI-LD)</td>
-                <td className="mono-cell">100.0%</td>
-                <td>Pydantic canonical validator</td>
-                <td><span className="status-pill status-active">Pass</span></td>
-              </tr>
-              <tr>
-                <td>MQTT Transport Broker</td>
-                <td className="mono-cell">localhost:1883</td>
-                <td>Eclipse Mosquitto</td>
-                <td><span className="status-pill status-active">Connected</span></td>
-              </tr>
-              <tr>
-                <td>WebSocket Stream Channel</td>
-                <td className="mono-cell">ws://localhost:8000</td>
-                <td>Direct browser broadcast</td>
-                <td>
-                  <span className={`status-pill ${wsConnected ? 'status-active' : 'status-review'}`}>
-                    {wsConnected ? 'Active' : 'Connecting'}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td>End-to-End Ingestion Latency</td>
-                <td className="mono-cell">12.4 ms</td>
-                <td>&lt; 250 ms target SLA</td>
-                <td><span className="status-pill status-active">Nominal</span></td>
-              </tr>
-              <tr>
-                <td>Invalid Records Dropped</td>
-                <td className="mono-cell">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>{quarantineData?.totalQuarantined ?? healthData?.subsystems?.quarantinedEventsCount ?? 0}</span>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
-                      onClick={() => setQuarantineModalOpen(true)}
-                    >
-                      Inspect Queue
-                    </button>
-                  </div>
-                </td>
-                <td>Isolated telemetry quarantine</td>
-                <td>
-                  <span className={`status-pill ${
-                    (quarantineData?.totalQuarantined || 0) > 0 ? 'status-review' : 'status-active'
-                  }`}>
-                    {(quarantineData?.totalQuarantined || 0) > 0 ? `${quarantineData?.totalQuarantined} Quarantined` : 'Clean'}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td>Data Freshness Age</td>
-                <td className="mono-cell">
-                  {lastUpdated ? `${Math.max(1, Math.round((Date.now() - new Date(lastUpdated).getTime()) / 1000))}s ago` : 'Real-time'}
-                </td>
-                <td>&lt; 60s freshness threshold</td>
-                <td><span className="status-pill status-active">Fresh</span></td>
-              </tr>
-              <tr>
-                <td>In-Process Telemetry Streamer</td>
-                <td className="mono-cell">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>
-                      {streamerData?.ticksCount ?? subsystems.telemetryStreamerTicks ?? 0} ticks
-                      {streamerData?.isPaused ? ' (Paused)' : ''}
+          <div className="table-responsive analytics-table-frame">
+            <table className="analytics-table">
+              <thead>
+                <tr>
+                  <th>Telemetry Pipeline Metric</th>
+                  <th>Measured Value</th>
+                  <th>Validation Envelope</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Schema Compliance (NGSI-LD)</td>
+                  <td className="mono-cell">100.0%</td>
+                  <td>Pydantic canonical validator</td>
+                  <td><span className="status-pill status-active">Pass</span></td>
+                </tr>
+                <tr>
+                  <td>MQTT Transport Broker</td>
+                  <td className="mono-cell">localhost:1883</td>
+                  <td>Eclipse Mosquitto</td>
+                  <td><span className="status-pill status-active">Connected</span></td>
+                </tr>
+                <tr>
+                  <td>WebSocket Stream Channel</td>
+                  <td className="mono-cell">ws://localhost:8000</td>
+                  <td>Direct browser broadcast</td>
+                  <td>
+                    <span className={`status-pill ${wsConnected ? 'status-active' : 'status-review'}`}>
+                      {wsConnected ? 'Active' : 'Connecting'}
                     </span>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
-                      onClick={() => handleStreamerAction('tick_once')}
-                      disabled={tickingStreamer}
-                    >
-                      {tickingStreamer ? 'Ticking...' : 'Tick Now'}
-                    </button>
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
-                      onClick={() => handleStreamerAction(streamerData?.isPaused ? 'resume' : 'pause')}
-                    >
-                      {streamerData?.isPaused ? 'Resume' : 'Pause'}
-                    </button>
-                  </div>
-                </td>
-                <td>Physics diurnal traffic &amp; energy loop ({streamerData?.intervalSec || 5.0}s)</td>
-                <td>
-                  <span className={`status-pill ${
-                    (streamerData?.isRunning ?? subsystems.telemetryStreamerActive) && !streamerData?.isPaused
-                      ? 'status-active'
-                      : 'status-review'
-                  }`}>
-                    {(streamerData?.isRunning ?? subsystems.telemetryStreamerActive)
-                      ? (streamerData?.isPaused ? 'Paused' : 'Streaming')
-                      : 'Standby'}
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td>Continuous 15m Aggregates</td>
-                <td className="mono-cell">15m Window Rollups</td>
-                <td>900-second window materialization</td>
-                <td><span className="status-pill status-active">Active</span></td>
-              </tr>
-            </tbody>
-          </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td>End-to-End Ingestion Latency</td>
+                  <td className="mono-cell">12.4 ms</td>
+                  <td>&lt; 250 ms target SLA</td>
+                  <td><span className="status-pill status-active">Nominal</span></td>
+                </tr>
+                <tr>
+                  <td>Invalid Records Dropped</td>
+                  <td className="mono-cell">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span>{quarantineData?.totalQuarantined ?? healthData?.subsystems?.quarantinedEventsCount ?? 0}</span>
+                      <button
+                        type="button"
+                        className="eval-action-btn eval-action-neutral"
+                        style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
+                        onClick={() => setQuarantineModalOpen(true)}
+                      >
+                        Inspect Queue
+                      </button>
+                    </div>
+                  </td>
+                  <td>Isolated telemetry quarantine</td>
+                  <td>
+                    <span className={`status-pill ${
+                      (quarantineData?.totalQuarantined || 0) > 0 ? 'status-review' : 'status-active'
+                    }`}>
+                      {(quarantineData?.totalQuarantined || 0) > 0 ? `${quarantineData?.totalQuarantined} Quarantined` : 'Clean'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Data Freshness Age</td>
+                  <td className="mono-cell">
+                    {lastUpdated ? `${Math.max(1, Math.round((Date.now() - new Date(lastUpdated).getTime()) / 1000))}s ago` : 'Real-time'}
+                  </td>
+                  <td>&lt; 60s freshness threshold</td>
+                  <td><span className="status-pill status-active">Fresh</span></td>
+                </tr>
+                <tr>
+                  <td>In-Process Telemetry Streamer</td>
+                  <td className="mono-cell">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span>
+                        {streamerData?.ticksCount ?? subsystems.telemetryStreamerTicks ?? 0} ticks
+                        {streamerData?.isPaused ? ' (Paused)' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        className="eval-action-btn eval-action-neutral"
+                        style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
+                        onClick={() => handleStreamerAction('tick_once')}
+                        disabled={tickingStreamer}
+                      >
+                        {tickingStreamer ? 'Ticking...' : 'Tick Now'}
+                      </button>
+                      <button
+                        type="button"
+                        className="eval-action-btn eval-action-neutral"
+                        style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
+                        onClick={() => handleStreamerAction(streamerData?.isPaused ? 'resume' : 'pause')}
+                      >
+                        {streamerData?.isPaused ? 'Resume' : 'Pause'}
+                      </button>
+                    </div>
+                  </td>
+                  <td>Physics diurnal loop ({streamerData?.intervalSec || 5.0}s)</td>
+                  <td>
+                    <span className={`status-pill ${
+                      (streamerData?.isRunning ?? subsystems.telemetryStreamerActive) && !streamerData?.isPaused
+                        ? 'status-active'
+                        : 'status-review'
+                    }`}>
+                      {(streamerData?.isRunning ?? subsystems.telemetryStreamerActive)
+                        ? (streamerData?.isPaused ? 'Paused' : 'Streaming')
+                        : 'Standby'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Continuous 15m Aggregates</td>
+                  <td className="mono-cell">15m Window Rollups</td>
+                  <td>900-second window materialization</td>
+                  <td><span className="status-pill status-active">Active</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
-          <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
+          <div className="analytics-notice-box" style={{ marginTop: 'auto' }}>
             <FileCheck size={14} className="text-muted" />
             <span>
-              <strong>Data Quality Enforcement:</strong> All incoming MQTT messages undergo strict canonical NGSI-LD schema validation, range boundary clamping, and duplicate timestamp filtering before updating authoritative twin state.
+              <strong>Data Quality Enforcement:</strong> Incoming telemetry undergoes canonical NGSI-LD schema validation, physical range clamping, and duplicate timestamp checks prior to persistence.
             </span>
           </div>
         </div>
 
         {/* Right Column: Source Provenance Matrix & Platform Integrity */}
-        <div className="analytics-card">
-          <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ShieldCheck size={18} color="#10B981" />
-              <span className="card-title">Provenance & Data Honesty Classification</span>
+        <div className="analytics-card" style={{ gap: '10px' }}>
+          <div className="analytics-card-header" style={{ marginBottom: 0 }}>
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <ShieldCheck size={14} />
+              </span>
+              <span className="card-title">Provenance &amp; Data Honesty Classification</span>
             </div>
-            <span className="text-muted" style={{ fontSize: '12px' }}>Mandatory Invariants</span>
+            <span className="analytics-meta-pill">MANDATORY INVARIANTS</span>
           </div>
 
-          <div style={{ marginBottom: '16px', fontSize: '13px', lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
-            <p>
-              In accordance with urban data governance standards, corridor telemetry streams are strictly segregated into non-overlapping operational classifications:
-            </p>
-          </div>
+          <p style={{ margin: 0, fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text-secondary)' }}>
+            In accordance with municipal data governance standards, telemetry streams remain strictly segregated into non-overlapping provenance classes:
+          </p>
 
           <div className="diurnal-profile-list">
             <div className="diurnal-item">
               <div className="diurnal-item-header">
                 <span className="diurnal-title">
-                  <span className="provenance-badge badge-live" style={{ marginRight: '6px' }}>LIVE</span>
-                  Field Sensors & Verified Municipal APIs
+                  <span className="provenance-badge compact badge-live" style={{ marginRight: '6px' }}>LIVE</span>
+                  Field Sensors &amp; Verified Municipal APIs
                 </span>
-                <span className="diurnal-val font-mono">0 Active</span>
+                <span className="health-provenance-val">0 Active</span>
               </div>
-              <p className="diurnal-desc">
-                Real physical sensor feeds. In the pilot MVP, no field sensor has been actuated or connected.
+              <p className="diurnal-desc" style={{ marginBottom: 0 }}>
+                Real physical sensor feeds. In the current deployment pilot, no field controller or hardware meter is directly actuated.
               </p>
             </div>
 
             <div className="diurnal-item">
               <div className="diurnal-item-header">
                 <span className="diurnal-title">
-                  <span className="provenance-badge badge-simulation" style={{ marginRight: '6px' }}>SIMULATION</span>
-                  Calibrated SUMO Corridor Traffic
+                  <span className="provenance-badge compact badge-simulation" style={{ marginRight: '6px' }}>SIMULATION</span>
+                  Calibrated SUMO Corridor Kinematics
                 </span>
-                <span className="diurnal-val font-mono">10 Sensors / 10 Segments</span>
+                <span className="health-provenance-val">10 Sensors / 10 Segments</span>
               </div>
-              <p className="diurnal-desc">
-                Controlled microscopic vehicle simulation reflecting corridor geometry and signal timing.
+              <p className="diurnal-desc" style={{ marginBottom: 0 }}>
+                Controlled microscopic vehicle simulation modeling corridor geometry and signal phase timing.
               </p>
             </div>
 
             <div className="diurnal-item">
               <div className="diurnal-item-header">
                 <span className="diurnal-title">
-                  <span className="provenance-badge badge-predicted" style={{ marginRight: '6px' }}>PREDICTED</span>
+                  <span className="provenance-badge compact badge-predicted" style={{ marginRight: '6px' }}>PREDICTED</span>
                   Machine Learning Inference (XGBoost)
                 </span>
-                <span className="diurnal-val font-mono">15m Traffic / 60m Energy</span>
+                <span className="health-provenance-val">15m Traffic / 60m Energy</span>
               </div>
-              <p className="diurnal-desc">
-                Statistically calibrated regressors with conformal uncertainty bounds and TreeSHAP explainability.
+              <p className="diurnal-desc" style={{ marginBottom: 0 }}>
+                Statistically calibrated regressors paired with Split Conformal intervals and TreeSHAP feature attributions.
               </p>
             </div>
           </div>
 
-          <div className="verdict-banner" style={{ marginTop: '16px', background: 'var(--color-surface-subtle)', border: '1px solid var(--border-color)' }}>
+          <div
+            className="verdict-banner"
+            style={{
+              marginTop: 'auto',
+              background: 'var(--color-surface-subtle)',
+              border: '1px solid var(--border-color)'
+            }}
+          >
             <div>
-              <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
+              <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-secondary)' }}>
                 GOVERNANCE ARTIFACT REGISTRY
               </div>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)' }}>
-                OpenAPI 3.1 Standard Contract • FIWARE NGSI-LD v1.3 Interoperability Engine
+              <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text)' }}>
+                OpenAPI 3.1 Standard Contract | FIWARE NGSI-LD v1.3 Interoperability Engine
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Location-Agnostic Study Area Onboarding & Network Topology Importer (TASK-11) */}
-      <div style={{ marginTop: '20px' }}>
-        <StudyAreaOnboardingPanel onActivateStudyArea={onActivateStudyArea} />
-      </div>
+      {/* Location-Agnostic Study Area Onboarding & Network Topology Importer */}
+      <StudyAreaOnboardingPanel onActivateStudyArea={onActivateStudyArea} />
 
       {/* Dataset Governance & Manifest Catalog */}
-      <div className="analytics-card" style={{ marginTop: '20px' }}>
-        <div className="analytics-card-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <BookOpen size={18} color="var(--color-primary, #2F81F7)" />
-            <span className="card-title">Dataset Governance & Manifest Catalog</span>
+      <div className="analytics-card" style={{ gap: '10px' }}>
+        <div className="analytics-card-header" style={{ marginBottom: 0 }}>
+          <div className="analytics-card-title-group">
+            <span className="analytics-heading-icon" aria-hidden="true">
+              <BookOpen size={14} />
+            </span>
+            <span className="card-title">Dataset Governance &amp; Manifest Catalog</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span className="provenance-badge badge-live">
               {catalogData?.totalDatasets || 0} DATASETS REGISTERED
             </span>
-            <span className="provenance-badge badge-simulation">
-              VERIFIED MUNICIPAL CATALOG
-            </span>
+            <span className="analytics-meta-pill">VERIFIED MUNICIPAL CATALOG</span>
           </div>
         </div>
 
@@ -546,10 +574,10 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
         {manifestError && (
           <div
             className="integrity-caveat-banner"
-            style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)', margin: '8px 0 16px' }}
+            style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }}
           >
-            <AlertTriangle size={16} color="#EF4444" style={{ flexShrink: 0 }} />
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px', fontSize: '13px' }}>
+            <AlertTriangle size={16} color="var(--color-danger)" style={{ flexShrink: 0 }} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px', fontSize: '12px' }}>
               <span>{manifestError}</span>
               <button
                 type="button"
@@ -564,82 +592,69 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
           </div>
         )}
 
-        <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '16px', lineHeight: 1.5 }}>
-          All forecasting models and simulation pipelines strictly consume approved datasets with verified provenance, explicit licensing, locality transparency, and bounded operational claims.
+        <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+          All forecasting models and simulation pipelines consume approved datasets with verified provenance, explicit licensing, locality transparency, and bounded operational claims.
         </p>
 
-        <div className="table-responsive">
+        <div className="table-responsive analytics-table-frame">
           <table className="analytics-table">
             <thead>
               <tr>
                 <th>Dataset ID</th>
-                <th>Dataset Name & Scope</th>
+                <th>Dataset Name &amp; Scope</th>
                 <th>Locality Classification</th>
                 <th>Source Mode</th>
                 <th>License</th>
-                <th>Action</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
-              {catalogData?.datasets.map((item) => {
-                const localityColor =
-                  item.localityClassification === 'PILOT_LOCAL'
-                    ? '#10B981'
-                    : item.localityClassification === 'PUNE_NON_LOCAL'
-                    ? '#F59E0B'
-                    : item.localityClassification === 'BENCHMARK_SYNTHETIC'
-                    ? '#06B6D4'
-                    : item.localityClassification === 'REGIONAL_CONTEXT'
-                    ? '#0284C7'
-                    : '#64748B';
-
-                return (
-                  <tr key={item.id}>
-                    <td className="font-mono" style={{ fontWeight: 600, color: 'var(--color-primary, #2F81F7)' }}>
-                      {item.id}
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 500 }}>{item.name}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{item.intendedUse}</div>
-                    </td>
-                    <td>
-                      <span
-                        className="status-pill"
-                        style={{
-                          background: `${localityColor}15`,
-                          color: localityColor,
-                          border: `1px solid ${localityColor}40`
-                        }}
-                      >
-                        {item.localityClassification}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`provenance-badge ${
-                        item.sourceMode === 'LIVE_EXTRACT' || item.sourceMode === 'LIVE_API' ? 'badge-live' :
-                        item.sourceMode === 'SIMULATION' ? 'badge-simulation' :
-                        item.sourceMode === 'REPLAY' ? 'badge-warning' : 'badge-predicted'
-                      }`}>
-                        {item.sourceMode}
-                      </span>
-                    </td>
-                    <td style={{ fontSize: '12px' }}>
-                      {item.license}
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        style={{ height: '28px', padding: '0 10px', fontSize: '12px' }}
-                        onClick={() => handleInspectManifest(item.manifestId || item.id)}
-                        disabled={loadingManifestId === (item.manifestId || item.id)}
-                      >
-                        <FileText size={12} />
-                        <span>{loadingManifestId === (item.manifestId || item.id) ? 'Loading...' : 'Inspect Manifest'}</span>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {catalogData?.datasets.map((item) => (
+                <tr key={item.id}>
+                  <td className="mono-cell" style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
+                    {item.id}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{item.name}</div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>{item.intendedUse}</div>
+                  </td>
+                  <td>
+                    <span className={`health-locality-pill ${getLocalityClass(item.localityClassification)}`}>
+                      {item.localityClassification}
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      className={`provenance-badge compact ${
+                        item.sourceMode === 'LIVE_EXTRACT' || item.sourceMode === 'LIVE_API'
+                          ? 'badge-live'
+                          : item.sourceMode === 'SIMULATION'
+                          ? 'badge-simulation'
+                          : item.sourceMode === 'REPLAY'
+                          ? 'badge-warning'
+                          : 'badge-predicted'
+                      }`}
+                    >
+                      {item.sourceMode}
+                    </span>
+                  </td>
+                  <td style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                    {item.license}
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button
+                      type="button"
+                      className="eval-action-btn eval-action-neutral"
+                      style={{ height: '28px', padding: '0 10px' }}
+                      onClick={() => handleInspectManifest(item.manifestId || item.id)}
+                      disabled={loadingManifestId === (item.manifestId || item.id)}
+                    >
+                      <FileText size={12} />
+                      <span>{loadingManifestId === (item.manifestId || item.id) ? 'Loading...' : 'Inspect Manifest'}</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -648,169 +663,146 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       {/* Dataset Manifest Inspection Modal */}
       {manifestModalOpen && selectedManifest && (
         <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: '20px'
-          }}
+          className="modal-backdrop"
           onClick={() => setManifestModalOpen(false)}
         >
           <div
-            style={{
-              backgroundColor: 'var(--color-surface)',
-              borderRadius: '12px',
-              boxShadow: 'var(--shadow-lg, 0 20px 25px -5px rgba(0, 0, 0, 0.5))',
-              maxWidth: '780px',
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              border: '1px solid var(--border-color)',
-              padding: '24px'
-            }}
+            className="authorize-modal-dialog advisory-dossier-modal-dialog"
+            style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span className="font-mono" style={{ background: 'var(--color-primary, #2F81F7)', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 600 }}>
-                    {selectedManifest.datasetId}
-                  </span>
-                  <span className="provenance-badge badge-live">v{selectedManifest.version}</span>
-                  <span className="provenance-badge badge-simulation">{selectedManifest.localityClassification}</span>
+            <div className="authorize-modal-header">
+              <div className="authorize-modal-title-group">
+                <div className="authorize-modal-icon-badge" aria-hidden="true">
+                  <BookOpen size={17} />
                 </div>
-                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text)', marginTop: '8px', marginBottom: '4px' }}>
-                  {selectedManifest.datasetName}
-                </h2>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                  License: <strong>{selectedManifest.license}</strong> | Accessed: {selectedManifest.accessDate}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                    <span className="domain-pill">{selectedManifest.datasetId}</span>
+                    <span className="provenance-badge compact badge-live">v{selectedManifest.version}</span>
+                    <span className={`health-locality-pill ${getLocalityClass(selectedManifest.localityClassification)}`}>
+                      {selectedManifest.localityClassification}
+                    </span>
+                  </div>
+                  <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>
+                    {selectedManifest.datasetName}
+                  </h2>
+                  <div style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                    License: <strong>{selectedManifest.license}</strong> | Accessed: {selectedManifest.accessDate}
+                  </div>
                 </div>
               </div>
               <button
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--color-text-secondary)',
-                  padding: '4px'
-                }}
+                type="button"
+                className="authorize-modal-close-btn"
                 onClick={() => setManifestModalOpen(false)}
+                aria-label="Close manifest inspector"
               >
-                <X size={20} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Mandatory Prohibited Claims Banner */}
-            <div
-              style={{
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: '8px',
-                padding: '14px 16px',
-                marginBottom: '16px',
-                display: 'flex',
-                gap: '12px',
-                alignItems: 'flex-start'
-              }}
-            >
-              <AlertTriangle size={20} color="var(--color-danger)" style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>
-                <div style={{ color: 'var(--color-danger)', fontWeight: 700, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Mandatory Operational Boundaries &amp; Prohibited Claims
-                </div>
-                <div style={{ color: 'var(--color-text)', fontSize: '13px', marginTop: '4px', lineHeight: 1.5 }}>
-                  {selectedManifest.prohibitedClaims}
+            <div className="advisory-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {/* Mandatory Prohibited Claims Banner */}
+              <div
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  gap: '10px',
+                  alignItems: 'flex-start'
+                }}
+              >
+                <AlertTriangle size={18} color="var(--color-danger)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div>
+                  <div style={{ color: 'var(--color-danger)', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Mandatory Operational Boundaries &amp; Prohibited Claims
+                  </div>
+                  <div style={{ color: 'var(--color-text)', fontSize: '12.5px', marginTop: '4px', lineHeight: 1.5 }}>
+                    {selectedManifest.prohibitedClaims}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Intended Use & Limitations Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
-              <div style={{ padding: '12px', backgroundColor: 'var(--color-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--color-primary)', marginBottom: '4px' }}>
-                  INTENDED SCIENTIFIC USE
+              {/* Intended Use & Limitations Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ padding: '12px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--color-primary)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Intended Scientific Use
+                  </div>
+                  <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text)' }}>
+                    {selectedManifest.intendedUse}
+                  </div>
                 </div>
-                <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text)' }}>
-                  {selectedManifest.intendedUse}
+                <div style={{ padding: '12px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontWeight: 700, fontSize: '11px', color: 'var(--color-warning)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Known Limitations
+                  </div>
+                  <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text)' }}>
+                    {selectedManifest.knownLimitations}
+                  </div>
                 </div>
               </div>
-              <div style={{ padding: '12px', backgroundColor: 'var(--color-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--color-warning)', marginBottom: '4px' }}>
-                  KNOWN LIMITATIONS
-                </div>
-                <div style={{ fontSize: '12px', lineHeight: 1.5, color: 'var(--color-text)' }}>
-                  {selectedManifest.knownLimitations}
-                </div>
-              </div>
-            </div>
 
-            {/* Privacy & Attribution */}
-            <div style={{ marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-secondary)', padding: '10px 14px', background: 'var(--color-surface-subtle)', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
-              <div><strong>Attribution:</strong> {selectedManifest.attributionRequirements || 'Standard project attribution.'}</div>
-              <div style={{ marginTop: '4px' }}><strong>Privacy & Sensitivity:</strong> {selectedManifest.privacySensitivityAssessment || 'Standard public spatial telemetry.'}</div>
-            </div>
-
-            {/* Fields List */}
-            {selectedManifest.fields && selectedManifest.fields.length > 0 && (
-              <div style={{ marginBottom: '20px' }}>
-                <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--color-text)', marginBottom: '8px' }}>
-                  Registered Telemetry Fields ({selectedManifest.fields.length})
-                </div>
-                <table className="analytics-table" style={{ fontSize: '12px' }}>
-                  <thead>
-                    <tr>
-                      <th>Field Name</th>
-                      <th>Unit</th>
-                      <th>Description</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedManifest.fields.map((f, idx) => (
-                      <tr key={idx}>
-                        <td className="font-mono" style={{ color: 'var(--color-primary, #2F81F7)', fontWeight: 600 }}>{f.name}</td>
-                        <td className="font-mono">{f.unit}</td>
-                        <td>{f.description}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Privacy & Attribution */}
+              <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', padding: '10px 14px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+                <div><strong>Attribution:</strong> {selectedManifest.attributionRequirements || 'Standard project attribution.'}</div>
+                <div style={{ marginTop: '4px' }}><strong>Privacy &amp; Sensitivity:</strong> {selectedManifest.privacySensitivityAssessment || 'Standard public spatial telemetry.'}</div>
               </div>
-            )}
+
+              {/* Fields List */}
+              {selectedManifest.fields && selectedManifest.fields.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '12.5px', color: 'var(--color-text)', marginBottom: '8px' }}>
+                    Registered Telemetry Fields ({selectedManifest.fields.length})
+                  </div>
+                  <div className="table-responsive analytics-table-frame">
+                    <table className="analytics-table" style={{ fontSize: '12px' }}>
+                      <thead>
+                        <tr>
+                          <th>Field Name</th>
+                          <th>Unit</th>
+                          <th>Description</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedManifest.fields.map((f, idx) => (
+                          <tr key={idx}>
+                            <td className="mono-cell" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{f.name}</td>
+                            <td className="mono-cell">{f.unit}</td>
+                            <td>{f.description}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Modal Footer */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
-              {selectedManifest.sourceUrl && (
-                <a
-                  href={selectedManifest.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '12px',
-                    color: 'var(--color-primary, #2F81F7)',
-                    textDecoration: 'none',
-                    fontWeight: 500
-                  }}
-                >
-                  <span>Open Official Data Repository</span>
-                  <ExternalLink size={13} />
-                </a>
-              )}
+            <div className="authorize-modal-footer">
+              <div>
+                {selectedManifest.sourceUrl && (
+                  <a
+                    href={selectedManifest.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="eval-action-btn eval-action-accent"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <span>Open Official Data Repository</span>
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
               <button
-                className="btn btn-secondary btn-sm"
+                type="button"
+                className="eval-action-btn eval-action-neutral"
                 onClick={() => setManifestModalOpen(false)}
-                style={{ padding: '6px 16px', fontSize: '13px' }}
               >
                 Close Inspector
               </button>
@@ -822,186 +814,147 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       {/* Quarantine Dead-Letter Queue Inspection Modal */}
       {quarantineModalOpen && (
         <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: '20px'
-          }}
+          className="modal-backdrop"
           onClick={() => setQuarantineModalOpen(false)}
         >
           <div
-            style={{
-              backgroundColor: 'var(--color-surface)',
-              borderRadius: '12px',
-              boxShadow: 'var(--shadow-lg, 0 20px 25px -5px rgba(0, 0, 0, 0.5))',
-              maxWidth: '880px',
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              border: '1px solid var(--border-color)',
-              padding: '24px'
-            }}
+            className="authorize-modal-dialog advisory-dossier-modal-dialog"
+            style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px', marginBottom: '16px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span className="font-mono" style={{ background: '#DC2626', color: '#fff', padding: '2px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 600 }}>
-                    DEAD-LETTER QUEUE
-                  </span>
-                  <span className="provenance-badge badge-warning">
-                    {quarantineData?.totalQuarantined || 0} REJECTED RECORDS
-                  </span>
-                  <span className="provenance-badge badge-simulation">
-                    Quarantine Stream
-                  </span>
+            <div className="authorize-modal-header">
+              <div className="authorize-modal-title-group">
+                <div className="authorize-modal-icon-badge" aria-hidden="true">
+                  <AlertTriangle size={17} />
                 </div>
-                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text)', marginTop: '8px', marginBottom: '4px' }}>
-                  Telemetry Ingestion Quarantine & Dead-Letter Inspector
-                </h2>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                  Invalid telemetry events (out-of-bounds metrics, schema constraint violations, or future timestamps) are strictly rejected and quarantined from authoritative twin state.
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                    <span className="provenance-badge compact badge-critical">DEAD-LETTER QUEUE</span>
+                    <span className="provenance-badge compact badge-warning">
+                      {quarantineData?.totalQuarantined || 0} REJECTED RECORDS
+                    </span>
+                  </div>
+                  <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>
+                    Telemetry Ingestion Quarantine &amp; Dead-Letter Inspector
+                  </h2>
+                  <div style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                    Out-of-bounds payloads and future timestamps remain quarantined outside authoritative twin tables.
+                  </div>
                 </div>
               </div>
               <button
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--color-text-secondary)',
-                  padding: '4px'
-                }}
+                type="button"
+                className="authorize-modal-close-btn"
                 onClick={() => setQuarantineModalOpen(false)}
+                aria-label="Close quarantine queue inspector"
               >
-                <X size={20} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Reasons Breakdown Badges */}
-            <div style={{ marginBottom: '16px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-                Filter by Rejection Reason:
-              </span>
-              <button
-                className="btn btn-secondary btn-sm"
-                style={{
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  height: '28px',
-                  background: selectedQuarantineReason === 'ALL' ? 'var(--color-primary)' : 'var(--color-surface-subtle)',
-                  color: selectedQuarantineReason === 'ALL' ? '#fff' : 'var(--color-text)'
-                }}
-                onClick={() => setSelectedQuarantineReason('ALL')}
-              >
-                All ({quarantineData?.totalQuarantined || 0})
-              </button>
-              {Object.entries(quarantineData?.reasonsBreakdown || {}).map(([reason, count]) => (
+            <div className="advisory-modal-body" style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {/* Reasons Breakdown Badges */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+                  Filter by Rejection Reason:
+                </span>
                 <button
-                  key={reason}
-                  className="btn btn-secondary btn-sm"
-                  style={{
-                    padding: '3px 10px',
-                    fontSize: '12px',
-                    height: '28px',
-                    background: selectedQuarantineReason === reason ? 'var(--color-primary)' : 'var(--color-surface-subtle)',
-                    color: selectedQuarantineReason === reason ? '#fff' : 'var(--color-text)'
-                  }}
-                  onClick={() => setSelectedQuarantineReason(reason)}
+                  type="button"
+                  className={`eval-action-btn ${selectedQuarantineReason === 'ALL' ? 'eval-action-primary' : 'eval-action-neutral'}`}
+                  style={{ height: '26px', padding: '0 10px', fontSize: '11.5px' }}
+                  onClick={() => setSelectedQuarantineReason('ALL')}
                 >
-                  {reason} ({count})
+                  All ({quarantineData?.totalQuarantined || 0})
                 </button>
-              ))}
-            </div>
+                {Object.entries(quarantineData?.reasonsBreakdown || {}).map(([reason, count]) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    className={`eval-action-btn ${selectedQuarantineReason === reason ? 'eval-action-primary' : 'eval-action-neutral'}`}
+                    style={{ height: '26px', padding: '0 10px', fontSize: '11.5px' }}
+                    onClick={() => setSelectedQuarantineReason(reason)}
+                  >
+                    {reason} ({count})
+                  </button>
+                ))}
+              </div>
 
-            {/* Quarantined Records Table */}
-            {(!quarantineData || !quarantineData.records || quarantineData.records.length === 0) ? (
-              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--color-text-secondary)', background: 'var(--color-surface-subtle)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <FileCheck size={32} color="var(--color-success)" style={{ margin: '0 auto 8px' }} />
-                <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--color-success)' }}>Quarantine Queue is Clean</div>
-                <div style={{ fontSize: '12px', marginTop: '4px' }}>All incoming telemetry events have satisfied NGSI-LD canonical schema and physical boundary checks.</div>
-              </div>
-            ) : (
-              <div className="table-responsive">
-                <table className="analytics-table" style={{ fontSize: '12px' }}>
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Quarantined At</th>
-                      <th>Entity / Source</th>
-                      <th>Rejection Reason</th>
-                      <th>Payload & Failure Details</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(quarantineData.records || [])
-                      .filter(r => selectedQuarantineReason === 'ALL' || r.rejectionReason === selectedQuarantineReason)
-                      .map((r) => (
-                        <tr key={r.id}>
-                          <td className="font-mono" style={{ fontWeight: 600, color: 'var(--color-danger)' }}>#{r.id}</td>
-                          <td className="font-mono" style={{ fontSize: '12px' }}>
-                            {r.quarantinedAt ? new Date(r.quarantinedAt).toLocaleTimeString() : 'N/A'}
-                          </td>
-                          <td>
-                            <div className="font-mono" style={{ fontSize: '12px', fontWeight: 600 }}>{r.entityId || 'N/A'}</div>
-                            <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{r.entityType} • {r.sourceMode}</div>
-                          </td>
-                          <td>
-                            <span
-                              className="status-pill"
-                              style={{
-                                background: 'rgba(239, 68, 68, 0.15)',
-                                color: 'var(--color-danger)',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
-                                fontSize: '12px'
-                              }}
-                            >
-                              {r.rejectionReason}
-                            </span>
-                          </td>
-                          <td>
-                            <div style={{ fontSize: '12px', color: 'var(--color-danger)', marginBottom: '4px' }}>
-                              {r.validationDetails?.error || 'Validation constraint violated'}
-                            </div>
-                            <details style={{ cursor: 'pointer', fontSize: '12px' }}>
-                              <summary style={{ color: 'var(--color-primary)' }}>View Raw JSON</summary>
-                              <pre style={{
-                                background: 'var(--color-surface-subtle)',
-                                color: 'var(--color-text)',
-                                border: '1px solid var(--border-color)',
-                                padding: '8px',
-                                borderRadius: '4px',
-                                fontSize: '12px',
-                                overflowX: 'auto',
-                                marginTop: '4px',
-                                maxHeight: '150px'
-                              }}>
-                                {JSON.stringify(r.rawPayload, null, 2)}
-                              </pre>
-                            </details>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+              {/* Quarantined Records Table */}
+              {(!quarantineData || !quarantineData.records || quarantineData.records.length === 0) ? (
+                <div style={{ padding: '28px', textAlign: 'center', color: 'var(--color-text-secondary)', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+                  <FileCheck size={30} color="var(--color-success)" style={{ margin: '0 auto 8px' }} />
+                  <div style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--color-success)' }}>Quarantine Queue is Clean</div>
+                  <div style={{ fontSize: '12px', marginTop: '4px' }}>All incoming telemetry events have satisfied NGSI-LD canonical schema and physical boundary checks.</div>
+                </div>
+              ) : (
+                <div className="table-responsive analytics-table-frame">
+                  <table className="analytics-table" style={{ fontSize: '12px' }}>
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Quarantined At</th>
+                        <th>Entity / Source</th>
+                        <th>Rejection Reason</th>
+                        <th>Payload &amp; Failure Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(quarantineData.records || [])
+                        .filter(r => selectedQuarantineReason === 'ALL' || r.rejectionReason === selectedQuarantineReason)
+                        .map((r) => (
+                          <tr key={r.id}>
+                            <td className="mono-cell" style={{ fontWeight: 600, color: 'var(--color-danger)' }}>#{r.id}</td>
+                            <td className="mono-cell" style={{ fontSize: '12px' }}>
+                              {r.quarantinedAt ? new Date(r.quarantinedAt).toLocaleTimeString() : 'N/A'}
+                            </td>
+                            <td>
+                              <div className="mono-cell" style={{ fontSize: '12px', fontWeight: 600 }}>{r.entityId || 'N/A'}</div>
+                              <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>{r.entityType} | {r.sourceMode}</div>
+                            </td>
+                            <td>
+                              <span className="provenance-badge compact badge-critical">
+                                {r.rejectionReason}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ fontSize: '12px', color: 'var(--color-danger)', marginBottom: '4px' }}>
+                                {r.validationDetails?.error || 'Validation constraint violated'}
+                              </div>
+                              <details style={{ cursor: 'pointer', fontSize: '12px' }}>
+                                <summary style={{ color: 'var(--color-primary)' }}>View Raw JSON</summary>
+                                <pre
+                                  style={{
+                                    background: 'var(--color-surface-subtle)',
+                                    color: 'var(--color-text)',
+                                    border: '1px solid var(--border-color)',
+                                    padding: '8px',
+                                    borderRadius: '4px',
+                                    fontSize: '12px',
+                                    overflowX: 'auto',
+                                    marginTop: '4px',
+                                    maxHeight: '150px'
+                                  }}
+                                >
+                                  {JSON.stringify(r.rawPayload, null, 2)}
+                                </pre>
+                              </details>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
 
             {/* Modal Footer */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-color)', paddingTop: '16px', marginTop: '16px' }}>
+            <div className="authorize-modal-footer">
+              <div />
               <button
-                className="btn btn-secondary btn-sm"
+                type="button"
+                className="eval-action-btn eval-action-neutral"
                 onClick={() => setQuarantineModalOpen(false)}
-                style={{ padding: '6px 16px', fontSize: '13px' }}
               >
                 Close Queue Inspector
               </button>
