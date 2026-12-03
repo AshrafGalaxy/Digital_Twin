@@ -12,10 +12,10 @@ import {
   FileText,
   Database,
   Lock,
+  LogIn,
   LogOut,
   Gauge,
-  MapPin,
-  User
+  MapPin
 } from 'lucide-react';
 import { TabId } from '../Header';
 import { AuthUser } from '../../types/twin';
@@ -30,7 +30,6 @@ import { KineticTaglineReveal } from '../landing/KineticTaglineReveal';
 import { CorridorCompareSlider } from '../landing/CorridorCompareSlider';
 import { AgencyCommandShowcase } from '../landing/AgencyCommandShowcase';
 import { GovernanceProtocolFlow } from '../landing/GovernanceProtocolFlow';
-import { ContactAccessModal } from '../landing/ContactAccessModal';
 import { NumberTicker } from '../common/NumberTicker';
 
 interface LandingPageViewProps {
@@ -50,7 +49,6 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 }) => {
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
-  const [isContactModalOpen, setIsContactModalOpen] = useState<boolean>(false);
 
   const handleOpenProvisioning = () => {
     if (onNavigateProvisioning) {
@@ -172,16 +170,16 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   onClick={() => onNavigateAuth ? onNavigateAuth('signin') : (window.location.hash = 'signin')}
                   title="Officer Authentication & Role Gateway"
                 >
-                  <User size={13} style={{ marginRight: 6 }} />
+                  <LogIn size={13} aria-hidden="true" />
                   <span>Sign In</span>
                 </button>
                 <button
                   className="landing-btn-primary"
-                  onClick={() => setIsContactModalOpen(true)}
-                  title="Contact the Digital Twin team"
+                  onClick={handleOpenProvisioning}
+                  title="Request provisioned digital twin access"
                 >
                   <span>Contact Us</span>
-                  <ArrowRight size={14} />
+                  <ArrowRight size={13} aria-hidden="true" />
                 </button>
               </>
             )}
@@ -232,7 +230,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                   className="landing-mobile-item highlight"
                   onClick={() => {
                     setIsMobileMenuOpen(false);
-                    setIsContactModalOpen(true);
+                    handleOpenProvisioning();
                   }}
                 >
                   Contact Us <ArrowRight size={14} />
@@ -277,7 +275,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             ) : (
               <button
                 className="landing-btn-large-primary"
-                onClick={() => setIsContactModalOpen(true)}
+                onClick={handleOpenProvisioning}
               >
                 <span>Contact Us</span>
                 <ArrowRight size={16} />
@@ -983,7 +981,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             ) : (
               <button
                 className="landing-btn-large-primary"
-                onClick={() => setIsContactModalOpen(true)}
+                onClick={handleOpenProvisioning}
               >
                 <span>Contact Us</span>
                 <ArrowRight size={16} />
@@ -1039,11 +1037,6 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
         </div>
       </footer>
-
-      <ContactAccessModal
-        isOpen={isContactModalOpen}
-        onClose={() => setIsContactModalOpen(false)}
-      />
     </div>
   );
 };

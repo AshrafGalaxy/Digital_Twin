@@ -632,6 +632,10 @@ export const App: React.FC = () => {
                 window.location.hash = 'landing';
                 setActiveTab('landing');
               }}
+              onNavigateAuth={() => {
+                window.location.hash = 'signin';
+                setActiveTab('auth');
+              }}
             />
           </Suspense>
         )}

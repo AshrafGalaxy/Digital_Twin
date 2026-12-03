@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  ArrowRight,
+  LogIn,
   ShieldCheck,
   Mail,
   KeyRound,
@@ -130,12 +130,12 @@ export const AuthPageView: React.FC<AuthPageViewProps> = ({
 
   return (
     <div className="auth-root">
-      <header className="auth-top-bar">
-        <button type="button" className="auth-back-link" onClick={onNavigateHome}>
+      <nav className="auth-top-bar" aria-label="Auth Navigation">
+        <button type="button" className="auth-back-link" onClick={onNavigateHome} aria-label="Back to Overview">
           <ArrowLeft size={14} aria-hidden="true" />
           <span>Overview</span>
         </button>
-      </header>
+      </nav>
 
       <main className="auth-container" id="main-content">
         <section className="auth-card" aria-labelledby="auth-heading">
@@ -217,8 +217,8 @@ export const AuthPageView: React.FC<AuthPageViewProps> = ({
               className="auth-btn-primary"
               disabled={isLoading}
             >
+              <LogIn size={14} aria-hidden="true" />
               <span>{isLoading ? 'Signing in...' : 'Sign In'}</span>
-              <ArrowRight size={14} aria-hidden="true" />
             </button>
           </form>
 
