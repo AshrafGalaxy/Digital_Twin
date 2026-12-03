@@ -54,18 +54,13 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
     loadData();
   }, [substationId, refreshTrigger]);
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string, compact = false) => {
+    const cls = compact ? 'feeder-status-chip compact' : 'feeder-status-chip';
     switch (status) {
       case 'CRITICAL_OVERLOAD_RISK':
         return (
           <span
-            className="status-pill"
-            style={{
-              backgroundColor: 'var(--color-danger-subtle)',
-              color: 'var(--color-danger)',
-              border: '1px solid var(--color-danger)',
-              fontWeight: 700
-            }}
+            className={`${cls} chip-danger`}
           >
             CRITICAL OVERLOAD RISK
           </span>
@@ -73,13 +68,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
       case 'WARNING':
         return (
           <span
-            className="status-pill"
-            style={{
-              backgroundColor: 'var(--color-warning-subtle)',
-              color: 'var(--color-warning)',
-              border: '1px solid var(--color-warning)',
-              fontWeight: 700
-            }}
+            className={`${cls} chip-warning`}
           >
             ELEVATED THERMAL LOAD
           </span>
@@ -87,12 +76,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
       default:
         return (
           <span
-            className="status-pill"
-            style={{
-              backgroundColor: 'var(--color-success-subtle)',
-              color: 'var(--color-success)',
-              border: '1px solid var(--color-success)'
-            }}
+            className={`${cls} chip-success`}
           >
             NOMINAL AMPACITY
           </span>
@@ -107,12 +91,12 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
   };
 
   return (
-    <div className="analytics-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+    <div className="analytics-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Header */}
-      <div className="analytics-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="analytics-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div className="settings-icon-badge" style={{ backgroundColor: 'rgba(210, 153, 34, 0.15)' }}>
-            <Flame size={16} color="#D29922" />
+          <div className="analytics-heading-icon" aria-hidden="true">
+            <Flame size={14} />
           </div>
           <div>
             <h3 className="card-title" style={{ margin: 0, fontSize: '13px', fontWeight: 700 }}>
@@ -130,19 +114,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
             <button
               type="button"
               onClick={onOpenDemandResponse}
-              style={{
-                background: 'rgba(235, 169, 0, 0.12)',
-                border: '1px solid rgba(235, 169, 0, 0.4)',
-                borderRadius: '4px',
-                padding: '4px 10px',
-                color: 'var(--color-warning, #EBA900)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontSize: '11px',
-                fontWeight: 600
-              }}
+              className="analytics-action-btn analytics-action-btn-warn"
               title="Review Demand-Response Advisory Dossier and Dispatch Work Order"
             >
               <Zap size={12} />
@@ -153,18 +125,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
             type="button"
             onClick={loadData}
             disabled={loading}
-            style={{
-              background: 'transparent',
-              border: '1px solid var(--color-border)',
-              borderRadius: '4px',
-              padding: '4px 8px',
-              color: 'var(--color-text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '11px'
-            }}
+            className="analytics-action-btn analytics-action-btn-neutral"
             title="Refresh power balance calculations"
           >
             <RefreshCw size={12} className={loading ? 'spin' : ''} />
@@ -214,52 +175,44 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
               </span>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                gap: '8px',
-                fontFamily: 'var(--font-mono)'
-              }}
-            >
-              <div className="metric-box" style={{ padding: '8px 10px' }}>
-                <span className="metric-label" style={{ fontSize: '10px' }}>PCC Grid Import</span>
-                <span className="metric-value" style={{ fontSize: '14px', color: 'var(--color-primary)' }}>
-                  {data.pccGridImportKw == null ? 'Meter missing' : <>{data.pccGridImportKw.toLocaleString()} <span style={{ fontSize: '10px' }}>kW</span></>}
+            <div className="kirchhoff-kpi-grid">
+              <div className="metric-box kirchhoff-metric-box">
+                <span className="metric-box-label">PCC Grid Import</span>
+                <span className="metric-box-val font-mono" style={{ color: 'var(--color-primary)' }}>
+                  {data.pccGridImportKw == null ? 'Meter missing' : <>{data.pccGridImportKw.toLocaleString()} <small>kW</small></>}
                 </span>
               </div>
 
-              <div className="metric-box" style={{ padding: '8px 10px' }}>
-                <span className="metric-label" style={{ fontSize: '10px' }}>Solar Generation</span>
-                <span className="metric-value" style={{ fontSize: '14px', color: '#3FB950' }}>
-                  +{data.solarGenerationKw.toLocaleString()} <span style={{ fontSize: '10px' }}>kW</span>
+              <div className="metric-box kirchhoff-metric-box">
+                <span className="metric-box-label">Solar Generation</span>
+                <span className="metric-box-val font-mono" style={{ color: 'var(--color-success)' }}>
+                  +{data.solarGenerationKw.toLocaleString()} <small>kW</small>
                 </span>
               </div>
 
-              <div className="metric-box" style={{ padding: '8px 10px' }}>
-                <span className="metric-label" style={{ fontSize: '10px' }}>BESS Net Power</span>
+              <div className="metric-box kirchhoff-metric-box">
+                <span className="metric-box-label">BESS Net Power</span>
                 <span
-                  className="metric-value"
+                  className="metric-box-val font-mono"
                   style={{
-                    fontSize: '14px',
-                    color: data.bessNetPowerKw > 0 ? '#3FB950' : data.bessNetPowerKw < 0 ? 'var(--color-primary)' : 'var(--color-text-muted)'
+                    color: data.bessNetPowerKw > 0 ? 'var(--color-success)' : data.bessNetPowerKw < 0 ? 'var(--color-primary)' : 'var(--color-text-muted)'
                   }}
                 >
-                  {data.bessNetPowerKw > 0 ? `+${data.bessNetPowerKw}` : data.bessNetPowerKw} <span style={{ fontSize: '10px' }}>kW</span>
+                  {data.bessNetPowerKw > 0 ? `+${data.bessNetPowerKw}` : data.bessNetPowerKw} <small>kW</small>
                 </span>
               </div>
 
-              <div className="metric-box" style={{ padding: '8px 10px' }}>
-                <span className="metric-label" style={{ fontSize: '10px' }}>Facility Total Load</span>
-                <span className="metric-value" style={{ fontSize: '14px', color: 'var(--color-text)' }}>
-                  -{data.facilityTotalLoadKw.toLocaleString()} <span style={{ fontSize: '10px' }}>kW</span>
+              <div className="metric-box kirchhoff-metric-box">
+                <span className="metric-box-label">Facility Total Load</span>
+                <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
+                  -{data.facilityTotalLoadKw.toLocaleString()} <small>kW</small>
                 </span>
               </div>
 
-              <div className="metric-box" style={{ padding: '8px 10px' }}>
-                <span className="metric-label" style={{ fontSize: '10px' }}>Technical Losses</span>
-                <span className="metric-value" style={{ fontSize: '14px', color: 'var(--color-warning)' }}>
-                  -{data.technicalLossesKw.toFixed(1)} <span style={{ fontSize: '10px' }}>kW</span>
+              <div className="metric-box kirchhoff-metric-box">
+                <span className="metric-box-label">Technical Losses</span>
+                <span className="metric-box-val font-mono" style={{ color: 'var(--color-warning)' }}>
+                  -{data.technicalLossesKw.toFixed(1)} <small>kW</small>
                 </span>
               </div>
             </div>
@@ -278,9 +231,9 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                   <div
                     key={feeder.feederId}
                     style={{
-                      padding: '12px 14px',
-                      borderRadius: '6px',
-                      backgroundColor: 'var(--color-surface)',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      backgroundColor: 'var(--color-surface-subtle)',
                       border: feeder.status === 'CRITICAL_OVERLOAD_RISK'
                         ? '1px solid var(--color-danger)'
                         : feeder.status === 'WARNING'
@@ -292,7 +245,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                     }}
                   >
                     {/* Feeder Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)' }}>
@@ -308,7 +261,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {getStatusBadge(feeder.status)}
+                        {getStatusBadge(feeder.status, true)}
                         <span
                           style={{
                             fontFamily: 'var(--font-mono)',
@@ -323,7 +276,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                     </div>
 
                     {/* Progress Bar Track */}
-                    <div className="progress-bar-bg" style={{ height: '8px', width: '100%' }}>
+                    <div className="progress-bar-bg" style={{ height: '6px', width: '100%' }}>
                       <div
                         className="progress-bar-fill"
                         style={{
@@ -342,9 +295,10 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                         fontSize: '11px',
                         fontFamily: 'var(--font-mono)',
                         color: 'var(--color-text-secondary)',
-                        backgroundColor: 'var(--color-surface-subtle)',
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid var(--color-border)',
                         padding: '6px 10px',
-                        borderRadius: '4px'
+                        borderRadius: 'var(--radius-sm)'
                       }}
                     >
                       <div>

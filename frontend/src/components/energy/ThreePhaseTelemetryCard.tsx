@@ -61,28 +61,18 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
   const freqStatus = Math.abs(freq - 50.0) <= 0.1 ? 'Normal' : 'Perturbed';
 
   return (
-    <div className="analytics-card" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="analytics-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Header Info */}
       <div className="analytics-card-header" style={{ marginBottom: 0 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span
-              style={{
-                padding: '6px',
-                borderRadius: 'var(--radius-sm, 6px)',
-                background: 'rgba(47, 129, 247, 0.14)',
-                border: '1px solid rgba(47, 129, 247, 0.35)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <Zap size={16} color="var(--color-primary-hover, #58A6FF)" />
+            <span className="analytics-heading-icon" aria-hidden="true">
+              <Zap size={14} />
             </span>
             <h2
               className="card-title"
               title={selectedNode.name}
-              style={{ fontSize: '16px', margin: 0, wordBreak: 'break-word', whiteSpace: 'normal', maxWidth: '100%' }}
+              style={{ fontSize: '15px', margin: 0, wordBreak: 'break-word', whiteSpace: 'normal', maxWidth: '100%' }}
             >
               {selectedNode.name}
             </h2>
@@ -94,7 +84,7 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {isLive && (
-            <span className="provenance-badge badge-live" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span className="feeder-status-chip chip-success">
               <span className="dot dot-live" style={{ width: '6px', height: '6px' }} />
               LIVE TELEMETRY
             </span>
@@ -106,16 +96,16 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
       </div>
 
       {/* Primary 3-Phase AC Metrics Grid */}
-      <div className="quick-metrics-row-four">
+      <div className="quick-metrics-row-four three-phase-kpi-grid">
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Active Power (P)</span>
-            <Activity size={13} color="var(--color-primary, #2F81F7)" />
+            <Activity size={13} color="var(--color-primary)" />
           </span>
           <span
             className="metric-box-val font-mono"
             style={{
-              color: p < 0 ? '#818CF8' : isSolar ? 'var(--color-success, #3FB950)' : 'var(--color-text, #F0F6FC)'
+              color: p < 0 ? 'var(--color-accent-violet)' : isSolar ? 'var(--color-success)' : 'var(--color-text)'
             }}
           >
             {p.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kW</small>
@@ -128,9 +118,9 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Reactive Power (Q)</span>
-            <Activity size={13} color="var(--color-warning, #D29922)" />
+            <Activity size={13} color="var(--color-warning)" />
           </span>
-          <span className="metric-box-val font-mono" style={{ color: 'var(--color-warning, #D29922)' }}>
+          <span className="metric-box-val font-mono" style={{ color: 'var(--color-warning)' }}>
             {q.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kVAR</small>
           </span>
           <span className="metric-box-sub">
@@ -141,9 +131,9 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Apparent Power (S)</span>
-            <Gauge size={13} color="#BC8CFF" />
+            <Gauge size={13} color="var(--color-accent-violet)" />
           </span>
-          <span className="metric-box-val font-mono" style={{ color: '#BC8CFF' }}>
+          <span className="metric-box-val font-mono" style={{ color: 'var(--color-accent-violet)' }}>
             {s.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kVA</small>
           </span>
           <span className="metric-box-sub">
@@ -154,27 +144,18 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Power Factor (PF)</span>
-            <Percent size={13} color="var(--color-success, #3FB950)" />
+            <Percent size={13} color="var(--color-success)" />
           </span>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
             <span
               className="metric-box-val font-mono"
               style={{
-                color: pf >= 0.95 ? 'var(--color-success, #3FB950)' : pf >= 0.90 ? 'var(--color-warning, #D29922)' : 'var(--color-danger, #F85149)'
+                color: pf >= 0.95 ? 'var(--color-success)' : pf >= 0.90 ? 'var(--color-warning)' : 'var(--color-danger)'
               }}
             >
               {pf.toFixed(3)}
             </span>
-            <span
-              style={{
-                fontSize: '11px',
-                padding: '2px 6px',
-                borderRadius: '4px',
-                background: 'var(--bg-surface-elevated)',
-                color: 'var(--color-text-secondary)',
-                fontFamily: 'var(--font-mono)'
-              }}
-            >
+            <span className="analytics-meta-pill" style={{ height: '20px', fontSize: '10.5px', padding: '0 6px' }}>
               {pfLabel}
             </span>
           </div>
@@ -187,13 +168,13 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
       {/* Secondary Physical Parameters */}
       <div
         style={{
-          background: 'var(--bg-surface-elevated, rgba(15, 15, 18, 0.7))',
-          border: '1px solid var(--color-border, #16171B)',
-          borderRadius: 'var(--radius-sm, 6px)',
-          padding: '12px 16px',
+          background: 'var(--color-surface-subtle)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-sm)',
+          padding: '10px 14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '10px'
+          gap: '8px'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -254,13 +235,13 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
       {/* Asset-Specific Domain Drawer */}
       <div
         style={{
-          background: 'var(--bg-surface-elevated, rgba(15, 15, 18, 0.7))',
-          border: '1px solid var(--color-border, #16171B)',
-          borderRadius: 'var(--radius-sm, 6px)',
-          padding: '12px 16px',
+          background: 'var(--color-surface-subtle)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-sm)',
+          padding: '10px 14px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '10px'
+          gap: '8px'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -432,8 +413,9 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
       {/* Provenance & Data Honesty Footer */}
       <div
         style={{
+          marginTop: 'auto',
           paddingTop: '10px',
-          borderTop: '1px solid var(--color-border, #16171B)',
+          borderTop: '1px solid var(--color-border)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',

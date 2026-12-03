@@ -6,11 +6,13 @@ import {
   Activity,
   MapPin,
   ShieldCheck,
-  RefreshCw
+  RefreshCw,
+  ChevronDown
 } from 'lucide-react';
 import { SourceMode, EnvironmentState } from '../../types/twin';
 import { fetchCurrentEnvironment } from '../../services/api';
 import { ProvenanceBadge } from '../ProvenanceBadge';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
 interface EnvironmentContextViewProps {
   sourceMode: SourceMode;
@@ -129,14 +131,11 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               OPEN-METEO / CAAQMS
             </span>
           )}
-        </div>
-      </div>
-
-      {/* Mandatory Geographic Caveat */}
-      <div className="integrity-caveat-banner">
-        <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-        <div>
-          <strong>Mandatory Regional Caveat:</strong> Regional atmospheric observations are sourced from Open-Meteo environmental services and regional continuous reference monitors. Micro-scale street-canyon conditions directly at the corridor pavement may vary with localized vehicle idling.
+          <CaveatNoticePill
+            label="Regional Caveat"
+            title="Mandatory Regional Caveat"
+            message="Regional atmospheric observations are sourced from Open-Meteo environmental services and regional continuous reference monitors. Micro-scale street-canyon conditions directly at the corridor pavement may vary with localized vehicle idling."
+          />
         </div>
       </div>
 
@@ -147,31 +146,55 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           <label htmlFor="environment-station-select" style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
             Reference Station:
           </label>
-          <select
-            id="environment-station-select"
-            className="analytics-select"
-            value={selectedStationId}
-            onChange={(e) => setSelectedStationId(e.target.value)}
-          >
-            {AVAILABLE_STATIONS.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.name}
-              </option>
-            ))}
-          </select>
+          <div className="analytics-select-wrap">
+            <select
+              id="environment-station-select"
+              className="analytics-select"
+              value={selectedStationId}
+              onChange={(e) => setSelectedStationId(e.target.value)}
+            >
+              {AVAILABLE_STATIONS.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
+          </div>
         </div>
 
-        <div className="analytics-meta-pill">
-          <Activity size={14} color={isLoading ? '#F59E0B' : fetchError ? '#F85149' : hasReading ? '#10B981' : '#94A3B8'} />
-          <span>
-            {isLoading
-              ? 'Updating Atmospheric Telemetry...'
-              : fetchError && !environmentData
-              ? 'Station Feed Offline | Awaiting Broadcast'
-              : hasReading
-              ? 'Continuous Monitoring Feed | Status: ONLINE'
-              : 'Atmospheric Feed | Status: AWAITING TELEMETRY'}
-          </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="analytics-meta-pill" style={{ height: '28px', fontSize: '11.5px' }}>
+            <Activity size={13} color={isLoading ? 'var(--color-warning)' : fetchError ? 'var(--color-danger)' : hasReading ? 'var(--color-success)' : 'var(--color-text-muted)'} />
+            <span>
+              {isLoading
+                ? 'Updating Telemetry...'
+                : fetchError && !environmentData
+                ? 'Feed Offline | Awaiting Broadcast'
+                : hasReading
+                ? 'Continuous Feed | ONLINE'
+                : 'Feed | Awaiting Telemetry'}
+            </span>
+            {activeData?.observedAt && (
+              <>
+                <span style={{ opacity: 0.4 }}>|</span>
+                <span className="font-mono">
+                  Observed: {new Date(activeData.observedAt).toLocaleTimeString()}
+                </span>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="analytics-action-btn analytics-action-btn-neutral"
+            onClick={handleRefresh}
+            disabled={isLoading}
+            title="Refresh atmospheric station telemetry"
+          >
+            <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 
@@ -183,9 +206,8 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             <span>{fetchError}</span>
             <button
               type="button"
-              className="btn-select-sm"
+              className="analytics-action-btn analytics-action-btn-neutral"
               onClick={handleRefresh}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', height: '26px' }}
             >
               <RefreshCw size={11} className={isLoading ? 'animate-spin' : ''} />
               <span>Retry</span>
@@ -194,35 +216,24 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
         </div>
       )}
 
-      {/* Authoritative Telemetry Observation Time Header */}
-      {activeData?.observedAt && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
-          <span className="font-mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            Observed: {new Date(activeData.observedAt).toLocaleTimeString()}
-          </span>
-        </div>
-      )}
-
       {/* Empty State Banner when no reading has arrived */}
       {!hasReading && !isLoading && (
         <div
           className="integrity-caveat-banner"
           style={{
-            borderColor: 'var(--border-color, #30363D)',
-            background: 'rgba(22, 27, 34, 0.75)',
-            marginBottom: '16px'
+            borderColor: 'var(--color-border)',
+            background: 'var(--color-surface-subtle)'
           }}
         >
-          <Wind size={18} color="#94A3B8" style={{ flexShrink: 0 }} />
+          <Wind size={18} className="text-muted" style={{ flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '12px', flexWrap: 'wrap' }}>
             <span>
               <strong>No Atmospheric Telemetry:</strong> Neither reference station sensors nor broadcast telemetry feeds have reported ambient observations yet. Awaiting fresh continuous monitoring packets.
             </span>
             <button
               type="button"
-              className="btn-select-sm"
+              className="analytics-action-btn analytics-action-btn-neutral"
               onClick={handleRefresh}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', height: '26px' }}
             >
               <RefreshCw size={11} className={isLoading ? 'animate-spin' : ''} />
               <span>Refresh</span>
@@ -232,14 +243,14 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
       )}
 
       {/* Main Metric Cards: AQI & Weather */}
-      <div className="quick-metrics-row-four">
+      <div className="quick-metrics-row-four energy-kpi-grid">
         {/* AQI Composite */}
         <div className="metric-box">
           <span className="metric-box-label">National AQI (India NAAQS)</span>
           {typeof aqi === 'number' && aqiCategory ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: getAqiColor(aqi) }}>
-                {aqi} <small style={{ fontSize: '13px', fontWeight: 600 }}>{aqiCategory}</small>
+                {aqi} <small style={{ fontSize: '12px', fontWeight: 600 }}>{aqiCategory}</small>
               </span>
               <span className="metric-box-sub">
                 Sub-index determined by {determiningPollutant} ({typeof pm25 === 'number' ? `${pm25.toFixed(1)} µg/m³` : 'N/A'})
@@ -262,7 +273,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           <span className="metric-box-label">Ambient Temperature</span>
           {typeof temperatureC === 'number' ? (
             <>
-              <span className="metric-box-val font-mono" style={{ color: 'var(--text-primary)' }}>
+              <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
                 {temperatureC.toFixed(1)} <small>°C</small>
               </span>
               <span className="metric-box-sub">
@@ -286,7 +297,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           <span className="metric-box-label">Relative Humidity</span>
           {typeof humidityPct === 'number' ? (
             <>
-              <span className="metric-box-val font-mono" style={{ color: 'var(--text-primary)' }}>
+              <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
                 {Math.round(humidityPct)} <small>%</small>
               </span>
               <span className="metric-box-sub">
@@ -310,7 +321,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           <span className="metric-box-label">Corridor Wind Speed & Flow</span>
           {typeof windSpeedKmh === 'number' ? (
             <>
-              <span className="metric-box-val font-mono" style={{ color: 'var(--text-primary)' }}>
+              <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
                 {windSpeedKmh.toFixed(1)} <small>km/h</small>
               </span>
               <span className="metric-box-sub">
@@ -335,8 +346,10 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
         {/* Left Column: Particulate Matter & NAAQS Thresholds */}
         <div className="analytics-card">
           <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Wind size={18} color="var(--color-primary, #2F81F7)" />
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <Wind size={14} />
+              </span>
               <span className="card-title">Particulate & Gaseous Concentrations</span>
             </div>
             {effectiveSourceMode ? (
@@ -344,7 +357,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
                 {effectiveSourceMode} / CAAQMS
               </span>
             ) : (
-              <span className="provenance-badge font-mono" style={{ background: 'rgba(148, 163, 184, 0.1)', color: '#94A3B8' }}>
+              <span className="analytics-meta-pill" style={{ height: '24px', fontSize: '11px' }}>
                 AWAITING TELEMETRY
               </span>
             )}
@@ -424,55 +437,59 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             </div>
           </div>
 
-          <h4 style={{ fontSize: '13px', fontWeight: 600, marginTop: '20px', marginBottom: '10px', color: 'var(--text-primary)' }}>
+          <h4 style={{ fontSize: '12px', fontWeight: 600, marginTop: '14px', marginBottom: '8px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             National Ambient Air Quality Index (NAAQS) Standards
           </h4>
-          <table className="analytics-table">
-            <thead>
-              <tr>
-                <th>Band</th>
-                <th>AQI Range</th>
-                <th>PM2.5 (µg/m³)</th>
-                <th>Health Statement</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className={typeof aqi === 'number' && aqi <= 50 ? 'row-selected' : ''}>
-                <td><span className="status-pill" style={{ backgroundColor: '#10B981', color: '#fff' }}>Good</span></td>
-                <td>0 - 50</td>
-                <td>0 - 30</td>
-                <td>Minimal health impact</td>
-              </tr>
-              <tr className={typeof aqi === 'number' && aqi > 50 && aqi <= 100 ? 'row-selected' : ''}>
-                <td><span className="status-pill" style={{ backgroundColor: '#84CC16', color: '#fff' }}>Satisfactory</span></td>
-                <td>51 - 100</td>
-                <td>31 - 60</td>
-                <td>Minor breathing discomfort to sensitive individuals</td>
-              </tr>
-              <tr className={typeof aqi === 'number' && aqi > 100 && aqi <= 200 ? 'row-selected' : ''}>
-                <td><span className="status-pill" style={{ backgroundColor: '#F59E0B', color: '#fff' }}>Moderate</span></td>
-                <td>101 - 200</td>
-                <td>61 - 90</td>
-                <td>Breathing discomfort to people with lungs/asthma/heart disease</td>
-              </tr>
-              <tr className={typeof aqi === 'number' && aqi > 200 ? 'row-selected' : ''}>
-                <td><span className="status-pill" style={{ backgroundColor: '#EF4444', color: '#fff' }}>Poor / Severe</span></td>
-                <td>201 - 500+</td>
-                <td>91 - 250+</td>
-                <td>Respiratory illness on prolonged exposure</td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="table-responsive analytics-table-frame">
+            <table className="analytics-table">
+              <thead>
+                <tr>
+                  <th>Band</th>
+                  <th className="num-col">AQI Range</th>
+                  <th className="num-col">PM2.5 (µg/m³)</th>
+                  <th>Health Statement</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className={typeof aqi === 'number' && aqi <= 50 ? 'row-selected' : ''}>
+                  <td><span className="feeder-status-chip compact chip-success">Good</span></td>
+                  <td className="num-col">0 - 50</td>
+                  <td className="num-col">0 - 30</td>
+                  <td>Minimal health impact</td>
+                </tr>
+                <tr className={typeof aqi === 'number' && aqi > 50 && aqi <= 100 ? 'row-selected' : ''}>
+                  <td><span className="feeder-status-chip compact chip-success">Satisfactory</span></td>
+                  <td className="num-col">51 - 100</td>
+                  <td className="num-col">31 - 60</td>
+                  <td>Minor breathing discomfort to sensitive individuals</td>
+                </tr>
+                <tr className={typeof aqi === 'number' && aqi > 100 && aqi <= 200 ? 'row-selected' : ''}>
+                  <td><span className="feeder-status-chip compact chip-warning">Moderate</span></td>
+                  <td className="num-col">101 - 200</td>
+                  <td className="num-col">61 - 90</td>
+                  <td>Breathing discomfort to people with lungs/asthma/heart disease</td>
+                </tr>
+                <tr className={typeof aqi === 'number' && aqi > 200 ? 'row-selected' : ''}>
+                  <td><span className="feeder-status-chip compact chip-danger">Poor / Severe</span></td>
+                  <td className="num-col">201 - 500+</td>
+                  <td className="num-col">91 - 250+</td>
+                  <td>Respiratory illness on prolonged exposure</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Right Column: Environmental Anomaly Engine & Traffic Thermal Correlation */}
         <div className="analytics-card">
           <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ShieldCheck size={18} color="#10B981" />
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <ShieldCheck size={14} />
+              </span>
               <span className="card-title">Atmospheric Anomaly Engine (Isolation Forest)</span>
             </div>
-            <span className="status-pill status-active">ACTIVE ENGINE</span>
+            <span className="feeder-status-chip chip-success">ACTIVE ENGINE</span>
           </div>
 
           {/* Anomaly Evaluation Verdict */}
@@ -511,19 +528,23 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
                 STATISTICAL Z-SCORE
               </div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontWeight: '600', color: zScoreNum === null ? 'var(--text-muted)' : 'var(--text-primary)' }}>
-                Z = {zScore !== null ? zScore : 'N/A'} (Norm: ±2.0)
+              <div style={{ fontFamily: 'var(--font-mono)', fontWeight: '600', color: 'var(--text-primary)' }}>
+                {zScoreNum === null ? (
+                  <span style={{ color: 'var(--text-muted)' }}>Z = N/A (Norm: ±2.0)</span>
+                ) : (
+                  `Z = ${zScore} (Norm: ±2.0)`
+                )}
               </div>
             </div>
           </div>
 
-          <div style={{ marginTop: '16px', fontSize: '13px', lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
+          <div style={{ marginTop: '12px', fontSize: '12.5px', lineHeight: 1.55, color: 'var(--color-text-secondary)' }}>
             <p>
               The digital twin evaluates real-time ambient particulate telemetry using an <strong>Isolation Forest anomaly detector</strong> and rolling Z-score filter against the 45.0 µg/m³ baseline (σ=12.0) to flag pollution surges or sensor drift before updating downstream twins.
             </p>
           </div>
 
-          <div className="advisory-evidence-box" style={{ marginTop: '16px' }}>
+          <div className="advisory-evidence-box" style={{ marginTop: '12px' }}>
             <div className="evidence-header">
               <span className="evidence-title">Model Diagnostics Snapshot</span>
               <span className="provenance-tag prov-predicted">ANOMALY-ISO-V1</span>
@@ -564,7 +585,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             </div>
           </div>
 
-          <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
+          <div className="analytics-notice-box">
             <HelpCircle size={14} className="text-muted" />
             <span>
               <strong>Governance Notice:</strong> Atmospheric readings are contextual variables used for traffic congestion and cooling demand correlation. They do not trigger automated environmental enforcement actions.

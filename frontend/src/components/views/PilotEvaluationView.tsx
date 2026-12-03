@@ -26,6 +26,7 @@ import {
   fetchExecutiveSummaryMarkdown,
   fetchCorridorBundle
 } from '../../services/api';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
 export const PilotEvaluationView: React.FC = () => {
   const [benchmarks, setBenchmarks] = useState<any | null>(null);
@@ -127,7 +128,7 @@ export const PilotEvaluationView: React.FC = () => {
 
   const renderImprovementBadge = (pct: number | undefined | null) => {
     if (typeof pct !== 'number' || !Number.isFinite(pct)) {
-      return <span className="text-muted">Unavailable</span>;
+      return <span className="eval-unavailable-pill">Unavailable</span>;
     }
     const val = pct;
     if (val > 0) {
@@ -152,51 +153,23 @@ export const PilotEvaluationView: React.FC = () => {
     <div className="view-container evaluation-view">
       {/* View Header */}
       <div className="view-header">
-        <div>
-          <h1 className="view-title">Pilot Evaluation & Municipal Briefing</h1>
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <h1 className="view-title">Pilot Evaluation &amp; Municipal Briefing</h1>
           <p className="view-subtitle">
-            Chronological holdout test benchmarking, multi-horizon error quantification vs. persistence baselines, and executive reporting.
-            {report?.reportId && (
-              <span style={{ marginLeft: '8px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
-                [{report.reportId}]
-              </span>
-            )}
+            Chronological holdout benchmarking against persistence baselines and executive corridor reporting.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button
-            type="button"
-            className="preset-pill-btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px' }}
-            onClick={() => loadData()}
-            title="Refresh Benchmarks"
-            disabled={isLoading}
-          >
-            <RefreshCw size={13} className={isLoading ? 'btn-spinner' : ''} />
-            <span>{isLoading ? 'Loading...' : 'Refresh'}</span>
-          </button>
-          <button
-            type="button"
-            className="preset-pill-btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', background: 'rgba(47, 129, 247, 0.1)', borderColor: 'rgba(47, 129, 247, 0.35)', color: 'var(--color-primary)' }}
-            onClick={handleDownloadBundle}
-            disabled={isExporting}
-            title="Export full evaluation metrics and metadata as JSON"
-          >
-            <Database size={13} className={isExporting ? 'btn-spinner' : ''} />
-            <span>{isExporting ? 'Exporting...' : 'Export Bundle (.json)'}</span>
-          </button>
-          <button
-            type="button"
-            className="run-scenario-btn"
-            style={{ margin: 0, padding: '6px 14px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', opacity: !markdownText ? 0.6 : 1 }}
-            onClick={handleDownloadMarkdown}
-            disabled={!markdownText}
-            title={!markdownText ? 'Briefing document not loaded yet' : 'Download Briefing (.md)'}
-          >
-            <Download size={13} />
-            <span>Download Briefing (.md)</span>
-          </button>
+        <div className="view-header-badges">
+          {report?.reportId && (
+            <span className="analytics-meta-pill" title="Evaluation Report ID">
+              {report.reportId}
+            </span>
+          )}
+          <CaveatNoticePill
+            label="Decision Protocol"
+            title="Municipal Decision-Support Protocol"
+            message="All forecasting models and simulation interventions are evaluated strictly against chronological holdout data with persistence baselines. Platform outputs are advisory; zero automated physical signal actuation is performed."
+          />
         </div>
       </div>
 
@@ -204,9 +177,9 @@ export const PilotEvaluationView: React.FC = () => {
       {error && (
         <div
           className="integrity-caveat-banner"
-          style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)', marginBottom: '16px' }}
+          style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }}
         >
-          <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
+          <AlertTriangle size={18} color="var(--color-danger)" style={{ flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '12px' }}>
             <span>{error}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -237,9 +210,9 @@ export const PilotEvaluationView: React.FC = () => {
       {exportError && (
         <div
           className="integrity-caveat-banner"
-          style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)', marginBottom: '16px' }}
+          style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }}
         >
-          <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
+          <AlertTriangle size={18} color="var(--color-danger)" style={{ flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '12px' }}>
             <span>{exportError}</span>
             <button
@@ -255,76 +228,85 @@ export const PilotEvaluationView: React.FC = () => {
         </div>
       )}
 
-      {/* Mandatory Decision Support Notice */}
-      <div className="integrity-caveat-banner">
-        <ShieldCheck size={18} style={{ flexShrink: 0, color: 'var(--color-primary)' }} />
-        <div>
-          <strong>Municipal Decision-Support Protocol:</strong> All forecasting models and simulation interventions are evaluated strictly against chronological holdout data with persistence baselines. Platform outputs are advisory; zero automated physical signal actuation is performed.
-        </div>
-      </div>
-
       {/* Top 4 Metric Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '20px' }}>
+      <div className="eval-kpi-grid">
         {/* 15m Horizon Card */}
-        <div className="analytics-card" style={{ padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
               15m Horizon Speed
             </span>
             {renderImprovementBadge(h15?.improvementPct)}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            <span style={{ fontSize: '24px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
-              {showNum(h15?.modelMae)}
+            <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
+              {h15 ? showNum(h15.modelMae) : <span className="eval-unavailable-val">Unavailable</span>}
             </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+            {h15 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>}
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            Baseline: <span style={{ fontFamily: 'var(--font-mono)' }}>{showNum(h15?.persistenceMae)} km/h</span> • Skill: <span style={{ fontFamily: 'var(--font-mono)', color: '#34D399' }}>{showNum(h15?.skillScore, 3)}</span>
+            Baseline: <span style={{ fontFamily: 'var(--font-mono)' }}>{showNum(h15?.persistenceMae)} km/h</span> | Skill:{' '}
+            <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-success)' }}>{showNum(h15?.skillScore, 3)}</span>
           </div>
         </div>
 
         {/* 30m Horizon Card */}
-        <div className="analytics-card" style={{ padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
               30m Horizon Speed
             </span>
-            {renderImprovementBadge(h30?.improvementPct)}
+            {h30 ? renderImprovementBadge(h30.improvementPct) : (
+              <span className="eval-untrained-tag">NO MODEL</span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            <span style={{ fontSize: '24px', fontWeight: 700, color: '#34D399', fontFamily: 'var(--font-mono)' }}>
-              {h30 ? showNum(h30.modelMae) : 'Unavailable'}
-            </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+            {h30 ? (
+              <>
+                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-success)', fontFamily: 'var(--font-mono)' }}>
+                  {showNum(h30.modelMae)}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+              </>
+            ) : (
+              <span className="eval-unavailable-val">Unavailable</span>
+            )}
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            {h30 ? 'Scored horizon' : 'No trained model for this horizon'}
+            {h30 ? 'Scored horizon' : 'No trained speed model for 30m horizon'}
           </div>
         </div>
 
         {/* 60m Horizon Card */}
-        <div className="analytics-card" style={{ padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
               60m Horizon Speed
             </span>
-            {renderImprovementBadge(h60?.improvementPct)}
+            {h60 ? renderImprovementBadge(h60.improvementPct) : (
+              <span className="eval-untrained-tag">NO MODEL</span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            <span style={{ fontSize: '24px', fontWeight: 700, color: '#00D2D3', fontFamily: 'var(--font-mono)' }}>
-              {h60 ? showNum(h60.modelMae) : 'Unavailable'}
-            </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+            {h60 ? (
+              <>
+                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-info, #38BDF8)', fontFamily: 'var(--font-mono)' }}>
+                  {showNum(h60.modelMae)}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+              </>
+            ) : (
+              <span className="eval-unavailable-val">Unavailable</span>
+            )}
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            {h60 ? 'Scored horizon' : 'No trained model for this horizon'}
+            {h60 ? 'Scored horizon' : 'No trained speed model for 60m horizon'}
           </div>
         </div>
 
         {/* Conformal Coverage Card */}
-        <div className="analytics-card" style={{ padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
               Conformal Coverage
             </span>
@@ -333,46 +315,94 @@ export const PilotEvaluationView: React.FC = () => {
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            <span style={{ fontSize: '24px', fontWeight: 700, color: '#38BDF8', fontFamily: 'var(--font-mono)' }}>
-              {showNum(cov?.target90?.empiricalCoveragePct, 1)}%
-            </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>at 90% nominal</span>
+            {cov?.target90 ? (
+              <>
+                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
+                  {showNum(cov.target90.empiricalCoveragePct, 1)}%
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>at 90% nominal</span>
+              </>
+            ) : (
+              <span className="eval-unavailable-val">Unavailable</span>
+            )}
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            95% nominal coverage: <span style={{ fontFamily: 'var(--font-mono)', color: '#34D399', fontWeight: 600 }}>{showNum(cov?.target95?.empiricalCoveragePct, 1)}%</span> (+/- {showNum(cov?.target95?.halfWidthKmh)} km/h)
+            95% coverage:{' '}
+            <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-success)', fontWeight: 600 }}>
+              {showNum(cov?.target95?.empiricalCoveragePct, 1)}%
+            </span>{' '}
+            (+/- {showNum(cov?.target95?.halfWidthKmh)} km/h)
           </div>
         </div>
       </div>
 
-      {/* Main Tabs Navigation */}
-      <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-color)', marginBottom: '16px', paddingBottom: '8px' }}>
-        <button
-          type="button"
-          className={`preset-pill-btn ${activeTab === 'benchmarks' ? 'active' : ''}`}
-          onClick={() => setActiveTab('benchmarks')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-        >
-          <BarChart3 size={13} />
-          <span>Multi-Horizon Benchmarks</span>
-        </button>
-        <button
-          type="button"
-          className={`preset-pill-btn ${activeTab === 'briefing' ? 'active' : ''}`}
-          onClick={() => setActiveTab('briefing')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-        >
-          <FileText size={13} />
-          <span>Executive Briefing Document</span>
-        </button>
-        <button
-          type="button"
-          className={`preset-pill-btn ${activeTab === 'provenance' ? 'active' : ''}`}
-          onClick={() => setActiveTab('provenance')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-        >
-          <Layers size={13} />
-          <span>Corridor Provenance & Asset Audit</span>
-        </button>
+      {/* Unified Evaluation Toolbar: Segmented Tabs + Uniform Action Controls */}
+      <div className="recommendations-toolbar">
+        <div className="analytics-mode-switch" role="tablist" aria-label="Evaluation report views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'benchmarks'}
+            className={`analytics-mode-btn ${activeTab === 'benchmarks' ? 'active' : ''}`}
+            onClick={() => setActiveTab('benchmarks')}
+          >
+            <BarChart3 size={14} />
+            <span>Multi-Horizon Benchmarks</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'briefing'}
+            className={`analytics-mode-btn ${activeTab === 'briefing' ? 'active' : ''}`}
+            onClick={() => setActiveTab('briefing')}
+          >
+            <FileText size={14} />
+            <span>Executive Briefing Document</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'provenance'}
+            className={`analytics-mode-btn ${activeTab === 'provenance' ? 'active' : ''}`}
+            onClick={() => setActiveTab('provenance')}
+          >
+            <Layers size={14} />
+            <span>Corridor Provenance &amp; Asset Audit</span>
+          </button>
+        </div>
+
+        <div className="eval-toolbar-actions">
+          <button
+            type="button"
+            className="eval-action-btn eval-action-neutral"
+            onClick={() => loadData()}
+            title="Refresh Benchmarks"
+            disabled={isLoading}
+          >
+            <RefreshCw size={13} className={isLoading ? 'btn-spinner' : ''} />
+            <span>{isLoading ? 'Loading...' : 'Refresh'}</span>
+          </button>
+          <button
+            type="button"
+            className="eval-action-btn eval-action-accent"
+            onClick={handleDownloadBundle}
+            disabled={isExporting}
+            title="Export full evaluation metrics and metadata as JSON"
+          >
+            <Database size={13} className={isExporting ? 'btn-spinner' : ''} />
+            <span>{isExporting ? 'Exporting...' : 'Export Bundle (.json)'}</span>
+          </button>
+          <button
+            type="button"
+            className="eval-action-btn eval-action-primary"
+            onClick={handleDownloadMarkdown}
+            disabled={!markdownText}
+            title={!markdownText ? 'Briefing document not loaded yet' : 'Download Briefing (.md)'}
+          >
+            <Download size={13} />
+            <span>Download Briefing (.md)</span>
+          </button>
+        </div>
       </div>
 
       {/* Tab 1: Multi-Horizon Benchmarks */}
@@ -416,9 +446,9 @@ export const PilotEvaluationView: React.FC = () => {
                     <div className="metric-row-name">30-Minute Horizon</div>
                     <div className="metric-row-sub">{h30 ? 'Scored horizon' : 'No trained model for this horizon'}</div>
                   </td>
-                  <td className="mono-cell">{h30 ? `${showNum(h30.persistenceMae)} km/h` : 'Unavailable'}</td>
-                  <td className="mono-cell">{h30 ? `${showNum(h30.modelMae)} km/h` : 'Unavailable'}</td>
-                  <td className="mono-cell">{h30 ? showNum(h30.skillScore, 3) : 'Unavailable'}</td>
+                  <td className={`mono-cell ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.persistenceMae)} km/h` : 'Unavailable'}</td>
+                  <td className={`mono-cell ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.modelMae)} km/h` : 'Unavailable'}</td>
+                  <td className={`mono-cell ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? showNum(h30.skillScore, 3) : 'Unavailable'}</td>
                   <td>{renderImprovementBadge(h30?.improvementPct)}</td>
                 </tr>
                 <tr>
@@ -426,9 +456,9 @@ export const PilotEvaluationView: React.FC = () => {
                     <div className="metric-row-name">60-Minute Horizon</div>
                     <div className="metric-row-sub">{h60 ? 'Scored horizon' : 'No trained model for this horizon'}</div>
                   </td>
-                  <td className="mono-cell">{h60 ? `${showNum(h60.persistenceMae)} km/h` : 'Unavailable'}</td>
-                  <td className="mono-cell">{h60 ? `${showNum(h60.modelMae)} km/h` : 'Unavailable'}</td>
-                  <td className="mono-cell">{h60 ? showNum(h60.skillScore, 3) : 'Unavailable'}</td>
+                  <td className={`mono-cell ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.persistenceMae)} km/h` : 'Unavailable'}</td>
+                  <td className={`mono-cell ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.modelMae)} km/h` : 'Unavailable'}</td>
+                  <td className={`mono-cell ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? showNum(h60.skillScore, 3) : 'Unavailable'}</td>
                   <td>{renderImprovementBadge(h60?.improvementPct)}</td>
                 </tr>
                 <tr>
@@ -535,21 +565,23 @@ export const PilotEvaluationView: React.FC = () => {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {/* View Mode Switcher */}
-              <div className="filter-chips" style={{ display: 'flex', gap: '4px' }}>
+              <div className="analytics-mode-switch" role="tablist" aria-label="Briefing document format">
                 <button
                   type="button"
-                  className={`chip-btn ${briefingMode === 'formatted' ? 'active' : ''}`}
+                  role="tab"
+                  aria-selected={briefingMode === 'formatted'}
+                  className={`analytics-mode-btn ${briefingMode === 'formatted' ? 'active' : ''}`}
                   onClick={() => setBriefingMode('formatted')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 10px', fontSize: '11.5px' }}
                 >
                   <Eye size={13} />
                   <span>Formatted View</span>
                 </button>
                 <button
                   type="button"
-                  className={`chip-btn ${briefingMode === 'raw' ? 'active' : ''}`}
+                  role="tab"
+                  aria-selected={briefingMode === 'raw'}
+                  className={`analytics-mode-btn ${briefingMode === 'raw' ? 'active' : ''}`}
                   onClick={() => setBriefingMode('raw')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 10px', fontSize: '11.5px' }}
                 >
                   <Code size={13} />
                   <span>Markdown Source</span>
@@ -559,25 +591,14 @@ export const PilotEvaluationView: React.FC = () => {
               {/* Action Buttons */}
               <button
                 type="button"
-                className="preset-pill-btn"
-                style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '11.5px', opacity: !markdownText ? 0.6 : 1 }}
+                className="eval-action-btn eval-action-neutral"
+                style={{ opacity: !markdownText ? 0.55 : 1 }}
                 onClick={handleCopyMarkdown}
                 disabled={!markdownText}
                 title={!markdownText ? 'Briefing markdown not loaded' : 'Copy Markdown payload to clipboard'}
               >
-                {copied ? <Check size={13} color="#10B981" /> : <Copy size={13} />}
-                <span>{copied ? 'Copied!' : 'Copy'}</span>
-              </button>
-              <button
-                type="button"
-                className="preset-pill-btn"
-                style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '11.5px', opacity: !markdownText ? 0.6 : 1 }}
-                onClick={handleDownloadMarkdown}
-                disabled={!markdownText}
-                title={!markdownText ? 'Briefing markdown not loaded' : 'Download Briefing Document (.md)'}
-              >
-                <Download size={13} />
-                <span>Download .md</span>
+                {copied ? <Check size={13} color="var(--color-success)" /> : <Copy size={13} />}
+                <span>{copied ? 'Copied!' : 'Copy Markdown'}</span>
               </button>
             </div>
           </div>
@@ -709,26 +730,26 @@ export const PilotEvaluationView: React.FC = () => {
                     <tr>
                       <td style={{ fontWeight: 600 }}>30-Minute Horizon</td>
                       <td>{h30 ? 'Scored horizon' : 'No trained model'}</td>
-                      <td className="font-mono">{h30 ? `${showNum(h30.persistenceMae)} km/h` : 'Unavailable'}</td>
-                      <td className="font-mono">{h30 ? `${showNum(h30.modelMae)} km/h` : 'Unavailable'}</td>
+                      <td className={`font-mono ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.persistenceMae)} km/h` : 'Unavailable'}</td>
+                      <td className={`font-mono ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.modelMae)} km/h` : 'Unavailable'}</td>
                       <td>{renderImprovementBadge(h30?.improvementPct)}</td>
-                      <td className="font-mono">Unavailable</td>
-                      <td className="font-mono">{h30 ? showNum(h30.r2Score, 3) : 'Unavailable'}</td>
+                      <td className="font-mono eval-unavailable-cell">Unavailable</td>
+                      <td className={`font-mono ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? showNum(h30.r2Score, 3) : 'Unavailable'}</td>
                     </tr>
                     <tr>
                       <td style={{ fontWeight: 600 }}>60-Minute Horizon</td>
                       <td>{h60 ? 'Scored horizon' : 'No trained model'}</td>
-                      <td className="font-mono">{h60 ? `${showNum(h60.persistenceMae)} km/h` : 'Unavailable'}</td>
-                      <td className="font-mono">{h60 ? `${showNum(h60.modelMae)} km/h` : 'Unavailable'}</td>
+                      <td className={`font-mono ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.persistenceMae)} km/h` : 'Unavailable'}</td>
+                      <td className={`font-mono ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.modelMae)} km/h` : 'Unavailable'}</td>
                       <td>{renderImprovementBadge(h60?.improvementPct)}</td>
-                      <td className="font-mono">Unavailable</td>
-                      <td className="font-mono">{h60 ? showNum(h60.r2Score, 3) : 'Unavailable'}</td>
+                      <td className="font-mono eval-unavailable-cell">Unavailable</td>
+                      <td className={`font-mono ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? showNum(h60.r2Score, 3) : 'Unavailable'}</td>
                     </tr>
                     <tr>
                       <td style={{ fontWeight: 600 }}>60-Minute Horizon</td>
                       <td>{be?.facilityName || 'Commercial facility load'}</td>
                       <td className="font-mono">{showNum(be?.persistenceMae)} {be?.unit || 'kW'}</td>
-                      <td className="font-mono" style={{ color: '#10B981', fontWeight: 700 }}>
+                      <td className="font-mono" style={{ color: 'var(--color-success)', fontWeight: 700 }}>
                         {showNum(be?.modelMae)} {be?.unit || 'kW'}
                       </td>
                       <td>
@@ -750,14 +771,14 @@ export const PilotEvaluationView: React.FC = () => {
                 <div className="briefing-kpi-deck">
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>LIVE Observations</span>
-                    <span style={{ fontSize: '18px', fontWeight: 700, color: '#10B981', margin: '4px 0' }} className="font-mono">
+                    <span style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-success)', margin: '4px 0' }} className="font-mono">
                       {sourceCount(report?.provenanceAudit?.sourceModes?.LIVE)} Feeds
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Physical sensors & CAAQMS feed</span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>REPLAY Telemetry</span>
-                    <span style={{ fontSize: '18px', fontWeight: 700, color: '#58A6FF', margin: '4px 0' }} className="font-mono">
+                    <span style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-primary)', margin: '4px 0' }} className="font-mono">
                       {sourceCount(report?.provenanceAudit?.sourceModes?.REPLAY)} Sensors
                     </span>
                     <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Chronological corridor telemetry</span>
@@ -861,7 +882,7 @@ export const PilotEvaluationView: React.FC = () => {
                   </p>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '4px', color: '#10B981', fontSize: '11.5px', fontWeight: 600 }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', background: 'rgba(21, 128, 61, 0.12)', border: '1px solid rgba(21, 128, 61, 0.35)', borderRadius: '4px', color: 'var(--color-success)', fontSize: '11.5px', fontWeight: 600 }}>
                     <CheckCircle2 size={13} />
                     <span>Hermetically Audited · Zero Actuation</span>
                   </div>

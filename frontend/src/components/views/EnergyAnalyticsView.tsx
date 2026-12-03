@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Zap,
-  AlertTriangle,
   Clock,
   Building,
   HelpCircle,
@@ -16,7 +15,8 @@ import {
   Layers,
   Radio,
   Sliders,
-  Thermometer
+  Thermometer,
+  ChevronDown
 } from 'lucide-react';
 import {
   SourceMode,
@@ -29,7 +29,7 @@ import {
   EnergyAdvisoryDossier
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
-import { ProvenanceBadge } from '../ProvenanceBadge';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { ElectricalTopologyTree } from '../energy/ElectricalTopologyTree';
 import { ThreePhaseTelemetryCard } from '../energy/ThreePhaseTelemetryCard';
 import { FeederThermalLoadingCard } from '../energy/FeederThermalLoadingCard';
@@ -364,27 +364,22 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           <span className="provenance-badge badge-predicted">
             60-MIN XGBOOST
           </span>
+          <CaveatNoticePill
+            label="Integrity Caveat"
+            title="Mandatory Data Integrity Caveat"
+            message="Corridor electrical network models combine SCADA distribution hierarchy, calibrated commercial building profiles, and physical 3-phase AC power flow calculations. The platform operates strictly in decision-support advisory mode and does not actuate physical circuit breakers or BMS switchgear."
+          />
         </div>
       </div>
 
-      {/* Mandatory Data Integrity Caveat */}
-      <div className="integrity-caveat-banner">
-        <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-        <div>
-          <strong>Mandatory Data Integrity Caveat:</strong> Corridor electrical network models combine SCADA distribution hierarchy, calibrated commercial building profiles, and physical 3-phase AC power flow calculations. The platform operates strictly in decision-support advisory mode and does not actuate physical circuit breakers or BMS switchgear.
-        </div>
-      </div>
-
-      {/* Corridor Microgrid Telemetry Balance Header & Provenance */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+      {/* Corridor Microgrid Telemetry Balance Header & Timestamp */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span className="font-mono" style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
             Corridor Microgrid Telemetry Balance
           </span>
-          {microgridSummary ? (
-            <ProvenanceBadge mode={microgridSummary.sourceMode} />
-          ) : (
-            <span className="font-mono" style={{ fontSize: '11px', color: '#94A3B8', background: 'rgba(148, 163, 184, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
+          {!microgridSummary && (
+            <span className="analytics-meta-pill" style={{ height: '22px', fontSize: '10.5px' }}>
               AWAITING TELEMETRY
             </span>
           )}
@@ -397,7 +392,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       </div>
 
       {/* Corridor Microgrid Power Flow & Balance Summary Banner */}
-      <div className="quick-metrics-row-four" style={{ marginBottom: '16px' }}>
+      <div className="quick-metrics-row-four energy-kpi-grid">
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>Net Grid Import</span>
@@ -500,24 +495,10 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       </div>
 
       {/* Secondary Metrics Strip: PF, Frequency, Carbon, Monitored Load */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          padding: '10px 16px',
-          background: 'var(--color-surface, rgba(9, 9, 11, 0.94))',
-          border: '1px solid var(--color-border, #16171B)',
-          borderRadius: 'var(--radius-md, 8px)',
-          marginBottom: '16px',
-          fontSize: '12px'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+      <div className="energy-summary-strip">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Activity size={14} color="#38BDF8" />
+            <Activity size={14} color="var(--color-info)" />
             <span className="text-muted">Total Load:</span>
             <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text)' }}>
               {typeof summaryLoadKw === 'number' ? `${summaryLoadKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} kW` : 'Awaiting telemetry'}
@@ -525,45 +506,36 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Gauge size={14} color="#3FB950" />
+            <Gauge size={14} color="var(--color-success)" />
             <span className="text-muted">Corridor Power Factor:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: '#3FB950' }}>
+            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-success)' }}>
               {typeof summaryPf === 'number' ? `${summaryPf.toFixed(3)} Lag` : 'Awaiting telemetry'}
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Radio size={14} color="#58A6FF" />
+            <Radio size={14} color="var(--color-primary)" />
             <span className="text-muted">Grid Frequency:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: '#38BDF8' }}>
+            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-info)' }}>
               {typeof summaryFreq === 'number' ? `${summaryFreq.toFixed(2)} Hz` : 'Awaiting telemetry'}
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Sun size={14} color="#FCD34D" />
+            <Sun size={14} color="var(--badge-advisory-ink)" />
             <span className="text-muted">Carbon Offset:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: '#FCD34D' }}>
+            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--badge-advisory-ink)' }}>
               {typeof summaryCarbonOffset === 'number' ? `${summaryCarbonOffset.toFixed(1)} kg CO₂e/h` : 'Awaiting telemetry'}
             </span>
           </div>
         </div>
 
         {/* Telemetry Advance & Refresh Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={handleOpenDemandResponse}
-            className="preset-pill-btn"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '11px',
-              padding: '4px 10px',
-              borderColor: 'rgba(235, 169, 0, 0.4)',
-              color: 'var(--color-warning, #EBA900)'
-            }}
+            className="analytics-action-btn analytics-action-btn-warn"
             title="Review active demand-response dispatch proposal and safety interlocks"
           >
             <Zap size={12} />
@@ -574,8 +546,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
             type="button"
             onClick={handleAdvanceStep}
             disabled={isAdvancing}
-            className="preset-pill-btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', padding: '4px 10px' }}
+            className="analytics-action-btn analytics-action-btn-neutral"
             title="Advance simulated microgrid telemetry clock by 60 seconds"
           >
             <RefreshCw size={12} className={isAdvancing ? 'animate-spin' : ''} />
@@ -585,16 +556,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           <button
             type="button"
             onClick={() => setAutoAdvance(!autoAdvance)}
-            className={`preset-pill-btn ${autoAdvance ? 'active' : ''}`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '11px',
-              padding: '4px 10px',
-              borderColor: autoAdvance ? 'rgba(16, 185, 129, 0.4)' : undefined,
-              color: autoAdvance ? '#10B981' : undefined
-            }}
+            className={`analytics-action-btn ${autoAdvance ? 'analytics-action-btn-success' : 'analytics-action-btn-neutral'}`}
             title="Toggle continuous background simulation advancement"
           >
             <Sliders size={12} />
@@ -604,7 +566,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       </div>
 
       {/* Sub-Navigation Switcher */}
-      <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--color-border, #16171B)', marginBottom: '16px', paddingBottom: '8px' }}>
+      <div className="energy-subnav-bar">
         <button
           type="button"
           className={`preset-pill-btn ${activeSubTab === 'TOPOLOGY' ? 'active' : ''}`}
@@ -638,70 +600,44 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
 
       {/* TAB 1: Network Topology & 3-Phase Telemetry */}
       {activeSubTab === 'TOPOLOGY' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {/* Topology Display Mode Switcher */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px',
-              padding: '8px 12px',
-              backgroundColor: 'var(--color-surface, rgba(15, 23, 42, 0.6))',
-              border: '1px solid var(--color-border, #1E293B)',
-              borderRadius: '6px'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#94A3B8', marginRight: '4px' }}>
+          <div className="energy-viewmode-bar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span className="energy-viewmode-label">
                 View Mode:
               </span>
-              <button
-                type="button"
-                className={`preset-pill-btn ${topologyViewMode === 'SCHEMATIC' ? 'active' : ''}`}
-                onClick={() => setTopologyViewMode('SCHEMATIC')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  padding: '4px 10px',
-                  borderColor: topologyViewMode === 'SCHEMATIC' ? '#38BDF8' : undefined,
-                  color: topologyViewMode === 'SCHEMATIC' ? '#38BDF8' : undefined
-                }}
-              >
-                <Zap size={12} color={topologyViewMode === 'SCHEMATIC' ? '#38BDF8' : '#94A3B8'} />
-                <span>SLD Schematic Canvas</span>
-              </button>
+              <div className="analytics-mode-switch" role="group" aria-label="Topology Display Mode">
+                <button
+                  type="button"
+                  className={`analytics-mode-btn ${topologyViewMode === 'SCHEMATIC' ? 'active' : ''}`}
+                  onClick={() => setTopologyViewMode('SCHEMATIC')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Zap size={12} />
+                  <span>SLD Schematic Canvas</span>
+                </button>
 
-              <button
-                type="button"
-                className={`preset-pill-btn ${topologyViewMode === 'TREE' ? 'active' : ''}`}
-                onClick={() => setTopologyViewMode('TREE')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  padding: '4px 10px',
-                  borderColor: topologyViewMode === 'TREE' ? '#38BDF8' : undefined,
-                  color: topologyViewMode === 'TREE' ? '#38BDF8' : undefined
-                }}
-              >
-                <GitFork size={12} color={topologyViewMode === 'TREE' ? '#38BDF8' : '#94A3B8'} />
-                <span>Hierarchical Tree</span>
-              </button>
+                <button
+                  type="button"
+                  className={`analytics-mode-btn ${topologyViewMode === 'TREE' ? 'active' : ''}`}
+                  onClick={() => setTopologyViewMode('TREE')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <GitFork size={12} />
+                  <span>Hierarchical Tree</span>
+                </button>
+              </div>
             </div>
 
-            <div style={{ fontSize: '11px', color: '#94A3B8' }}>
+            <div className="energy-viewmode-hint">
               Click any equipment node to inspect phase-by-phase AC telemetry and harmonics
             </div>
           </div>
 
           {/* Mode A: Interactive Single-Line Diagram (SLD) Canvas */}
           {topologyViewMode === 'SCHEMATIC' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <MicrogridSLDCanvas
                 topology={topology}
                 liveTelemetryMap={liveTelemetryMap}
@@ -712,14 +648,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
                 sourceMode={sourceMode}
               />
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(320px, 1fr) minmax(320px, 1fr)',
-                  gap: '16px',
-                  alignItems: 'stretch'
-                }}
-              >
+              <div className="energy-telemetry-two-col">
                 {/* 3-Phase AC Telemetry Card */}
                 <div>
                   <ThreePhaseTelemetryCard
@@ -792,26 +721,29 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
 
       {/* TAB 3: Commercial Demand Forecasting & Diurnal Schedules */}
       {activeSubTab === 'FORECASTING' && (
-        <>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Facility Selector & Capacity Strip */}
-          <div className="analytics-filter-bar" style={{ marginBottom: '16px' }}>
+          <div className="analytics-filter-bar">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Building size={16} className="text-muted" />
               <label htmlFor="facility-selector" style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
                 Monitored Facility:
               </label>
-              <select
-                id="facility-selector"
-                className="analytics-select"
-                value={selectedFacilityId}
-                onChange={(e) => setSelectedFacilityId(e.target.value)}
-              >
-                {facilities.map((fac) => (
-                  <option key={fac.id} value={fac.id}>
-                    {fac.name} ({(fac.grossFloorAreaSqMeters || 0).toLocaleString()} m² GFA)
-                  </option>
-                ))}
-              </select>
+              <div className="analytics-select-wrap">
+                <select
+                  id="facility-selector"
+                  className="analytics-select"
+                  value={selectedFacilityId}
+                  onChange={(e) => setSelectedFacilityId(e.target.value)}
+                >
+                  {facilities.map((fac) => (
+                    <option key={fac.id} value={fac.id}>
+                      {fac.name} ({(fac.grossFloorAreaSqMeters || 0).toLocaleString()} m² GFA)
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
+              </div>
             </div>
 
             <div className="analytics-meta-pill">
@@ -823,7 +755,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           </div>
 
           {/* Quick Facility KPI Row */}
-          <div className="quick-metrics-row-four" style={{ marginBottom: '16px' }}>
+          <div className="quick-metrics-row-four energy-kpi-grid">
             <div className="metric-box">
               <span className="metric-box-label">Current Active Demand</span>
               <span
@@ -880,8 +812,10 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
             {/* Left Column: 60-Minute Forecast Panel with Conformal Intervals & TreeSHAP */}
             <div className="analytics-card">
               <div className="analytics-card-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Zap size={18} color="#F59E0B" />
+                <div className="analytics-card-title-group">
+                  <span className="analytics-heading-icon" aria-hidden="true">
+                    <Zap size={14} />
+                  </span>
                   <span className="card-title">60-Minute Predictive Demand Inference</span>
                 </div>
                 <span className="provenance-badge badge-predicted">PREDICTED</span>
@@ -908,11 +842,13 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
             {/* Right Column: Diurnal Load Profile & Threshold Classification */}
             <div className="analytics-card">
               <div className="analytics-card-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Clock size={18} color="var(--color-primary, #2F81F7)" />
+                <div className="analytics-card-title-group">
+                  <span className="analytics-heading-icon" aria-hidden="true">
+                    <Clock size={14} />
+                  </span>
                   <span className="card-title">Diurnal Load Profiles & Threshold Rules</span>
                 </div>
-                <span className="text-muted" style={{ fontSize: '12px' }}>
+                <span className="analytics-meta-pill">
                   {(activeFacility.category || 'COMMERCIAL').replace(/_/g, ' ')} Archetype
                 </span>
               </div>
@@ -1002,17 +938,15 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           </div>
 
           {/* Multi-Horizon Quantile Load Forecast Visualizer (ENERGY-04) */}
-          <div style={{ marginTop: '16px' }}>
-            <QuantileLoadForecastPanel
-              buildingId={activeFacility.id}
-              currentKw={currentKw}
-              contractDemandKw={contractLimitKw}
-            />
-          </div>
+          <QuantileLoadForecastPanel
+            buildingId={activeFacility.id}
+            currentKw={currentKw}
+            contractDemandKw={contractLimitKw}
+          />
 
           {/* Solar PV Physical Generation & Performance Ratio Panel (ENERGY-05) */}
           <SolarPVForecastPanel activeFacilityId={activeFacility.id} />
-        </>
+        </div>
       )}
 
       {showDossierModal && selectedAdvisory && (

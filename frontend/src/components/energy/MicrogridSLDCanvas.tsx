@@ -37,7 +37,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
   feederThermalMargins,
   sourceMode = 'SIMULATION'
 }) => {
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [hoveredNode, setHoveredNode] = useState<{ id: string; label: string } | null>(null);
   const [isLightTheme, setIsLightTheme] = useState<boolean>(() =>
     typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light'
   );
@@ -56,60 +56,74 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
     () =>
       isLightTheme
         ? {
-            surfaceCanvas: '#F8FAFC',
+            surfaceCanvas: '#FAFAFA',
             surfaceBar: '#FFFFFF',
-            surfaceFooter: '#FFFFFF',
-            border: '#E2E8F0',
+            surfaceFooter: '#F4F4F5',
+            border: '#E4E4E7',
             nodeFill: '#FFFFFF',
+            nodeHoverFill: '#F4F4F5',
             nodeSelectedFill: '#EFF6FF',
-            nodeStroke: '#CBD5E1',
-            gridDot: '#CBD5E1',
-            wireBase: '#94A3B8',
-            wireSub: '#64748B',
-            busbarLine: '#334155',
-            busbarLabelBg: '#F1F5F9',
-            busbarLabelStroke: '#94A3B8',
-            textPrimary: '#0F172A',
-            textSecondary: '#334155',
-            textMuted: '#475569',
-            blue: '#0284C7',
-            green: '#047857',
-            amber: '#B45309',
+            nodeStroke: '#D4D4D8',
+            nodeHoverStroke: '#71717A',
+            nodeDivider: '#E4E4E7',
+            iconChipBg: '#F4F4F5',
+            iconChipBorder: '#E4E4E7',
+            gridDot: '#D4D4D8',
+            wireBase: '#A1A1AA',
+            wireSub: '#71717A',
+            busbarLine: '#27272A',
+            busbarLabelBg: '#FFFFFF',
+            busbarLabelStroke: '#D4D4D8',
+            textPrimary: '#09090B',
+            textSecondary: '#3F3F46',
+            textMuted: '#52525B',
+            blue: '#2563EB',
+            green: '#059669',
+            amber: '#D97706',
             amberFlow: '#D97706',
-            purple: '#7E22CE',
+            purple: '#7C3AED',
             purpleIcon: '#9333EA',
-            cyan: '#0E7490',
-            gridFlow: '#4F46E5',
-            socTrack: '#E2E8F0',
-            cardShadow: '0 4px 16px rgba(15, 23, 42, 0.08)'
+            cyan: '#0891B2',
+            gridFlow: '#3B82F6',
+            socTrack: '#E4E4E7',
+            hudBg: '#FFFFFF',
+            hudBorder: '#D4D4D8',
+            cardShadow: '0 2px 10px rgba(0, 0, 0, 0.06)'
           }
         : {
-            surfaceCanvas: '#020617',
-            surfaceBar: 'rgba(15, 23, 42, 0.85)',
-            surfaceFooter: 'rgba(15, 23, 42, 0.95)',
-            border: '#1E293B',
-            nodeFill: '#0F172A',
-            nodeSelectedFill: '#1E293B',
-            nodeStroke: '#334155',
-            gridDot: '#1E293B',
-            wireBase: '#334155',
-            wireSub: '#64748B',
-            busbarLine: '#E2E8F0',
-            busbarLabelBg: '#0F172A',
-            busbarLabelStroke: '#475569',
-            textPrimary: '#F8FAFC',
-            textSecondary: '#E2E8F0',
-            textMuted: '#94A3B8',
-            blue: '#38BDF8',
-            green: '#34D399',
-            amber: '#FCD34D',
+            surfaceCanvas: '#09090B',
+            surfaceBar: '#111113',
+            surfaceFooter: '#0D0D10',
+            border: '#27272A',
+            nodeFill: '#111113',
+            nodeHoverFill: '#16161A',
+            nodeSelectedFill: '#18181B',
+            nodeStroke: '#3F3F46',
+            nodeHoverStroke: '#71717A',
+            nodeDivider: 'rgba(255, 255, 255, 0.08)',
+            iconChipBg: '#0D0D10',
+            iconChipBorder: '#27272A',
+            gridDot: '#27272A',
+            wireBase: '#52525B',
+            wireSub: '#71717A',
+            busbarLine: '#D4D4D8',
+            busbarLabelBg: '#18181B',
+            busbarLabelStroke: '#52525B',
+            textPrimary: '#FAFAFA',
+            textSecondary: '#D4D4D8',
+            textMuted: '#A1A1AA',
+            blue: '#3B82F6',
+            green: '#10B981',
+            amber: '#F59E0B',
             amberFlow: '#FBBF24',
-            purple: '#C084FC',
-            purpleIcon: '#E879F9',
+            purple: '#A78BFA',
+            purpleIcon: '#C084FC',
             cyan: '#22D3EE',
-            gridFlow: '#818CF8',
-            socTrack: '#1E293B',
-            cardShadow: '0 4px 20px rgba(0, 0, 0, 0.45)'
+            gridFlow: '#60A5FA',
+            socTrack: '#27272A',
+            hudBg: '#111113',
+            hudBorder: '#27272A',
+            cardShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
           },
     [isLightTheme]
   );
@@ -248,6 +262,37 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
     return '#10B981'; // Emerald Nominal
   };
 
+  // Consistent sleek card surface & border helper for SVG nodes
+  const getNodeVisualState = (nodeId: string | undefined, fallbackId: string, accentStroke: string) => {
+    const key = nodeId || fallbackId;
+    const isSelected = Boolean(selectedNodeId && nodeId && selectedNodeId === nodeId);
+    const isHovered = hoveredNode?.id === key;
+    return {
+      fill: isSelected
+        ? sldPalette.nodeSelectedFill
+        : isHovered
+          ? sldPalette.nodeHoverFill
+          : sldPalette.nodeFill,
+      stroke: isSelected
+        ? accentStroke
+        : isHovered
+          ? sldPalette.nodeHoverStroke
+          : sldPalette.nodeStroke,
+      strokeWidth: isSelected ? 1.75 : isHovered ? 1.35 : 1
+    };
+  };
+
+  const renderTerminalPin = (cx: number, cy: number, accent?: string) => (
+    <circle
+      cx={cx}
+      cy={cy}
+      r="4"
+      fill={sldPalette.surfaceCanvas}
+      stroke={accent || sldPalette.wireSub}
+      strokeWidth="2"
+    />
+  );
+
   return (
     <div
       style={{
@@ -267,29 +312,18 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px',
-          padding: '12px 18px',
+          gap: '10px',
+          padding: '10px 16px',
           borderBottom: `1px solid ${sldPalette.border}`,
           background: sldPalette.surfaceBar
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '28px',
-              height: '28px',
-              borderRadius: '6px',
-              backgroundColor: 'rgba(245, 158, 11, 0.15)',
-              border: '1px solid rgba(245, 158, 11, 0.4)'
-            }}
-          >
-            <Zap size={16} color={sldPalette.amber} />
+          <div className="analytics-heading-icon" aria-hidden="true">
+            <Zap size={14} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', fontWeight: 700, color: sldPalette.textPrimary, letterSpacing: '0.02em' }}>
+            <div style={{ fontSize: '13px', fontWeight: 700, color: sldPalette.textPrimary, letterSpacing: '0.01em' }}>
               Microgrid Electrical Single-Line Diagram & Power Flow Canvas
             </div>
             <div style={{ fontSize: '11px', color: sldPalette.textMuted }}>
@@ -306,8 +340,8 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
               fontFamily: 'var(--font-mono)',
               padding: '2px 8px',
               borderRadius: '4px',
-              backgroundColor: 'rgba(56, 189, 248, 0.12)',
-              border: '1px solid rgba(56, 189, 248, 0.35)',
+              backgroundColor: 'var(--color-primary-subtle)',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
               color: sldPalette.blue,
               fontWeight: 600
             }}
@@ -321,8 +355,8 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
               fontFamily: 'var(--font-mono)',
               padding: '2px 8px',
               borderRadius: '4px',
-              backgroundColor: 'rgba(16, 185, 129, 0.12)',
-              border: '1px solid rgba(16, 185, 129, 0.35)',
+              backgroundColor: 'rgba(16, 185, 129, 0.1)',
+              border: '1px solid rgba(16, 185, 129, 0.28)',
               color: sldPalette.green,
               fontWeight: 600
             }}
@@ -338,8 +372,8 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
               fontSize: '11px',
               padding: '2px 8px',
               borderRadius: '4px',
-              backgroundColor: 'rgba(235, 169, 0, 0.1)',
-              border: '1px solid rgba(235, 169, 0, 0.3)',
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.28)',
               color: sldPalette.amber
             }}
             title="Platform commands are non-actuating decision support only. Breaker actuation requires field personnel authorization."
@@ -351,30 +385,21 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
       </div>
 
       {/* SVG Canvas Area */}
-      <div style={{ position: 'relative', width: '100%', minHeight: '540px', backgroundColor: sldPalette.surfaceCanvas }}>
+      <div style={{ position: 'relative', width: '100%', backgroundColor: sldPalette.surfaceCanvas }}>
         <svg
           viewBox="0 0 1160 630"
           style={{
             width: '100%',
-            height: '100%',
+            height: 'auto',
             display: 'block',
             userSelect: 'none'
           }}
         >
           <defs>
-            {/* Grid dot pattern for technical aesthetic */}
-            <pattern id="sld-grid-pattern" width="20" height="20" patternUnits="userSpaceOnUse">
-              <circle cx="2" cy="2" r="1" fill={sldPalette.gridDot} opacity="0.6" />
+            {/* Subtle minimalist grid pattern */}
+            <pattern id="sld-grid-pattern" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="0.9" fill={sldPalette.gridDot} opacity="0.55" />
             </pattern>
-
-            {/* Glowing filter for selected nodes */}
-            <filter id="sld-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="4" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
 
             {/* CSS Keyframes for directional power flow particles */}
             <style>
@@ -388,8 +413,8 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   to { stroke-dashoffset: 24; }
                 }
                 @keyframes sldPulseAlarm {
-                  0%, 100% { stroke-opacity: 0.6; stroke-width: 3; }
-                  50% { stroke-opacity: 1.0; stroke-width: 5; }
+                  0%, 100% { stroke-opacity: 0.65; stroke-width: 3; }
+                  50% { stroke-opacity: 1.0; stroke-width: 4.5; }
                 }
                 .sld-flow-grid {
                   animation: sldFlowDown ${gridSpeed > 0 ? gridSpeed : 0}s linear infinite;
@@ -413,62 +438,122 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
           {/* Background Grid */}
           <rect width="1160" height="630" fill="url(#sld-grid-pattern)" />
 
+          {/* Fixed Non-Shifting Hover Inspection HUD in Top-Right Canvas Space */}
+          <g style={{ pointerEvents: 'none' }}>
+            <rect
+              x="792"
+              y="14"
+              width="344"
+              height="26"
+              rx="6"
+              fill={sldPalette.hudBg}
+              stroke={hoveredNode ? sldPalette.blue : sldPalette.hudBorder}
+              strokeWidth={hoveredNode ? 1.2 : 1}
+            />
+            <circle
+              cx="808"
+              cy="27"
+              r="3.5"
+              fill={hoveredNode ? sldPalette.blue : sldPalette.green}
+            />
+            <text
+              x="820"
+              y="30.5"
+              fill={hoveredNode ? sldPalette.textPrimary : sldPalette.textMuted}
+              fontSize="10"
+              fontFamily="var(--font-mono)"
+            >
+              {hoveredNode
+                ? `Inspect: ${hoveredNode.label} (Click to lock)`
+                : 'Click any SLD node to lock 3-phase telemetry'}
+            </text>
+          </g>
+
           {/* ========================================================================= */}
           {/* SECTION 1: POINT OF COMMON COUPLING (PCC) & 22kV UTILITY GRID             */}
           {/* ========================================================================= */}
 
           {/* Incoming 22kV Overhead Line */}
-          <line x1="580" y1="0" x2="580" y2="34" stroke={sldPalette.wireSub} strokeWidth="2.5" />
-          <text x="592" y="21" fill={sldPalette.textMuted} fontSize="11" fontFamily="var(--font-mono)">
+          <line x1="580" y1="0" x2="580" y2="34" stroke={sldPalette.wireSub} strokeWidth="2.5" strokeLinecap="round" />
+          {gridSpeed > 0 && (
+            <line
+              x1="580"
+              y1="0"
+              x2="580"
+              y2="34"
+              stroke={sldPalette.gridFlow}
+              strokeWidth="2.2"
+              strokeDasharray="6 6"
+              className="sld-flow-grid"
+            />
+          )}
+          <text x="594" y="21" fill={sldPalette.textMuted} fontSize="10.5" fontFamily="var(--font-mono)">
             22kV Utility Grid Feed
           </text>
 
           {/* PCC Substation Card (x=410..750, y=34..116) */}
-          <g
-            onClick={() => substationNode && onSelectNode(substationNode)}
-            onMouseEnter={() => setHoveredNodeId(substationNode?.nodeId || 'SUB')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="410"
-              y="34"
-              width="340"
-              height="82"
-              rx="8"
-              fill={selectedNodeId === substationNode?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === substationNode?.nodeId ? sldPalette.blue : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === substationNode?.nodeId ? 2 : 1}
-              filter={selectedNodeId === substationNode?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="424" y="45" width="18" height="18">
-              <Zap size={16} color={sldPalette.amber} />
-            </foreignObject>
-            <text x="448" y="58" fill={sldPalette.textPrimary} fontSize="12" fontWeight="700">
-              Primary Substation (PCC)
-            </text>
-            <rect x="656" y="45" width="80" height="17" rx="3" fill="#10B981" fillOpacity="0.15" stroke="#10B981" strokeWidth="0.8" />
-            <text x="696" y="57" fill={sldPalette.green} fontSize="9" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="middle">
-              CB-01 CLOSED
-            </text>
+          {(() => {
+            const subStyle = getNodeVisualState(substationNode?.nodeId, 'SUB', sldPalette.blue);
+            return (
+              <g
+                onClick={() => substationNode && onSelectNode(substationNode)}
+                onMouseEnter={() => setHoveredNode({ id: substationNode?.nodeId || 'SUB', label: 'Primary Substation (PCC)' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="410"
+                  y="34"
+                  width="340"
+                  height="82"
+                  rx="8"
+                  fill={subStyle.fill}
+                  stroke={subStyle.stroke}
+                  strokeWidth={subStyle.strokeWidth}
+                />
+                <rect
+                  x="424"
+                  y="44"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="428" y="48" width="14" height="14">
+                  <Zap size={14} color={sldPalette.amber} />
+                </foreignObject>
+                <text x="454" y="59" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  Primary Substation (PCC)
+                </text>
+                <rect x="652" y="45" width="84" height="18" rx="4" fill="#10B981" fillOpacity="0.14" stroke="#10B981" strokeWidth="0.9" />
+                <text x="694" y="57.5" fill={sldPalette.green} fontSize="9" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="middle">
+                  CB-01 CLOSED
+                </text>
 
-            <text x="426" y="82" fill={sldPalette.textMuted} fontSize="10">
-              Grid Import
-            </text>
-            <text x="734" y="82" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-              {gridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} kW
-            </text>
+                <line x1="424" y1="71" x2="736" y2="71" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="426" y="100" fill={sldPalette.textMuted} fontSize="10">
-              Bus Voltage
-            </text>
-            <text x="734" y="100" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-              415.0 V AC | 50.00 Hz
-            </text>
-          </g>
+                <text x="424" y="88" fill={sldPalette.textMuted} fontSize="9.5">
+                  Grid Import
+                </text>
+                <text x="736" y="88" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
+                  {gridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} kW
+                </text>
+
+                <text x="424" y="105" fill={sldPalette.textMuted} fontSize="9.5">
+                  Bus Voltage
+                </text>
+                <text x="736" y="105" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
+                  415.0 V AC | 50.00 Hz
+                </text>
+              </g>
+            );
+          })()}
+          {renderTerminalPin(580, 34, sldPalette.gridFlow)}
 
           {/* Line from Substation to Transformer (stops cleanly at top coil y=134) */}
-          <line x1="580" y1="116" x2="580" y2="134" stroke={sldPalette.wireSub} strokeWidth="2.5" />
+          <line x1="580" y1="116" x2="580" y2="134" stroke={sldPalette.wireSub} strokeWidth="2.5" strokeLinecap="round" />
           {gridSpeed > 0 && (
             <line
               x1="580"
@@ -481,6 +566,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
               className="sld-flow-grid"
             />
           )}
+          {renderTerminalPin(580, 116, sldPalette.gridFlow)}
 
           {/* 22kV / 415V Step-Down Transformer Symbol (y=134..168) */}
           <g>
@@ -495,7 +581,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
           </g>
 
           {/* Line from Transformer to Main Busbar (resumes at bottom coil y=168 -> 194) */}
-          <line x1="580" y1="168" x2="580" y2="194" stroke={sldPalette.wireSub} strokeWidth="2.5" />
+          <line x1="580" y1="168" x2="580" y2="194" stroke={sldPalette.wireSub} strokeWidth="2.5" strokeLinecap="round" />
           {gridSpeed > 0 && (
             <line
               x1="580"
@@ -513,14 +599,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
           {/* SECTION 2: 415V THREE-PHASE LOW-VOLTAGE DISTRIBUTION BUSBAR              */}
           {/* ========================================================================= */}
 
-          {/* Main Busbar Line (symmetric: Feeder 1 x=296, Feeder 2 x=580, Feeder 3 x=864; 284px spacing) */}
-          <line x1="296" y1="194" x2="864" y2="194" stroke={sldPalette.busbarLine} strokeWidth="5" strokeLinecap="round" />
-          <circle cx="296" cy="194" r="4" fill={sldPalette.busbarLine} />
-          <circle cx="864" cy="194" r="4" fill={sldPalette.busbarLine} />
-          <rect x="420" y="182" width="320" height="24" rx="4" fill={sldPalette.nodeFill} stroke={sldPalette.busbarLabelStroke} strokeWidth="1" />
-          <text x="580" y="198" fill={sldPalette.textPrimary} fontSize="10" fontWeight="700" textAnchor="middle" letterSpacing="0.05em">
+          {/* Main Busbar Line (symmetric: Feeder 1 x=296, Feeder 2 x=580, Feeder 3 x=864) */}
+          <line x1="296" y1="194" x2="864" y2="194" stroke={sldPalette.busbarLine} strokeWidth="4.5" strokeLinecap="round" />
+          <rect x="420" y="181" width="320" height="24" rx="5" fill={sldPalette.busbarLabelBg} stroke={sldPalette.busbarLabelStroke} strokeWidth="1" />
+          <text x="580" y="196.5" fill={sldPalette.textPrimary} fontSize="10" fontWeight="700" textAnchor="middle" letterSpacing="0.05em">
             415V AC THREE-PHASE LOW-VOLTAGE BUSBAR (BUS-01)
           </text>
+          {renderTerminalPin(296, 194, sldPalette.busbarLine)}
+          {renderTerminalPin(864, 194, sldPalette.busbarLine)}
 
           {/* ========================================================================= */}
           {/* SECTION 3: FEEDER BRANCHES & ORTHOGONAL ROUTING                           */}
@@ -534,6 +620,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y2="220"
             stroke={getThermalColor(f1Load.ratio)}
             strokeWidth="3"
+            strokeLinecap="round"
             style={f1Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           <line
@@ -543,44 +630,58 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y2="286"
             stroke={getThermalColor(f1Load.ratio)}
             strokeWidth="3"
+            strokeLinecap="round"
             style={f1Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
-          <g
-            onClick={() => feeder1 && onSelectNode(feeder1)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="221"
-              y="220"
-              width="150"
-              height="36"
-              rx="5"
-              fill={sldPalette.nodeFill}
-              stroke={getThermalColor(f1Load.ratio)}
-              strokeWidth="1.2"
-            />
-            <text x="296" y="235" fill={sldPalette.textPrimary} fontSize="10" fontWeight="600" textAnchor="middle">
-              Feeder 1 (Retail)
-            </text>
-            <text x="296" y="248" fill={getThermalColor(f1Load.ratio)} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
-              {f1Load.pct.toFixed(0)}% Thermal ({f1Load.currentA.toFixed(0)}A)
-            </text>
-          </g>
+          {(() => {
+            const f1Color = getThermalColor(f1Load.ratio);
+            const f1Hovered = hoveredNode?.id === (feeder1?.nodeId || 'FEEDER-1');
+            const f1Selected = Boolean(selectedNodeId && feeder1?.nodeId === selectedNodeId);
+            return (
+              <g
+                onClick={() => feeder1 && onSelectNode(feeder1)}
+                onMouseEnter={() => setHoveredNode({ id: feeder1?.nodeId || 'FEEDER-1', label: 'Feeder 1 (Retail)' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="221"
+                  y="220"
+                  width="150"
+                  height="36"
+                  rx="6"
+                  fill={f1Selected ? sldPalette.nodeSelectedFill : f1Hovered ? sldPalette.nodeHoverFill : sldPalette.nodeFill}
+                  stroke={f1Color}
+                  strokeWidth={f1Selected || f1Hovered ? 1.8 : 1.2}
+                />
+                <text x="296" y="235" fill={sldPalette.textPrimary} fontSize="10" fontWeight="600" textAnchor="middle">
+                  Feeder 1 (Retail)
+                </text>
+                <text x="296" y="248.5" fill={f1Color} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
+                  {f1Load.pct.toFixed(0)}% Thermal ({f1Load.currentA.toFixed(0)}A)
+                </text>
+              </g>
+            );
+          })()}
 
           {/* Branch: Feeder 1 -> Rooftop Solar PV (x=138, y=304) */}
           <path
             d="M 296 286 L 138 286 L 138 304"
             fill="none"
             stroke={sldPalette.wireBase}
-            strokeWidth="2"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           {solarGenKw > 10 && (
             <path
               d="M 138 304 L 138 286 L 296 286 L 296 256"
               fill="none"
               stroke={sldPalette.green}
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeDasharray="6 6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
               className="sld-flow-solar"
             />
           )}
@@ -590,26 +691,35 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             d="M 296 286 L 296 456 L 152 456 L 152 486"
             fill="none"
             stroke={sldPalette.wireBase}
-            strokeWidth="2"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <path
             d="M 296 286 L 296 456 L 152 456 L 152 486"
             fill="none"
             stroke={sldPalette.blue}
-            strokeWidth="2"
+            strokeWidth="2.2"
             strokeDasharray="6 6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
             className="sld-flow-load"
           />
-          <circle cx="296" cy="286" r="3.5" fill={sldPalette.wireBase} />
+          {renderTerminalPin(296, 220, getThermalColor(f1Load.ratio))}
+          {renderTerminalPin(296, 256, getThermalColor(f1Load.ratio))}
+          {renderTerminalPin(296, 286, sldPalette.wireSub)}
+          {renderTerminalPin(138, 304, sldPalette.green)}
+          {renderTerminalPin(152, 486, sldPalette.blue)}
 
           {/* --- FEEDER 2: ENTERPRISE & STORAGE (x=580) --- */}
           <line
             x1="580"
-            y1="206"
+            y1="205"
             x2="580"
             y2="220"
             stroke={getThermalColor(f2Load.ratio)}
             strokeWidth="3"
+            strokeLinecap="round"
             style={f2Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           <line
@@ -619,6 +729,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y2="304"
             stroke={getThermalColor(f2Load.ratio)}
             strokeWidth="3"
+            strokeLinecap="round"
             style={f2Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           {bessSpeed > 0 && (
@@ -628,48 +739,67 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
               x2="580"
               y2="304"
               stroke={bessKw > 0 ? sldPalette.amberFlow : sldPalette.cyan}
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeDasharray="6 6"
+              strokeLinecap="round"
               className="sld-flow-bess"
             />
           )}
-          <g
-            onClick={() => feeder2 && onSelectNode(feeder2)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="505"
-              y="220"
-              width="150"
-              height="36"
-              rx="5"
-              fill={sldPalette.nodeFill}
-              stroke={getThermalColor(f2Load.ratio)}
-              strokeWidth="1.2"
-            />
-            <text x="580" y="235" fill={sldPalette.textPrimary} fontSize="10" fontWeight="600" textAnchor="middle">
-              Feeder 2 (Enterprise)
-            </text>
-            <text x="580" y="248" fill={getThermalColor(f2Load.ratio)} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
-              {f2Load.pct.toFixed(0)}% Thermal ({f2Load.currentA.toFixed(0)}A)
-            </text>
-          </g>
+          {(() => {
+            const f2Color = getThermalColor(f2Load.ratio);
+            const f2Hovered = hoveredNode?.id === (feeder2?.nodeId || 'FEEDER-2');
+            const f2Selected = Boolean(selectedNodeId && feeder2?.nodeId === selectedNodeId);
+            return (
+              <g
+                onClick={() => feeder2 && onSelectNode(feeder2)}
+                onMouseEnter={() => setHoveredNode({ id: feeder2?.nodeId || 'FEEDER-2', label: 'Feeder 2 (Enterprise)' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="505"
+                  y="220"
+                  width="150"
+                  height="36"
+                  rx="6"
+                  fill={f2Selected ? sldPalette.nodeSelectedFill : f2Hovered ? sldPalette.nodeHoverFill : sldPalette.nodeFill}
+                  stroke={f2Color}
+                  strokeWidth={f2Selected || f2Hovered ? 1.8 : 1.2}
+                />
+                <text x="580" y="235" fill={sldPalette.textPrimary} fontSize="10" fontWeight="600" textAnchor="middle">
+                  Feeder 2 (Enterprise)
+                </text>
+                <text x="580" y="248.5" fill={f2Color} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
+                  {f2Load.pct.toFixed(0)}% Thermal ({f2Load.currentA.toFixed(0)}A)
+                </text>
+              </g>
+            );
+          })()}
 
-          {/* Line from BESS (bottom y=418) to Enterprise Load (x=436, y=486) */}
+          {/* Branch from Feeder 2 trunk down clear path around BESS left/bottom to Enterprise Load (x=436, y=486) */}
           <path
-            d="M 580 418 L 580 456 L 436 456 L 436 486"
+            d="M 580 284 L 408 284 L 408 456 L 436 456 L 436 486"
             fill="none"
             stroke={sldPalette.wireBase}
-            strokeWidth="2"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <path
-            d="M 580 418 L 580 456 L 436 456 L 436 486"
+            d="M 580 284 L 408 284 L 408 456 L 436 456 L 436 486"
             fill="none"
             stroke={sldPalette.blue}
-            strokeWidth="2"
+            strokeWidth="2.2"
             strokeDasharray="6 6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
             className="sld-flow-load"
           />
+          {renderTerminalPin(580, 220, getThermalColor(f2Load.ratio))}
+          {renderTerminalPin(580, 256, getThermalColor(f2Load.ratio))}
+          {renderTerminalPin(580, 284, sldPalette.wireSub)}
+          {renderTerminalPin(580, 304, bessKw > 0 ? sldPalette.amberFlow : sldPalette.cyan)}
+          {renderTerminalPin(436, 486, sldPalette.blue)}
 
           {/* --- FEEDER 3: EV HUB & HOSPITALITY (x=864) --- */}
           <line
@@ -679,6 +809,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y2="220"
             stroke={getThermalColor(f3Load.ratio)}
             strokeWidth="3"
+            strokeLinecap="round"
             style={f3Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           <line
@@ -688,44 +819,58 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y2="456"
             stroke={getThermalColor(f3Load.ratio)}
             strokeWidth="3"
+            strokeLinecap="round"
             style={f3Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
-          <g
-            onClick={() => feeder3 && onSelectNode(feeder3)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="789"
-              y="220"
-              width="150"
-              height="36"
-              rx="5"
-              fill={sldPalette.nodeFill}
-              stroke={getThermalColor(f3Load.ratio)}
-              strokeWidth="1.2"
-            />
-            <text x="864" y="235" fill={sldPalette.textPrimary} fontSize="10" fontWeight="600" textAnchor="middle">
-              Feeder 3 (Transit)
-            </text>
-            <text x="864" y="248" fill={getThermalColor(f3Load.ratio)} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
-              {f3Load.pct.toFixed(0)}% Thermal ({f3Load.currentA.toFixed(0)}A)
-            </text>
-          </g>
+          {(() => {
+            const f3Color = getThermalColor(f3Load.ratio);
+            const f3Hovered = hoveredNode?.id === (feeder3?.nodeId || 'FEEDER-3');
+            const f3Selected = Boolean(selectedNodeId && feeder3?.nodeId === selectedNodeId);
+            return (
+              <g
+                onClick={() => feeder3 && onSelectNode(feeder3)}
+                onMouseEnter={() => setHoveredNode({ id: feeder3?.nodeId || 'FEEDER-3', label: 'Feeder 3 (Transit)' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="789"
+                  y="220"
+                  width="150"
+                  height="36"
+                  rx="6"
+                  fill={f3Selected ? sldPalette.nodeSelectedFill : f3Hovered ? sldPalette.nodeHoverFill : sldPalette.nodeFill}
+                  stroke={f3Color}
+                  strokeWidth={f3Selected || f3Hovered ? 1.8 : 1.2}
+                />
+                <text x="864" y="235" fill={sldPalette.textPrimary} fontSize="10" fontWeight="600" textAnchor="middle">
+                  Feeder 3 (Transit)
+                </text>
+                <text x="864" y="248.5" fill={f3Color} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
+                  {f3Load.pct.toFixed(0)}% Thermal ({f3Load.currentA.toFixed(0)}A)
+                </text>
+              </g>
+            );
+          })()}
 
           {/* Branch: Feeder 3 -> EV Hub (x=720, y=486) */}
           <path
             d="M 864 456 L 720 456 L 720 486"
             fill="none"
             stroke={sldPalette.wireBase}
-            strokeWidth="2"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           {evLoadKw > 10 && (
             <path
               d="M 864 256 L 864 456 L 720 456 L 720 486"
               fill="none"
               stroke={sldPalette.purple}
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeDasharray="6 6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
               className="sld-flow-ev"
             />
           )}
@@ -735,364 +880,468 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             d="M 864 456 L 1006 456 L 1006 486"
             fill="none"
             stroke={sldPalette.wireBase}
-            strokeWidth="2"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <path
             d="M 864 256 L 864 456 L 1006 456 L 1006 486"
             fill="none"
             stroke={sldPalette.blue}
-            strokeWidth="2"
+            strokeWidth="2.2"
             strokeDasharray="6 6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
             className="sld-flow-load"
           />
-          <circle cx="864" cy="456" r="3.5" fill={sldPalette.wireBase} />
+          {renderTerminalPin(864, 220, getThermalColor(f3Load.ratio))}
+          {renderTerminalPin(864, 256, getThermalColor(f3Load.ratio))}
+          {renderTerminalPin(864, 456, sldPalette.wireSub)}
+          {renderTerminalPin(720, 486, sldPalette.purple)}
+          {renderTerminalPin(1006, 486, sldPalette.blue)}
 
           {/* ========================================================================= */}
           {/* SECTION 4: DISTRIBUTED ENERGY RESOURCE (DER) NODES                        */}
           {/* ========================================================================= */}
 
           {/* 1. ROOFTOP SOLAR PV NODE (x=24..252, y=304..414) */}
-          <g
-            onClick={() => solarNode && onSelectNode(solarNode)}
-            onMouseEnter={() => setHoveredNodeId(solarNode?.nodeId || 'SOLAR')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="24"
-              y="304"
-              width="228"
-              height="110"
-              rx="6"
-              fill={selectedNodeId === solarNode?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === solarNode?.nodeId ? sldPalette.green : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === solarNode?.nodeId ? 2 : 1}
-              filter={selectedNodeId === solarNode?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="38" y="316" width="18" height="18">
-              <Sun size={16} color={sldPalette.green} />
-            </foreignObject>
-            <text x="62" y="328" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
-              Rooftop Solar PV
-            </text>
-            <text x="62" y="340" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-              1.2 MWp Smart Inverter
-            </text>
+          {(() => {
+            const solarStyle = getNodeVisualState(solarNode?.nodeId, 'SOLAR', sldPalette.green);
+            return (
+              <g
+                onClick={() => solarNode && onSelectNode(solarNode)}
+                onMouseEnter={() => setHoveredNode({ id: solarNode?.nodeId || 'SOLAR', label: 'Rooftop Solar PV' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="24"
+                  y="304"
+                  width="228"
+                  height="110"
+                  rx="8"
+                  fill={solarStyle.fill}
+                  stroke={solarStyle.stroke}
+                  strokeWidth={solarStyle.strokeWidth}
+                />
+                <rect
+                  x="38"
+                  y="314"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="42" y="318" width="14" height="14">
+                  <Sun size={14} color={sldPalette.green} />
+                </foreignObject>
+                <text x="68" y="324" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  Rooftop Solar PV
+                </text>
+                <text x="68" y="336" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
+                  1.2 MWp Smart Inverter
+                </text>
 
-            <text x="40" y="364" fill={sldPalette.textMuted} fontSize="9.5">
-              Generation
-            </text>
-            <text x="236" y="364" fill={sldPalette.green} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-              {solarGenKw.toFixed(0)} kW
-            </text>
+                <line x1="38" y1="346" x2="238" y2="346" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="40" y="382" fill={sldPalette.textMuted} fontSize="9.5">
-              Irradiance
-            </text>
-            <text x="236" y="382" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-              {solarTelem?.deviceMetrics?.solarIrradianceWm2 ?? (solarGenKw > 50 ? 820 : 0)} W/m²
-            </text>
+                <text x="38" y="364" fill={sldPalette.textMuted} fontSize="9.5">
+                  Generation
+                </text>
+                <text x="238" y="364" fill={sldPalette.green} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
+                  {solarGenKw.toFixed(0)} kW
+                </text>
 
-            <text x="40" y="400" fill={sldPalette.textMuted} fontSize="9.5">
-              Inverter
-            </text>
-            <text x="236" y="400" fill={sldPalette.blue} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-              IEEE 1547 Mode
-            </text>
-          </g>
+                <text x="38" y="382" fill={sldPalette.textMuted} fontSize="9.5">
+                  Irradiance
+                </text>
+                <text x="238" y="382" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
+                  {solarTelem?.deviceMetrics?.solarIrradianceWm2 ?? (solarGenKw > 50 ? 820 : 0)} W/m²
+                </text>
+
+                <text x="38" y="400" fill={sldPalette.textMuted} fontSize="9.5">
+                  Inverter
+                </text>
+                <text x="238" y="400" fill={sldPalette.blue} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  IEEE 1547 Mode
+                </text>
+              </g>
+            );
+          })()}
 
           {/* 2. BESS BATTERY ENERGY STORAGE NODE (x=440..720, y=304..418) */}
-          <g
-            onClick={() => bessNode && onSelectNode(bessNode)}
-            onMouseEnter={() => setHoveredNodeId(bessNode?.nodeId || 'BESS')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="440"
-              y="304"
-              width="280"
-              height="114"
-              rx="6"
-              fill={selectedNodeId === bessNode?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === bessNode?.nodeId ? sldPalette.purple : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === bessNode?.nodeId ? 2 : 1}
-              filter={selectedNodeId === bessNode?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="454" y="316" width="18" height="18">
-              <BatteryCharging size={16} color={sldPalette.purple} />
-            </foreignObject>
-            <text x="478" y="328" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
-              Substation Support BESS
-            </text>
-            <rect
-              x="634"
-              y="316"
-              width="72"
-              height="16"
-              rx="3"
-              fill={bessKw > 15 ? 'rgba(245, 158, 11, 0.16)' : bessKw < -15 ? 'rgba(34, 211, 238, 0.16)' : 'rgba(148, 163, 184, 0.16)'}
-              stroke={bessKw > 15 ? sldPalette.amberFlow : bessKw < -15 ? sldPalette.cyan : sldPalette.textMuted}
-              strokeWidth="0.8"
-            />
-            <text
-              x="670"
-              y="327"
-              fill={bessKw > 15 ? sldPalette.amber : bessKw < -15 ? sldPalette.cyan : sldPalette.textSecondary}
-              fontSize="8"
-              fontFamily="var(--font-mono)"
-              fontWeight="700"
-              textAnchor="middle"
-            >
-              {bessMode}
-            </text>
+          {(() => {
+            const bessStyle = getNodeVisualState(bessNode?.nodeId, 'BESS', sldPalette.purple);
+            return (
+              <g
+                onClick={() => bessNode && onSelectNode(bessNode)}
+                onMouseEnter={() => setHoveredNode({ id: bessNode?.nodeId || 'BESS', label: 'Substation Support BESS' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="440"
+                  y="304"
+                  width="280"
+                  height="114"
+                  rx="8"
+                  fill={bessStyle.fill}
+                  stroke={bessStyle.stroke}
+                  strokeWidth={bessStyle.strokeWidth}
+                />
+                <rect
+                  x="454"
+                  y="314"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="458" y="318" width="14" height="14">
+                  <BatteryCharging size={14} color={sldPalette.purple} />
+                </foreignObject>
+                <text x="484" y="329" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  Substation Support BESS
+                </text>
+                <rect
+                  x="634"
+                  y="316"
+                  width="72"
+                  height="17"
+                  rx="4"
+                  fill={bessKw > 15 ? 'rgba(245, 158, 11, 0.14)' : bessKw < -15 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(148, 163, 184, 0.14)'}
+                  stroke={bessKw > 15 ? sldPalette.amberFlow : bessKw < -15 ? sldPalette.cyan : sldPalette.textMuted}
+                  strokeWidth="0.8"
+                />
+                <text
+                  x="670"
+                  y="327.5"
+                  fill={bessKw > 15 ? sldPalette.amber : bessKw < -15 ? sldPalette.cyan : sldPalette.textSecondary}
+                  fontSize="8"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="700"
+                  textAnchor="middle"
+                >
+                  {bessMode}
+                </text>
 
-            <text x="456" y="350" fill={sldPalette.textMuted} fontSize="9.5">
-              BESS Power
-            </text>
-            <text
-              x="704"
-              y="350"
-              fill={bessKw > 0 ? sldPalette.amber : bessKw < 0 ? sldPalette.cyan : sldPalette.textSecondary}
-              fontSize="10.5"
-              fontFamily="var(--font-mono)"
-              fontWeight="700"
-              textAnchor="end"
-            >
-              {Math.abs(bessKw).toFixed(0)} kW {bessKw > 0 ? '(Peak Shave)' : bessKw < 0 ? '(Charging)' : ''}
-            </text>
+                <line x1="454" y1="341" x2="706" y2="341" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="456" y="370" fill={sldPalette.textMuted} fontSize="9.5">
-              State of Charge
-            </text>
-            <text x="704" y="370" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" fontWeight="600" textAnchor="end">
-              {bessSoCPct.toFixed(1)}% ({(bessSoCPct * 20).toFixed(0)} kWh)
-            </text>
-            <rect x="456" y="377" width="248" height="7" rx="3.5" fill={sldPalette.socTrack} />
-            <rect
-              x="456"
-              y="377"
-              width={Math.max(4, Math.min(248, 248 * (bessSoCPct / 100)))}
-              height="7"
-              rx="3.5"
-              fill={bessSoCPct < 20 ? '#F43F5E' : bessSoCPct > 85 ? sldPalette.green : sldPalette.blue}
-            />
+                <text x="454" y="357" fill={sldPalette.textMuted} fontSize="9.5">
+                  BESS Power
+                </text>
+                <text
+                  x="706"
+                  y="357"
+                  fill={bessKw > 0 ? sldPalette.amber : bessKw < 0 ? sldPalette.cyan : sldPalette.textSecondary}
+                  fontSize="10.5"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="700"
+                  textAnchor="end"
+                >
+                  {Math.abs(bessKw).toFixed(0)} kW {bessKw > 0 ? '(Peak Shave)' : bessKw < 0 ? '(Charging)' : ''}
+                </text>
 
-            <text x="456" y="403" fill={sldPalette.textMuted} fontSize="9.5">
-              Interlocks
-            </text>
-            <text x="704" y="403" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-              Voltage/Slew OK (OpenADR 2.0b)
-            </text>
-          </g>
+                <text x="454" y="375" fill={sldPalette.textMuted} fontSize="9.5">
+                  State of Charge
+                </text>
+                <text x="706" y="375" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" fontWeight="600" textAnchor="end">
+                  {bessSoCPct.toFixed(1)}% ({(bessSoCPct * 20).toFixed(0)} kWh)
+                </text>
+                <rect x="454" y="382" width="252" height="6" rx="3" fill={sldPalette.socTrack} />
+                <rect
+                  x="454"
+                  y="382"
+                  width={Math.max(4, Math.min(252, 252 * (bessSoCPct / 100)))}
+                  height="6"
+                  rx="3"
+                  fill={bessSoCPct < 20 ? '#F43F5E' : bessSoCPct > 85 ? sldPalette.green : sldPalette.blue}
+                />
+
+                <text x="454" y="405" fill={sldPalette.textMuted} fontSize="9.5">
+                  Interlocks
+                </text>
+                <text x="706" y="405" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  Voltage/Slew OK (OpenADR 2.0b)
+                </text>
+              </g>
+            );
+          })()}
 
           {/* ========================================================================= */}
           {/* SECTION 5: COMMERCIAL LOADS & EV FAST-CHARGING PLAZA                      */}
           {/* ========================================================================= */}
 
           {/* 1. COMMERCIAL RETAIL LOAD NODE (x=24..280, y=486..594) */}
-          <g
-            onClick={() => buildingNodes[0] && onSelectNode(buildingNodes[0])}
-            onMouseEnter={() => setHoveredNodeId(buildingNodes[0]?.nodeId || 'BLD-1')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="24"
-              y="486"
-              width="256"
-              height="108"
-              rx="6"
-              fill={selectedNodeId === buildingNodes[0]?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === buildingNodes[0]?.nodeId ? sldPalette.blue : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === buildingNodes[0]?.nodeId ? 2 : 1}
-              filter={selectedNodeId === buildingNodes[0]?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="38" y="498" width="18" height="18">
-              <Building2 size={16} color={sldPalette.blue} />
-            </foreignObject>
-            <text x="62" y="510" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
-              Commercial Retail Zone
-            </text>
-            <text x="62" y="522" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-              Phoenix Retail &amp; Mall Complex
-            </text>
+          {(() => {
+            const b1Style = getNodeVisualState(buildingNodes[0]?.nodeId, 'BLD-1', sldPalette.blue);
+            return (
+              <g
+                onClick={() => buildingNodes[0] && onSelectNode(buildingNodes[0])}
+                onMouseEnter={() => setHoveredNode({ id: buildingNodes[0]?.nodeId || 'BLD-1', label: 'Commercial Retail Zone' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="24"
+                  y="486"
+                  width="256"
+                  height="108"
+                  rx="8"
+                  fill={b1Style.fill}
+                  stroke={b1Style.stroke}
+                  strokeWidth={b1Style.strokeWidth}
+                />
+                <rect
+                  x="38"
+                  y="496"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="42" y="500" width="14" height="14">
+                  <Building2 size={14} color={sldPalette.blue} />
+                </foreignObject>
+                <text x="68" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  Commercial Retail Zone
+                </text>
+                <text x="68" y="518" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
+                  Phoenix Retail &amp; Mall Complex
+                </text>
 
-            <text x="40" y="544" fill={sldPalette.textMuted} fontSize="9.5">
-              Active Demand
-            </text>
-            <text x="264" y="544" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-              {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.45 : 2450).toFixed(0)} kW
-            </text>
+                <line x1="38" y1="528" x2="266" y2="528" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="40" y="562" fill={sldPalette.textMuted} fontSize="9.5">
-              Contract Demand
-            </text>
-            <text x="264" y="562" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-              2,500 kW Limit
-            </text>
+                <text x="38" y="545" fill={sldPalette.textMuted} fontSize="9.5">
+                  Active Demand
+                </text>
+                <text x="266" y="545" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
+                  {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.45 : 2450).toFixed(0)} kW
+                </text>
 
-            <text x="40" y="580" fill={sldPalette.textMuted} fontSize="9.5">
-              Power Factor
-            </text>
-            <text x="264" y="580" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-              0.98 Lag
-            </text>
-          </g>
+                <text x="38" y="563" fill={sldPalette.textMuted} fontSize="9.5">
+                  Contract Demand
+                </text>
+                <text x="266" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
+                  2,500 kW Limit
+                </text>
+
+                <text x="38" y="581" fill={sldPalette.textMuted} fontSize="9.5">
+                  Power Factor
+                </text>
+                <text x="266" y="581" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  0.98 Lag
+                </text>
+              </g>
+            );
+          })()}
 
           {/* 2. COMMERCIAL ENTERPRISE LOAD NODE (x=308..564, y=486..594) */}
-          <g
-            onClick={() => buildingNodes[1] && onSelectNode(buildingNodes[1])}
-            onMouseEnter={() => setHoveredNodeId(buildingNodes[1]?.nodeId || 'BLD-2')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="308"
-              y="486"
-              width="256"
-              height="108"
-              rx="6"
-              fill={selectedNodeId === buildingNodes[1]?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === buildingNodes[1]?.nodeId ? sldPalette.blue : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === buildingNodes[1]?.nodeId ? 2 : 1}
-              filter={selectedNodeId === buildingNodes[1]?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="322" y="498" width="18" height="18">
-              <Building2 size={16} color={sldPalette.blue} />
-            </foreignObject>
-            <text x="346" y="510" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
-              Commercial Enterprise
-            </text>
-            <text x="346" y="522" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-              Solitaire Business Tech Hub
-            </text>
+          {(() => {
+            const b2Style = getNodeVisualState(buildingNodes[1]?.nodeId, 'BLD-2', sldPalette.blue);
+            return (
+              <g
+                onClick={() => buildingNodes[1] && onSelectNode(buildingNodes[1])}
+                onMouseEnter={() => setHoveredNode({ id: buildingNodes[1]?.nodeId || 'BLD-2', label: 'Commercial Enterprise' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="308"
+                  y="486"
+                  width="256"
+                  height="108"
+                  rx="8"
+                  fill={b2Style.fill}
+                  stroke={b2Style.stroke}
+                  strokeWidth={b2Style.strokeWidth}
+                />
+                <rect
+                  x="322"
+                  y="496"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="326" y="500" width="14" height="14">
+                  <Building2 size={14} color={sldPalette.blue} />
+                </foreignObject>
+                <text x="352" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  Commercial Enterprise
+                </text>
+                <text x="352" y="518" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
+                  Solitaire Business Tech Hub
+                </text>
 
-            <text x="324" y="544" fill={sldPalette.textMuted} fontSize="9.5">
-              Active Demand
-            </text>
-            <text x="548" y="544" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-              {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.35 : 1820).toFixed(0)} kW
-            </text>
+                <line x1="322" y1="528" x2="550" y2="528" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="324" y="562" fill={sldPalette.textMuted} fontSize="9.5">
-              Contract Demand
-            </text>
-            <text x="548" y="562" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-              3,000 kW Limit
-            </text>
+                <text x="322" y="545" fill={sldPalette.textMuted} fontSize="9.5">
+                  Active Demand
+                </text>
+                <text x="550" y="545" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
+                  {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.35 : 1820).toFixed(0)} kW
+                </text>
 
-            <text x="324" y="580" fill={sldPalette.textMuted} fontSize="9.5">
-              Power Factor
-            </text>
-            <text x="548" y="580" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-              0.99 Lag
-            </text>
-          </g>
+                <text x="322" y="563" fill={sldPalette.textMuted} fontSize="9.5">
+                  Contract Demand
+                </text>
+                <text x="550" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
+                  3,000 kW Limit
+                </text>
+
+                <text x="322" y="581" fill={sldPalette.textMuted} fontSize="9.5">
+                  Power Factor
+                </text>
+                <text x="550" y="581" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  0.99 Lag
+                </text>
+              </g>
+            );
+          })()}
 
           {/* 3. EV FAST-CHARGING PLAZA NODE (x=592..848, y=486..594) */}
-          <g
-            onClick={() => evNode && onSelectNode(evNode)}
-            onMouseEnter={() => setHoveredNodeId(evNode?.nodeId || 'EV')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="592"
-              y="486"
-              width="256"
-              height="108"
-              rx="6"
-              fill={selectedNodeId === evNode?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === evNode?.nodeId ? sldPalette.purpleIcon : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === evNode?.nodeId ? 2 : 1}
-              filter={selectedNodeId === evNode?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="606" y="498" width="18" height="18">
-              <Car size={16} color={sldPalette.purpleIcon} />
-            </foreignObject>
-            <text x="630" y="510" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
-              EV DC Fast Plaza
-            </text>
-            <text x="630" y="522" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-              12 Plugs (60 kW DC Fast)
-            </text>
+          {(() => {
+            const evStyle = getNodeVisualState(evNode?.nodeId, 'EV', sldPalette.purpleIcon);
+            return (
+              <g
+                onClick={() => evNode && onSelectNode(evNode)}
+                onMouseEnter={() => setHoveredNode({ id: evNode?.nodeId || 'EV', label: 'EV DC Fast Plaza' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="592"
+                  y="486"
+                  width="256"
+                  height="108"
+                  rx="8"
+                  fill={evStyle.fill}
+                  stroke={evStyle.stroke}
+                  strokeWidth={evStyle.strokeWidth}
+                />
+                <rect
+                  x="606"
+                  y="496"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="610" y="500" width="14" height="14">
+                  <Car size={14} color={sldPalette.purpleIcon} />
+                </foreignObject>
+                <text x="636" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  EV DC Fast Plaza
+                </text>
+                <text x="636" y="518" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
+                  12 Plugs (60 kW DC Fast)
+                </text>
 
-            <text x="608" y="544" fill={sldPalette.textMuted} fontSize="9.5">
-              Charging Load
-            </text>
-            <text x="832" y="544" fill={sldPalette.purple} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-              {evLoadKw.toFixed(0)} kW
-            </text>
+                <line x1="606" y1="528" x2="834" y2="528" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="608" y="562" fill={sldPalette.textMuted} fontSize="9.5">
-              Active Plugs
-            </text>
-            <text x="832" y="562" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-              {Math.min(12, Math.max(1, Math.round(evLoadKw / 50.0)))} / 12 Vehicles
-            </text>
+                <text x="606" y="545" fill={sldPalette.textMuted} fontSize="9.5">
+                  Charging Load
+                </text>
+                <text x="834" y="545" fill={sldPalette.purple} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
+                  {evLoadKw.toFixed(0)} kW
+                </text>
 
-            <text x="608" y="580" fill={sldPalette.textMuted} fontSize="9.5">
-              Protocol
-            </text>
-            <text x="832" y="580" fill={sldPalette.blue} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-              OCPP 2.0.1 Smart
-            </text>
-          </g>
+                <text x="606" y="563" fill={sldPalette.textMuted} fontSize="9.5">
+                  Active Plugs
+                </text>
+                <text x="834" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
+                  {Math.min(12, Math.max(1, Math.round(evLoadKw / 50.0)))} / 12 Vehicles
+                </text>
+
+                <text x="606" y="581" fill={sldPalette.textMuted} fontSize="9.5">
+                  Protocol
+                </text>
+                <text x="834" y="581" fill={sldPalette.blue} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  OCPP 2.0.1 Smart
+                </text>
+              </g>
+            );
+          })()}
 
           {/* 4. COMMERCIAL HOSPITALITY LOAD NODE (x=876..1136, y=486..594) */}
-          <g
-            onClick={() => buildingNodes[2] && onSelectNode(buildingNodes[2])}
-            onMouseEnter={() => setHoveredNodeId(buildingNodes[2]?.nodeId || 'BLD-3')}
-            onMouseLeave={() => setHoveredNodeId(null)}
-            style={{ cursor: 'pointer' }}
-          >
-            <rect
-              x="876"
-              y="486"
-              width="260"
-              height="108"
-              rx="6"
-              fill={selectedNodeId === buildingNodes[2]?.nodeId ? sldPalette.nodeSelectedFill : sldPalette.nodeFill}
-              stroke={selectedNodeId === buildingNodes[2]?.nodeId ? sldPalette.blue : sldPalette.nodeStroke}
-              strokeWidth={selectedNodeId === buildingNodes[2]?.nodeId ? 2 : 1}
-              filter={selectedNodeId === buildingNodes[2]?.nodeId ? 'url(#sld-glow)' : undefined}
-            />
-            <foreignObject x="890" y="498" width="18" height="18">
-              <Building2 size={16} color={sldPalette.blue} />
-            </foreignObject>
-            <text x="914" y="510" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
-              Hospitality Zone
-            </text>
-            <text x="914" y="522" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-              Hyatt Regency Complex
-            </text>
+          {(() => {
+            const b3Style = getNodeVisualState(buildingNodes[2]?.nodeId, 'BLD-3', sldPalette.blue);
+            return (
+              <g
+                onClick={() => buildingNodes[2] && onSelectNode(buildingNodes[2])}
+                onMouseEnter={() => setHoveredNode({ id: buildingNodes[2]?.nodeId || 'BLD-3', label: 'Hospitality Zone' })}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={{ cursor: 'pointer' }}
+              >
+                <rect
+                  x="876"
+                  y="486"
+                  width="260"
+                  height="108"
+                  rx="8"
+                  fill={b3Style.fill}
+                  stroke={b3Style.stroke}
+                  strokeWidth={b3Style.strokeWidth}
+                />
+                <rect
+                  x="890"
+                  y="496"
+                  width="22"
+                  height="22"
+                  rx="5"
+                  fill={sldPalette.iconChipBg}
+                  stroke={sldPalette.iconChipBorder}
+                  strokeWidth="1"
+                />
+                <foreignObject x="894" y="500" width="14" height="14">
+                  <Building2 size={14} color={sldPalette.blue} />
+                </foreignObject>
+                <text x="920" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
+                  Hospitality Zone
+                </text>
+                <text x="920" y="518" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
+                  Hyatt Regency Complex
+                </text>
 
-            <text x="892" y="544" fill={sldPalette.textMuted} fontSize="9.5">
-              Active Demand
-            </text>
-            <text x="1120" y="544" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-              {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.20 : 1380).toFixed(0)} kW
-            </text>
+                <line x1="890" y1="528" x2="1122" y2="528" stroke={sldPalette.nodeDivider} strokeWidth="1" />
 
-            <text x="892" y="562" fill={sldPalette.textMuted} fontSize="9.5">
-              Contract Demand
-            </text>
-            <text x="1120" y="562" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-              1,600 kW Limit
-            </text>
+                <text x="890" y="545" fill={sldPalette.textMuted} fontSize="9.5">
+                  Active Demand
+                </text>
+                <text x="1122" y="545" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
+                  {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.20 : 1380).toFixed(0)} kW
+                </text>
 
-            <text x="892" y="580" fill={sldPalette.textMuted} fontSize="9.5">
-              Power Factor
-            </text>
-            <text x="1120" y="580" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-              0.97 Lag
-            </text>
-          </g>
+                <text x="890" y="563" fill={sldPalette.textMuted} fontSize="9.5">
+                  Contract Demand
+                </text>
+                <text x="1122" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
+                  1,600 kW Limit
+                </text>
+
+                <text x="890" y="581" fill={sldPalette.textMuted} fontSize="9.5">
+                  Power Factor
+                </text>
+                <text x="1122" y="581" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  0.97 Lag
+                </text>
+              </g>
+            );
+          })()}
         </svg>
       </div>
 
-      {/* Canvas Bottom Legend & Quick Guidance Strip */}
+      {/* Canvas Bottom Legend (Fixed Single-Row Layout - Never Shifts on Node Hover) */}
       <div
         style={{
           display: 'flex',
@@ -1100,7 +1349,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: '12px',
-          padding: '10px 18px',
+          padding: '9px 16px',
           borderTop: `1px solid ${sldPalette.border}`,
           background: sldPalette.surfaceFooter,
           fontSize: '11px',
@@ -1108,68 +1357,61 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
         }}
       >
         {/* Dynamic Energy Flow Color Legend */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600, color: sldPalette.textSecondary }}>
             <Activity size={13} color={sldPalette.blue} />
             <span>Dynamic Flow Vectors:</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#818CF8' }} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#60A5FA' }} />
             <span>Grid Import</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#34D399' }} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#10B981' }} />
             <span>Solar Generation</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#FBBF24' }} />
             <span>BESS Discharge</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#22D3EE' }} />
             <span>BESS Charge</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#38BDF8' }} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#3B82F6' }} />
             <span>Commercial Load</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#C084FC' }} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#A78BFA' }} />
             <span>EV Fast Charging</span>
           </span>
         </div>
 
-        {/* Hover Inspection Callout */}
-        {hoveredNodeId && (
-          <div style={{ color: sldPalette.blue, fontSize: '11px', fontFamily: 'var(--font-mono)' }}>
-            Inspecting: {hoveredNodeId} (Click node to lock telemetry)
-          </div>
-        )}
-
         {/* Feeder Thermal Loading Scale */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600, color: sldPalette.textSecondary }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px', fontWeight: 600, color: sldPalette.textSecondary, whiteSpace: 'nowrap' }}>
             <Flame size={13} color={sldPalette.amberFlow} />
             <span>Feeder Ampacity:</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: '#10B981' }} />
             <span>&lt; 70% Nominal</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: '#F59E0B' }} />
             <span>70-85% Warning</span>
           </span>
 
-          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: '#F43F5E' }} />
             <span>&ge; 85% Overload</span>
           </span>

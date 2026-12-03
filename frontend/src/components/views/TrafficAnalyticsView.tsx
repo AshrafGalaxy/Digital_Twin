@@ -10,7 +10,8 @@ import {
   Radio,
   Clock,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  ChevronDown
 } from 'lucide-react';
 import { RoadSegmentAsset, EntityCurrentState, SourceMode, SPaTState, IntersectionAsset } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
@@ -199,61 +200,48 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       {/* Segment Selector & Policy Standard Bar */}
       <div className="analytics-filter-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <Filter size={16} className="text-muted" />
-          <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-            Selected Road Segment:
+          <Filter size={15} className="text-muted" aria-hidden="true" />
+          <span className="analytics-filter-label">
+            Selected Road Segment
           </span>
-          <select
-            className="analytics-select"
-            aria-label="Selected Road Segment"
-            value={selectedSegmentId}
-            onChange={(e) => setSelectedSegmentId(e.target.value)}
-          >
-            {roadSegments.map(seg => (
-              <option key={seg.id} value={seg.id}>
-                {seg.name} ({seg.direction}, {seg.lanes} lanes)
-              </option>
-            ))}
-          </select>
+          <div className="analytics-select-wrap">
+            <select
+              className="analytics-select"
+              aria-label="Selected Road Segment"
+              value={selectedSegmentId}
+              onChange={(e) => setSelectedSegmentId(e.target.value)}
+            >
+              {roadSegments.map(seg => (
+                <option key={seg.id} value={seg.id}>
+                  {seg.name} ({seg.direction}, {seg.lanes} lanes)
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
+          </div>
         </div>
 
         {/* Policy Standard Toggle */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Sliders size={14} className="text-muted" />
-            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-              LOS Standard {loadingLos ? '(evaluating...)' : ''}:
+            <Sliders size={14} className="text-muted" aria-hidden="true" />
+            <span className="analytics-filter-muted">
+              LOS Standard {loadingLos ? '(evaluating...)' : ''}
             </span>
           </div>
-          <div style={{ display: 'flex', gap: '4px', background: 'var(--bg-surface-elevated)', padding: '2px', borderRadius: '4px' }}>
+          <div className="analytics-mode-switch" role="group" aria-label="LOS Capacity Standard">
             <button
+              type="button"
+              className={`analytics-mode-btn ${policyStandard === 'INDO_HCM' ? 'active' : ''}`}
               onClick={() => setPolicyStandard('INDO_HCM')}
-              style={{
-                border: 'none',
-                background: policyStandard === 'INDO_HCM' ? 'rgba(45, 212, 191, 0.2)' : 'transparent',
-                color: policyStandard === 'INDO_HCM' ? '#2DD4BF' : 'var(--color-text-muted)',
-                fontWeight: policyStandard === 'INDO_HCM' ? 600 : 400,
-                fontSize: '11px',
-                padding: '4px 8px',
-                borderRadius: '3px',
-                cursor: 'pointer'
-              }}
               title="Indian Highway Capacity Manual (IRC:106 dual criteria)"
             >
               Indo-HCM (IRC:106)
             </button>
             <button
+              type="button"
+              className={`analytics-mode-btn ${policyStandard === 'US_HCM_6TH' ? 'active' : ''}`}
               onClick={() => setPolicyStandard('US_HCM_6TH')}
-              style={{
-                border: 'none',
-                background: policyStandard === 'US_HCM_6TH' ? 'rgba(45, 212, 191, 0.2)' : 'transparent',
-                color: policyStandard === 'US_HCM_6TH' ? '#2DD4BF' : 'var(--color-text-muted)',
-                fontWeight: policyStandard === 'US_HCM_6TH' ? 600 : 400,
-                fontSize: '11px',
-                padding: '4px 8px',
-                borderRadius: '3px',
-                cursor: 'pointer'
-              }}
               title="US Highway Capacity Manual 6th Edition"
             >
               US HCM 6th Ed
@@ -261,7 +249,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
           </div>
 
           <div className="analytics-meta-pill">
-            <Layers size={14} className="text-muted" />
+            <Layers size={13} className="text-muted" aria-hidden="true" />
             <span>Speed Limit: {selectedSegment?.speedLimitKmh || 45} km/h</span>
           </div>
         </div>
@@ -280,14 +268,15 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             padding: '12px 16px',
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
-            borderRadius: 'var(--radius-sm)',
-            marginTop: '12px'
+            borderRadius: 'var(--radius-md)'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Activity size={18} color="#2DD4BF" />
+          <div className="analytics-card-title-group">
+            <span className="analytics-heading-icon" aria-hidden="true">
+              <Activity size={14} />
+            </span>
             <div>
-              <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <span className="analytics-banner-kicker">
                 Corridor Aggregate Condition ({policyStandard === 'INDO_HCM' ? 'IRC:106' : 'US HCM'})
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', flexWrap: 'wrap' }}>
@@ -329,61 +318,47 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       )}
 
       {/* Real-Time Signal Phase and Timing (SPaT) Controller Monitor */}
-      <div className="analytics-card" style={{ marginTop: '12px' }}>
+      <div className="analytics-card">
         <div className="analytics-card-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Radio size={18} color="#10B981" />
+          <div className="analytics-card-title-group">
+            <span className="analytics-heading-icon" aria-hidden="true">
+              <Radio size={14} />
+            </span>
             <span className="card-title">Real-Time Signal Phase and Timing (SPaT) Controller Monitor</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {/* Intersection Selector */}
-            <select
-              aria-label="Selected Intersection Controller"
-              style={{
-                background: 'var(--bg-surface-elevated)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--color-text)',
-                fontSize: '11px',
-                padding: '4px 8px',
-                borderRadius: '4px'
-              }}
-              value={selectedIntersectionId}
-              onChange={(e) => setSelectedIntersectionId(e.target.value)}
-            >
-              {intersections.length > 0 ? (
-                intersections.map((int) => (
-                  <option key={int.id} value={int.id}>
-                    {int.name} ({int.id.split(':').pop()})
-                  </option>
-                ))
-              ) : (
-                <>
-                  <option value="urn:ngsi-ld:Intersection:PUNE:INT-VN-01">Intersection 01 (INT-VN-01)</option>
-                  <option value="urn:ngsi-ld:Intersection:PUNE:INT-SN-01">Intersection 02 (INT-SN-01)</option>
-                </>
-              )}
-            </select>
+            <div className="analytics-select-wrap">
+              <select
+                className="analytics-select analytics-select-compact"
+                aria-label="Selected Intersection Controller"
+                value={selectedIntersectionId}
+                onChange={(e) => setSelectedIntersectionId(e.target.value)}
+              >
+                {intersections.length > 0 ? (
+                  intersections.map((int) => (
+                    <option key={int.id} value={int.id}>
+                      {int.name} ({int.id.split(':').pop()})
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="urn:ngsi-ld:Intersection:PUNE:INT-VN-01">Intersection 01 (INT-VN-01)</option>
+                    <option value="urn:ngsi-ld:Intersection:PUNE:INT-SN-01">Intersection 02 (INT-SN-01)</option>
+                  </>
+                )}
+              </select>
+              <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
+            </div>
 
             <button
               type="button"
+              className="analytics-action-btn"
               onClick={() => setShowWebsterModal(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                background: 'rgba(59, 130, 246, 0.15)',
-                border: '1px solid rgba(59, 130, 246, 0.4)',
-                color: '#60A5FA',
-                fontSize: '11px',
-                fontWeight: 600,
-                padding: '4px 8px',
-                borderRadius: '4px',
-                cursor: 'pointer'
-              }}
               title="Inspect Webster optimal cycle time and green splits"
             >
-              <Sliders size={12} />
-              Webster Plan
+              <Sliders size={12} aria-hidden="true" />
+              <span>Webster Plan</span>
             </button>
 
             {/* Freshness SLA Badge */}
@@ -395,7 +370,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
                   gap: '4px',
                   fontSize: '11px',
                   fontWeight: 600,
-                  padding: '3px 8px',
+                  padding: '4px 9px',
                   borderRadius: '12px',
                   border: `1px solid ${
                     spatData.freshnessStatus === 'VALID'
@@ -419,9 +394,9 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
                 }}
               >
                 {spatData.freshnessStatus === 'VALID' ? (
-                  <CheckCircle2 size={12} />
+                  <CheckCircle2 size={12} aria-hidden="true" />
                 ) : (
-                  <AlertTriangle size={12} />
+                  <AlertTriangle size={12} aria-hidden="true" />
                 )}
                 SLA: {spatData.freshnessStatus} ({spatData.freshnessSeconds.toFixed(1)}s)
               </span>
@@ -430,141 +405,76 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
         </div>
 
         {spatData ? (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: '12px',
-            alignItems: 'center',
-            padding: '8px 0'
-          }}>
+          <div className="spat-metrics-grid">
             {/* Visual Signal Aspect */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '10px 14px',
-              background: 'var(--bg-surface-elevated)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-color)'
-            }}>
-              {/* 3 Aspect Signal Head */}
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '5px',
-                background: '#0F172A',
-                padding: '6px',
-                borderRadius: '12px',
-                border: '2px solid #334155'
-              }}>
-                <div style={{
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  background: spatData.phaseColor === 'RED' ? '#EF4444' : '#475569',
-                  boxShadow: spatData.phaseColor === 'RED' ? '0 0 8px #EF4444' : 'none',
-                  transition: 'background 0.2s ease'
-                }} />
-                <div style={{
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  background: spatData.phaseColor === 'YELLOW' || spatData.phaseColor === 'FLASHING_YELLOW' ? '#F59E0B' : '#475569',
-                  boxShadow: spatData.phaseColor === 'YELLOW' ? '0 0 8px #F59E0B' : 'none',
-                  transition: 'background 0.2s ease'
-                }} />
-                <div style={{
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  background: spatData.phaseColor === 'GREEN' ? '#10B981' : '#475569',
-                  boxShadow: spatData.phaseColor === 'GREEN' ? '0 0 8px #10B981' : 'none',
-                  transition: 'background 0.2s ease'
-                }} />
+            <div className="spat-metric-tile">
+              <div className="spat-signal-housing" aria-hidden="true">
+                <div
+                  className={`spat-lamp ${spatData.phaseColor === 'RED' ? 'lamp-red' : ''}`}
+                />
+                <div
+                  className={`spat-lamp ${spatData.phaseColor === 'YELLOW' || spatData.phaseColor === 'FLASHING_YELLOW' ? 'lamp-yellow' : ''}`}
+                />
+                <div
+                  className={`spat-lamp ${spatData.phaseColor === 'GREEN' ? 'lamp-green' : ''}`}
+                />
               </div>
 
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
-                  Active Aspect
-                </div>
-                <div style={{
-                  fontSize: '15px',
-                  fontWeight: 700,
-                  color: spatData.phaseColor === 'GREEN' ? '#10B981' : spatData.phaseColor === 'YELLOW' ? '#F59E0B' : '#EF4444',
-                  marginTop: '2px'
-                }}>
-                  {spatData.phaseColor}
-                </div>
-                <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                  Phase {spatData.activePhase}
+              <div className="spat-metric-body">
+                <span className="spat-metric-label">Active Aspect</span>
+                <div className="spat-metric-inline">
+                  <span
+                    className="spat-metric-value"
+                    style={{
+                      color: spatData.phaseColor === 'GREEN' ? '#10B981' : spatData.phaseColor === 'YELLOW' || spatData.phaseColor === 'FLASHING_YELLOW' ? '#F59E0B' : '#EF4444'
+                    }}
+                  >
+                    {spatData.phaseColor}
+                  </span>
+                  <span className="spat-phase-pill">Phase {spatData.activePhase}</span>
                 </div>
               </div>
             </div>
 
             {/* Active Stage Name */}
-            <div style={{
-              padding: '10px 14px',
-              background: 'var(--bg-surface-elevated)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-color)'
-            }}>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
-                Controlled Movement
-              </div>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)', marginTop: '2px' }}>
-                {spatData.activePhaseName}
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                Controller: {spatData.controllerMode}
+            <div className="spat-metric-tile">
+              <div className="spat-metric-body">
+                <span className="spat-metric-label">Controlled Movement</span>
+                <div className="spat-metric-inline">
+                  <span className="spat-metric-title" title={spatData.activePhaseName}>
+                    {spatData.activePhaseName}
+                  </span>
+                  <span className="spat-phase-pill">{spatData.controllerMode}</span>
+                </div>
               </div>
             </div>
 
             {/* Countdown Timer */}
-            <div style={{
-              padding: '10px 14px',
-              background: 'var(--bg-surface-elevated)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-color)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px'
-            }}>
-              <Clock size={20} color="#2DD4BF" />
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
-                  Stage Countdown
-                </div>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: '#2DD4BF', marginTop: '1px' }}>
-                  {spatData.timeToNextPhaseSec.toFixed(1)} <small style={{ fontSize: '12px', fontWeight: 400 }}>sec</small>
-                </div>
+            <div className="spat-metric-tile">
+              <Clock size={16} color="#2DD4BF" style={{ flexShrink: 0 }} aria-hidden="true" />
+              <div className="spat-metric-body">
+                <span className="spat-metric-label">Stage Countdown</span>
+                <span className="spat-metric-countdown font-mono">
+                  {spatData.timeToNextPhaseSec.toFixed(1)} <small>sec</small>
+                </span>
               </div>
             </div>
 
             {/* Cycle Progress */}
-            <div style={{
-              padding: '10px 14px',
-              background: 'var(--bg-surface-elevated)',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-color)'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                <span>CYCLE ELAPSED</span>
-                <span>{spatData.elapsedCycleSec.toFixed(0)}s / {spatData.cycleLengthSec}s</span>
+            <div className="spat-metric-tile spat-cycle-tile">
+              <div className="spat-cycle-header">
+                <span className="spat-metric-label">Cycle Elapsed</span>
+                <span className="spat-cycle-readout font-mono">
+                  {spatData.elapsedCycleSec.toFixed(0)}s / {spatData.cycleLengthSec}s
+                </span>
               </div>
-              <div style={{
-                width: '100%',
-                height: '6px',
-                background: '#334155',
-                borderRadius: '3px',
-                marginTop: '6px',
-                overflow: 'hidden'
-              }}>
-                <div style={{
-                  width: `${Math.min(100, Math.max(0, (spatData.elapsedCycleSec / spatData.cycleLengthSec) * 100))}%`,
-                  height: '100%',
-                  background: '#2DD4BF',
-                  transition: 'width 0.5s ease'
-                }} />
+              <div className="spat-cycle-track">
+                <div
+                  className="spat-cycle-fill"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, (spatData.elapsedCycleSec / spatData.cycleLengthSec) * 100))}%`
+                  }}
+                />
               </div>
             </div>
           </div>
@@ -576,34 +486,41 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       </div>
 
       {/* Main Grid: Forecast & Overview */}
-      <div className="analytics-grid-two-col" style={{ marginTop: '12px' }}>
+      <div className="analytics-grid-two-col">
         {/* Left Column: Current State & Forecast Panel */}
         <div className="analytics-card">
           <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Car size={18} color="#2DD4BF" />
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <Car size={14} />
+              </span>
               <span className="card-title">Live State & Predictive Inference</span>
             </div>
-            <span className="provenance-badge badge-predicted">PREDICTED</span>
+            <span className={`provenance-badge badge-${sourceMode.toLowerCase()}`}>
+              {sourceMode}
+            </span>
           </div>
 
-          <div className="quick-metrics-row" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+          <div className="quick-metrics-row traffic-kpi-grid">
             <div className="metric-box">
               <span className="metric-box-label">Observed Speed</span>
               <span className="metric-box-val" style={{ color: currentSpeed < 20 ? '#EF4444' : '#10B981' }}>
-                {currentSpeed.toFixed(1)} <small>km/h</small>
+                {currentSpeed.toFixed(1)}
+                <small>km/h</small>
               </span>
             </div>
             <div className="metric-box">
               <span className="metric-box-label">Flow Rate</span>
               <span className="metric-box-val">
-                {canonicalRecord?.flowVehHr ?? currentFlow} <small>vph</small>
+                {Math.round(Number(canonicalRecord?.flowVehHr ?? currentFlow))}
+                <small>vph</small>
               </span>
             </div>
             <div className="metric-box">
               <span className="metric-box-label">Density</span>
               <span className="metric-box-val">
-                {activeDensity.toFixed(1)} <small>k</small>
+                {activeDensity.toFixed(1)}
+                <small>veh/km</small>
               </span>
             </div>
             <div className="metric-box">
@@ -621,15 +538,12 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
           </div>
 
           {/* Operational Condition Description */}
-          <div style={{
-            fontSize: '12px',
-            color: 'var(--color-text-secondary)',
-            background: 'var(--bg-surface-elevated)',
-            padding: '8px 12px',
-            borderRadius: 'var(--radius-sm)',
-            borderLeft: `3px solid ${activeLosGrade === 'F' || activeLosGrade === 'E' ? '#EF4444' : activeLosGrade === 'D' || activeLosGrade === 'C' ? '#F59E0B' : '#10B981'}`,
-            marginBottom: '12px'
-          }}>
+          <div
+            className="analytics-condition-box"
+            style={{
+              borderLeftColor: activeLosGrade === 'F' || activeLosGrade === 'E' ? '#EF4444' : activeLosGrade === 'D' || activeLosGrade === 'C' ? '#F59E0B' : '#10B981'
+            }}
+          >
             <strong style={{ color: 'var(--color-text)' }}>Operational State:</strong> {activeCondition}
           </div>
 
@@ -648,27 +562,29 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
         {/* Right Column: Corridor Congestion Rankings Table */}
         <div className="analytics-card">
           <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <TrendingUp size={18} color="#F59E0B" />
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <TrendingUp size={14} />
+              </span>
               <span className="card-title">Corridor Segment Health & Rankings</span>
             </div>
-            <span className="text-muted" style={{ fontSize: '12px' }}>
+            <span className="analytics-meta-pill">
               {policyStandard === 'INDO_HCM' ? 'Ranked by V/C (IRC:106)' : 'Ranked by V/C (US HCM)'}
             </span>
           </div>
 
-          <div className="table-responsive">
+          <div className="table-responsive analytics-table-frame">
             <table className="analytics-table">
               <thead>
                 <tr>
                   <th>Segment</th>
                   <th>Dir</th>
-                  <th>Speed</th>
-                  <th>Flow</th>
-                  <th>V/C</th>
-                  <th>Density</th>
-                  <th>LOS</th>
-                  <th>Action</th>
+                  <th className="num-col">Speed</th>
+                  <th className="num-col">Flow</th>
+                  <th className="num-col">V/C</th>
+                  <th className="num-col">Density</th>
+                  <th className="center-col">LOS</th>
+                  <th className="center-col">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -679,54 +595,61 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
                     </td>
                   </tr>
                 )}
-                {rankedSegments.map(seg => (
-                  <tr
-                    key={seg.id}
-                    className={seg.id === selectedSegmentId ? 'row-selected' : ''}
-                    onClick={() => setSelectedSegmentId(seg.id)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{seg.name}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{seg.id.split(':').pop()}</div>
-                    </td>
-                    <td>
-                      <span className="dir-tag">{seg.direction}</span>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 700, color: seg.speed < 20 ? '#EF4444' : seg.speed < 32 ? '#F59E0B' : '#10B981' }}>
-                        {seg.speed.toFixed(1)} km/h
-                      </span>
-                    </td>
-                    <td>
-                      <span style={{ fontSize: '12px' }}>{Math.round(seg.flow)} vph</span>
-                    </td>
-                    <td>
-                      <span style={{ fontWeight: 600, color: seg.vc > 0.85 ? '#EF4444' : seg.vc > 0.70 ? '#F59E0B' : '#10B981' }}>
-                        {seg.vc.toFixed(2)}
-                      </span>
-                    </td>
-                    <td>
-                      <span style={{ fontSize: '12px' }}>{seg.density.toFixed(1)} k</span>
-                    </td>
-                    <td>
-                      <span className={`los-badge los-${seg.los.toLowerCase()}`}>
-                        {seg.los}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="btn-select-sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedSegmentId(seg.id);
-                        }}
-                      >
-                        Inspect
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {rankedSegments.map(seg => {
+                  const isSelected = seg.id === selectedSegmentId;
+                  return (
+                    <tr
+                      key={seg.id}
+                      className={isSelected ? 'row-selected' : ''}
+                      onClick={() => setSelectedSegmentId(seg.id)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <td>
+                        <div className="analytics-seg-name">{seg.name}</div>
+                        <div className="analytics-seg-id font-mono">{seg.id.split(':').pop()}</div>
+                      </td>
+                      <td>
+                        <span className="dir-tag">{seg.direction}</span>
+                      </td>
+                      <td className="num-col">
+                        <span style={{ fontWeight: 700, color: seg.speed < 20 ? '#EF4444' : seg.speed < 32 ? '#F59E0B' : '#10B981' }}>
+                          {seg.speed.toFixed(1)}
+                        </span>{' '}
+                        <span className="table-unit">km/h</span>
+                      </td>
+                      <td className="num-col">
+                        <span>{Math.round(seg.flow)}</span>{' '}
+                        <span className="table-unit">vph</span>
+                      </td>
+                      <td className="num-col">
+                        <span style={{ fontWeight: 600, color: seg.vc > 0.85 ? '#EF4444' : seg.vc > 0.70 ? '#F59E0B' : '#10B981' }}>
+                          {seg.vc.toFixed(2)}
+                        </span>
+                      </td>
+                      <td className="num-col">
+                        <span>{seg.density.toFixed(1)}</span>{' '}
+                        <span className="table-unit">k</span>
+                      </td>
+                      <td className="center-col">
+                        <span className={`los-badge los-${seg.los.toLowerCase()}`}>
+                          {seg.los}
+                        </span>
+                      </td>
+                      <td className="center-col">
+                        <button
+                          type="button"
+                          className={`btn-select-sm ${isSelected ? 'active' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSegmentId(seg.id);
+                          }}
+                        >
+                          {isSelected ? 'Active' : 'Inspect'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -254,7 +254,7 @@ describe('TransitStopCrowdLayer', () => {
 });
 
 describe('MapOperationsView Layer Toggles', () => {
-  it('renders Signal Heads, Lane Queues, and Transit Stops toggles cleanly', () => {
+  it('keeps the top bar compact and toggles Signal Heads, Lane Queues, and Transit Stops inside Layers popover', () => {
     render(
       <MapOperationsView
         studyAreaGeoJson={null}
@@ -265,6 +265,15 @@ describe('MapOperationsView Layer Toggles', () => {
         onSelectEntity={vi.fn()}
       />
     );
+
+    const layersTrigger = screen.getByRole('button', { name: /Layers/i });
+    expect(layersTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /Signal Heads/i })).not.toBeInTheDocument();
+
+    fireEvent.click(layersTrigger);
+    expect(layersTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('radio', { name: /Streets/i })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /Satellite/i })).toHaveAttribute('aria-checked', 'false');
 
     const signalBtn = screen.getByRole('button', { name: /Signal Heads/i });
     const queueBtn = screen.getByRole('button', { name: /Lane Queues/i });

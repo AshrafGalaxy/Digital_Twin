@@ -20,6 +20,7 @@ export const ViewLoadingFallback: React.FC<ViewLoadingFallbackProps> = ({ label 
         height: '100%',
         minHeight: '260px',
         padding: 'var(--space-6, 24px)',
+        background: 'var(--color-bg)',
         boxSizing: 'border-box'
       }}
     >
