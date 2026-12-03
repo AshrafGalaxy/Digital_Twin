@@ -19,24 +19,33 @@ import {
 } from '../../types/twin';
 import { FeatureAttributionMiniChart } from './FeatureAttributionMiniChart';
 import { AuthorizeAdvisoryModal } from './AuthorizeAdvisoryModal';
+import {
+  formatAuditNotes,
+  formatScenarioUrnText,
+  parseSuggestedAction
+} from '../../utils/advisoryFormatting';
 
 interface AdvisoryCardProps {
   advisory: AdvisoryRecommendation;
   initialReviewerName?: string;
+  inModal?: boolean;
   onNavigateToEntity?: (entityId: string) => void;
   onNavigateToScenarios?: () => void;
   onAdvisoryUpdated?: () => void;
+  onRequestAuthorize?: (advisory: AdvisoryRecommendation) => void;
 }
 
 export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
   advisory,
   initialReviewerName,
+  inModal = false,
   onNavigateToEntity,
   onNavigateToScenarios,
-  onAdvisoryUpdated
+  onAdvisoryUpdated,
+  onRequestAuthorize
 }) => {
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
-  const [showAuditDrawer, setShowAuditDrawer] = useState<boolean>(false);
+  const [showAuditDrawer, setShowAuditDrawer] = useState<boolean>(Boolean(inModal));
 
   const getSeverityBadgeClass = (severity: RecommendationSeverity) => {
     switch (severity) {
@@ -71,15 +80,16 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
     }
   };
 
+  const parsedAction = parseSuggestedAction(advisory.suggestedAction);
+  const formattedTitle = formatScenarioUrnText(advisory.title);
+  const formattedDescription = formatScenarioUrnText(advisory.description);
+  const shortTargetEntity = formatScenarioUrnText(advisory.targetEntityId) || 'N/A';
+
   return (
-    <div className="advisory-card" style={{
-      background: 'var(--color-surface, #09090B)',
-      border: '1px solid var(--color-border, #16171B)',
-      borderRadius: 'var(--radius-lg, 12px)',
-      padding: '20px',
-      marginBottom: '16px',
-      boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)'
-    }}>
+    <div
+      className={inModal ? 'advisory-dossier-stack' : 'advisory-card analytics-card'}
+      style={inModal ? undefined : { gap: '10px' }}
+    >
       {/* Header Bar */}
       <div className="advisory-card-header" style={{
         display: 'flex',
@@ -87,7 +97,8 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
         justifyContent: 'space-between',
         flexWrap: 'wrap',
         gap: '8px',
-        marginBottom: '12px'
+        paddingBottom: '8px',
+        borderBottom: '1px solid var(--border-color)'
       }}>
         <div className="advisory-badges-left" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span className={`domain-pill domain-${(advisory.domain || 'traffic').toLowerCase()}`}>
@@ -99,9 +110,11 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
           <span className={`advisory-status-pill ${getStatusBadgeClass(advisory.status)}`}>
             {(advisory.status || 'ACTIVE').replace('_', ' ')}
           </span>
-          <span className="rec-id-tag font-mono" style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-            {advisory.recommendationId}
-          </span>
+          {!inModal && (
+            <span className="rec-id-tag font-mono" style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+              {advisory.recommendationId}
+            </span>
+          )}
         </div>
 
         <span className="rec-timestamp" style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)' }}>
@@ -110,57 +123,60 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       </div>
 
       {/* Advisory Title & Context */}
-      <h3 className="advisory-card-title" style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text)' }}>
-        {advisory.title}
-      </h3>
-      <p className="advisory-card-desc" style={{ fontSize: '12px', color: 'var(--color-text-secondary, #C9D1D9)', lineHeight: 1.5, margin: '0 0 14px 0' }}>
-        {advisory.description}
-      </p>
+      <div>
+        {!inModal && (
+          <h3 className="advisory-card-title" style={{ fontSize: '14.5px', fontWeight: 700, margin: '0 0 4px 0', color: 'var(--color-text)' }}>
+            {formattedTitle}
+          </h3>
+        )}
+        <p className="advisory-card-desc" style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)', lineHeight: 1.5, margin: 0 }}>
+          {formattedDescription}
+        </p>
+      </div>
 
       {/* Proposed Parameter Change Delta Box (if present) */}
       {advisory.proposedChange && (
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid var(--color-border-strong, #222329)',
-          borderRadius: 'var(--radius-md, 8px)',
-          padding: '12px 14px',
-          marginBottom: '14px'
+          background: 'var(--color-surface-subtle)',
+          border: '1px solid var(--border-color)',
+          borderRadius: 'var(--radius-sm)',
+          padding: '10px 12px'
         }}>
-          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--color-text-secondary)' }}>
+          <span style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--color-text-muted)' }}>
             Proposed Controller Adjustment
           </span>
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: '12px',
-            marginTop: '8px',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+            gap: '10px',
+            marginTop: '6px',
             fontSize: '12px'
           }}>
             <div>
-              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Parameter:</span>
+              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Parameter</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--color-text)' }}>
                 {advisory.proposedChange.parameter}
                 {advisory.proposedChange.phaseId != null && ` (Phase ${advisory.proposedChange.phaseId})`}
               </span>
             </div>
             <div>
-              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Current Baseline:</span>
+              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Baseline</span>
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text-secondary)' }}>
                 {advisory.proposedChange.currentValue.toFixed(1)} {advisory.proposedChange.unit}
               </span>
             </div>
             <div>
-              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Recommended Split:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: '#3FB950' }}>
+              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Recommended</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--color-success)' }}>
                 {advisory.proposedChange.recommendedValue.toFixed(1)} {advisory.proposedChange.unit}
               </span>
             </div>
             <div>
-              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Delta:</span>
+              <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-muted)' }}>Delta</span>
               <span style={{
                 fontFamily: 'var(--font-mono)',
                 fontWeight: 700,
-                color: advisory.proposedChange.recommendedValue >= advisory.proposedChange.currentValue ? '#58A6FF' : '#FF7B72'
+                color: advisory.proposedChange.recommendedValue >= advisory.proposedChange.currentValue ? 'var(--color-primary)' : 'var(--color-danger)'
               }}>
                 {advisory.proposedChange.recommendedValue >= advisory.proposedChange.currentValue ? '+' : ''}
                 {(advisory.proposedChange.recommendedValue - advisory.proposedChange.currentValue).toFixed(1)} {advisory.proposedChange.unit}
@@ -174,30 +190,30 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       {advisory.predictedImpact && (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '10px',
-          marginBottom: '14px'
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '8px'
         }}>
           {/* Delay Saved */}
           <div style={{
-            background: 'rgba(47, 129, 247, 0.08)',
-            border: '1px solid rgba(47, 129, 247, 0.25)',
-            borderRadius: 'var(--radius-md, 8px)',
-            padding: '10px 12px'
+            background: 'var(--color-primary-subtle)',
+            border: '1px solid rgba(59, 130, 246, 0.28)',
+            borderRadius: 'var(--radius-sm)',
+            padding: '8px 10px'
           }}>
-            <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#58A6FF', textTransform: 'uppercase' }}>
+            <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--color-primary)', textTransform: 'uppercase' }}>
               Projected Delay Impact
             </span>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginTop: '4px' }}>
-              <span style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginTop: '3px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '15px', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
                 {advisory.predictedImpact.delayDeltaPct.toFixed(1)}%
               </span>
               {advisory.predictedImpact.delayDeltaCI && advisory.predictedImpact.delayDeltaCI.length === 2 && (
                 <span style={{
                   fontSize: '10px',
                   fontFamily: 'var(--font-mono)',
-                  color: '#8B949E',
-                  background: 'rgba(255, 255, 255, 0.06)',
+                  color: 'var(--color-text-muted)',
+                  background: 'var(--color-surface)',
+                  border: '1px solid var(--border-color)',
                   padding: '1px 5px',
                   borderRadius: '4px'
                 }}>
@@ -209,15 +225,15 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
 
           {advisory.predictedImpact.queueDeltaMeters != null && (
           <div style={{
-            background: 'rgba(63, 185, 80, 0.08)',
-            border: '1px solid rgba(63, 185, 80, 0.25)',
-            borderRadius: 'var(--radius-md, 8px)',
-            padding: '10px 12px'
+            background: 'var(--color-success-subtle)',
+            border: '1px solid rgba(34, 197, 94, 0.28)',
+            borderRadius: 'var(--radius-sm)',
+            padding: '8px 10px'
           }}>
-            <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#3FB950', textTransform: 'uppercase' }}>
+            <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--color-success)', textTransform: 'uppercase' }}>
               Queue Reduction
             </span>
-            <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '4px' }}>
+            <div style={{ fontSize: '15px', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '3px' }}>
               {advisory.predictedImpact.queueDeltaMeters.toFixed(1)} m
             </div>
           </div>
@@ -225,15 +241,15 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
 
           {advisory.predictedImpact.fuelSavedLitersPerHr != null && (
           <div style={{
-            background: 'rgba(210, 153, 34, 0.08)',
-            border: '1px solid rgba(210, 153, 34, 0.25)',
-            borderRadius: 'var(--radius-md, 8px)',
-            padding: '10px 12px'
+            background: 'var(--color-warning-subtle)',
+            border: '1px solid rgba(234, 179, 8, 0.28)',
+            borderRadius: 'var(--radius-sm)',
+            padding: '8px 10px'
           }}>
-            <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#D29922', textTransform: 'uppercase' }}>
+            <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: 'var(--color-warning)', textTransform: 'uppercase' }}>
               Fuel Burn Savings
             </span>
-            <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '4px' }}>
+            <div style={{ fontSize: '15px', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '3px' }}>
               {advisory.predictedImpact.fuelSavedLitersPerHr.toFixed(1)} L/hr
             </div>
           </div>
@@ -261,25 +277,25 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
             fontSize: '11px'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <CheckCircle2 size={13} color={advisory.safetyChecklist.pedestrianPhaseSafe ? '#3FB950' : '#F85149'} />
+              <CheckCircle2 size={13} color={advisory.safetyChecklist.pedestrianPhaseSafe ? 'var(--color-success)' : 'var(--color-danger)'} />
               <span style={{ color: 'var(--color-text-secondary)' }}>
                 Pedestrian Walk Phase Preserved (&ge; 14s)
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <CheckCircle2 size={13} color={advisory.safetyChecklist.maxWaitThresholdSafe ? '#3FB950' : '#F85149'} />
+              <CheckCircle2 size={13} color={advisory.safetyChecklist.maxWaitThresholdSafe ? 'var(--color-success)' : 'var(--color-danger)'} />
               <span style={{ color: 'var(--color-text-secondary)' }}>
                 Max Cross-Street Wait Bounded (&lt; 90s)
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <CheckCircle2 size={13} color={advisory.safetyChecklist.emergencyPreemptionClear ? '#3FB950' : '#F85149'} />
+              <CheckCircle2 size={13} color={advisory.safetyChecklist.emergencyPreemptionClear ? 'var(--color-success)' : 'var(--color-danger)'} />
               <span style={{ color: 'var(--color-text-secondary)' }}>
                 Emergency Preemption Clear
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <CheckCircle2 size={13} color={advisory.safetyChecklist.minGreenSatisfied ? '#3FB950' : '#F85149'} />
+              <CheckCircle2 size={13} color={advisory.safetyChecklist.minGreenSatisfied ? 'var(--color-success)' : 'var(--color-danger)'} />
               <span style={{ color: 'var(--color-text-secondary)' }}>
                 Minimum Green Satisfied
               </span>
@@ -296,12 +312,10 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       {/* Operational Dispatch Order Banner (if already authorized) */}
       {advisory.dispatchOrderId && (
         <div style={{
-          background: 'rgba(63, 185, 80, 0.08)',
-          border: '1px solid rgba(63, 185, 80, 0.3)',
-          borderRadius: 'var(--radius-md, 8px)',
-          padding: '10px 14px',
-          marginTop: '14px',
-          marginBottom: '14px',
+          background: 'var(--color-success-subtle)',
+          border: '1px solid rgba(34, 197, 94, 0.35)',
+          borderRadius: 'var(--radius-sm)',
+          padding: '10px 12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -309,8 +323,8 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
           gap: '8px'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FileCheck size={16} color="#3FB950" />
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#3FB950' }}>
+            <FileCheck size={15} color="var(--color-success)" />
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-success)' }}>
               Municipal Dispatch Order Issued:
             </span>
             <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '12px', color: 'var(--color-text)' }}>
@@ -318,7 +332,7 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
             </span>
           </div>
           {advisory.tamperEvidentHash && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', color: '#58A6FF', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
               <Hash size={11} />
               <span>SHA-256: {advisory.tamperEvidentHash.substring(0, 12)}...</span>
             </div>
@@ -327,85 +341,97 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       )}
 
       {/* Traceable Rule Evidence Box */}
-      <div className="advisory-evidence-box" style={{ marginTop: '14px' }}>
-        <div className="evidence-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-          <span className="evidence-title" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text-secondary)' }}>
-            Traceable Telemetry Evidence
-          </span>
-          <span className={`provenance-tag prov-${(advisory.evidence?.sourceMode || 'LIVE').toLowerCase()}`}>
+      <div className="advisory-evidence-box">
+        <div className="evidence-header">
+          <span className="evidence-title">Traceable Telemetry Evidence</span>
+          <span className={`provenance-badge compact badge-${(advisory.evidence?.sourceMode || 'LIVE').toLowerCase()}`}>
             {advisory.evidence?.sourceMode || 'LIVE'}
           </span>
         </div>
-        <div className="evidence-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px', fontSize: '11px' }}>
-          <div className="evidence-item">
-            <span className="ev-label">Target Entity:</span>
-            <span className="ev-val font-mono">{(advisory.targetEntityId || '').split(':').pop() || advisory.targetEntityId || 'N/A'}</span>
+        <div className="advisory-evidence-grid">
+          <div className="evidence-cell">
+            <span className="ev-label">Target Entity</span>
+            <span className="ev-val font-mono" title={advisory.targetEntityId || undefined}>
+              {shortTargetEntity}
+            </span>
           </div>
-          <div className="evidence-item">
-            <span className="ev-label">Trigger Rule:</span>
+          <div className="evidence-cell">
+            <span className="ev-label">Trigger Rule</span>
             <span className="ev-val font-mono">{advisory.triggerRule || 'N/A'}</span>
           </div>
-          <div className="evidence-item">
-            <span className="ev-label">Trigger Value:</span>
-            <span className="ev-val font-bold">
+          <div className="evidence-cell">
+            <span className="ev-label">Trigger Value</span>
+            <span className="ev-val font-mono">
               {advisory.evidence?.observedOrPredictedValue != null
                 ? Number(advisory.evidence.observedOrPredictedValue).toFixed(1)
                 : '--'}{' '}
-              {advisory.evidence?.unit || ''}{' '}
+              {advisory.evidence?.unit || ''}
               {advisory.evidence?.threshold != null && (
-                <>(Thresh: {Number(advisory.evidence.threshold).toFixed(1)})</>
+                <span className="ev-thresh">
+                  {' '}(Thresh: {Number(advisory.evidence.threshold).toFixed(1)})
+                </span>
               )}
             </span>
           </div>
-          {advisory.evidence?.confidenceScore != null && (
-            <div className="evidence-item">
-              <span className="ev-label">Confidence:</span>
-              <span className="ev-val">{(Number(advisory.evidence.confidenceScore) * 100).toFixed(0)}%</span>
+          <div className="evidence-cell">
+            <span className="ev-label">Confidence</span>
+            <span className="ev-val font-mono">
+              {advisory.evidence?.confidenceScore != null
+                ? `${(Number(advisory.evidence.confidenceScore) * 100).toFixed(0)}%`
+                : 'N/A'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Suggested Action Callout */}
+      <div className="suggested-action-callout">
+        <div className="action-icon"><Lightbulb size={15} color="var(--color-primary)" /></div>
+        <div className="action-content">
+          <span className="action-heading">Suggested Advisory Intervention</span>
+          <p className="action-text">{parsedAction.summaryText}</p>
+          {parsedAction.params.length > 0 && (
+            <div className="action-param-chips">
+              {parsedAction.params.map((param) => (
+                <span key={param.label} className="action-param-chip">
+                  <span className="action-param-chip-label">{param.label}:</span>{' '}
+                  <span className="action-param-chip-val">{param.value}</span>
+                </span>
+              ))}
             </div>
           )}
         </div>
       </div>
 
-      {/* Suggested Action Callout */}
-      <div className="suggested-action-callout" style={{ marginTop: '12px' }}>
-        <div className="action-icon"><Lightbulb size={16} color="var(--color-primary)" /></div>
-        <div className="action-content">
-          <span className="action-heading">Suggested Advisory Intervention:</span>
-          <p className="action-text">{advisory.suggestedAction}</p>
-        </div>
-      </div>
-
       {/* Actions Toolbar */}
+      {!inModal && (
       <div className="advisory-actions-bar" style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: '10px',
-        marginTop: '16px',
-        paddingTop: '12px',
-        borderTop: '1px solid var(--color-border, #16171B)'
+        gap: '8px',
+        paddingTop: '10px',
+        borderTop: '1px solid var(--border-color)'
       }}>
         <div className="action-btns-left" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {onNavigateToEntity && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="analytics-action-btn analytics-action-btn-neutral"
               onClick={() => onNavigateToEntity(advisory.targetEntityId)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             >
-              <MapPin size={13} />
+              <MapPin size={12} />
               <span>Inspect on Map</span>
             </button>
           )}
           {advisory.domain === 'TRAFFIC' && onNavigateToScenarios && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="analytics-action-btn analytics-action-btn-neutral"
               onClick={onNavigateToScenarios}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
             >
-              <FlaskConical size={13} />
+              <FlaskConical size={12} />
               <span>Test in Scenario Studio</span>
             </button>
           )}
@@ -414,68 +440,59 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
         <div className="action-btns-right" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="analytics-action-btn analytics-action-btn-neutral"
             onClick={() => setShowAuditDrawer(!showAuditDrawer)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
-            <History size={13} />
+            <History size={12} />
             <span>Audit Log ({(advisory.auditTrail || []).length})</span>
             {showAuditDrawer ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
 
           <button
             type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => setShowAuthModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            className="analytics-action-btn analytics-action-btn-primary"
+            onClick={() => {
+              if (onRequestAuthorize) {
+                onRequestAuthorize(advisory);
+              } else {
+                setShowAuthModal(true);
+              }
+            }}
           >
-            <ShieldCheck size={14} />
+            <ShieldCheck size={13} />
             <span>{advisory.status === 'ACKNOWLEDGED' ? 'Re-Issue Work Order' : 'Authorize / Dispatch Order'}</span>
           </button>
         </div>
       </div>
+      )}
 
       {/* Audit Trail Drawer */}
       {showAuditDrawer && (
-        <div className="audit-trail-panel" style={{
-          marginTop: '14px',
-          background: 'var(--color-surface-subtle)',
-          border: '1px solid var(--color-border-strong)',
-          borderRadius: 'var(--radius-md, 8px)',
-          padding: '14px'
-        }}>
-          <h4 className="audit-title" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-text-secondary)', margin: '0 0 10px 0' }}>
-            Chronological Audit History & Municipal Decisions
+        <div className="audit-trail-panel">
+          <h4 className="audit-title">
+            Chronological Audit History &amp; Municipal Decisions
           </h4>
-          <div className="audit-timeline" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div className="audit-timeline">
             {(advisory.auditTrail || []).map((entry, idx) => (
-              <div key={idx} className="audit-entry" style={{
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: '6px',
-                padding: '8px 10px',
-                fontSize: '11px'
-              }}>
-                <div className="audit-meta" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                  <span className="audit-time font-mono" style={{ color: 'var(--color-text-muted)' }}>
+              <div key={idx} className="audit-entry">
+                <div className="audit-meta">
+                  <span className="audit-time font-mono">
                     {new Date(entry.timestamp).toLocaleString()}
                   </span>
-                  <span className="audit-reviewer" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
-                    {entry.reviewer}
-                  </span>
+                  <span className="audit-reviewer">{entry.reviewer}</span>
                 </div>
-                <div className="audit-transition" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span className="status-badge-sm" style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--color-surface-subtle)', color: 'var(--color-text)' }}>
+                <div className="audit-transition">
+                  <span className="feeder-status-chip compact chip-neutral">
                     {entry.previousStatus}
                   </span>
-                  <span className="arrow" style={{ color: 'var(--color-text-muted)' }}>&rarr;</span>
-                  <span className="status-badge-sm" style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)' }}>
+                  <span className="audit-arrow">-&gt;</span>
+                  <span className="feeder-status-chip compact chip-accent">
                     {entry.newStatus}
                   </span>
                 </div>
                 {entry.notes && (
-                  <p className="audit-notes" style={{ margin: '4px 0 0 0', color: 'var(--color-text-secondary)', fontStyle: 'italic' }}>
-                    "{entry.notes}"
+                  <p className="audit-notes">
+                    {formatAuditNotes(entry.notes)}
                   </p>
                 )}
               </div>

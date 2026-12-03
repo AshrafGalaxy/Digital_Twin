@@ -3,6 +3,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Download,
   Printer,
   Copy,
@@ -20,6 +21,8 @@ import {
   RecommendationStatus
 } from '../../types/twin';
 import { authorizeAdvisory, loginMunicipalUser } from '../../services/api';
+import { formatScenarioUrnText, parseSuggestedAction } from '../../utils/advisoryFormatting';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
 interface AuthorizeAdvisoryModalProps {
   advisory: AdvisoryRecommendation;
@@ -140,493 +143,421 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
     window.print();
   };
 
+  const parsedAction = parseSuggestedAction(advisory.suggestedAction);
+  const shortTargetEntity = formatScenarioUrnText(advisory.targetEntityId) || 'N/A';
+
   return (
-    <div className="modal-backdrop" style={{
-      position: 'fixed',
-      inset: 0,
-      background: 'rgba(0, 0, 0, 0.82)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1050,
-      padding: '16px'
-    }}>
-      <div className="modal-container" style={{
-        background: 'var(--color-surface, #09090B)',
-        border: '1px solid var(--color-border-strong, #222329)',
-        borderRadius: 'var(--radius-lg, 12px)',
-        width: '100%',
-        maxWidth: '720px',
-        maxHeight: '92vh',
-        overflowY: 'auto',
-        boxShadow: '0 20px 40px rgba(0, 0, 0, 0.65)',
-        display: 'flex',
-        flexDirection: 'column'
-      }}>
+    <div className="modal-backdrop">
+      <div className="authorize-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="authorize-modal-heading">
         {/* Modal Header */}
-        <div style={{
-          padding: '18px 24px',
-          borderBottom: '1px solid var(--color-border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'var(--color-surface-subtle)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              background: 'rgba(47, 129, 247, 0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <ShieldCheck size={18} color="var(--color-primary, #2F81F7)" />
+        <div className="authorize-modal-header">
+          <div className="authorize-modal-title-group">
+            <div className="authorize-modal-icon-badge" aria-hidden="true">
+              <ShieldCheck size={17} />
             </div>
-            <div>
-              <h2 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}>
+            <div style={{ minWidth: 0 }}>
+              <h2
+                id="authorize-modal-heading"
+                style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}
+              >
                 {issuedOrder ? 'Municipal Dispatch Order Issued' : 'Dual-Control Operator Authorization Workflow'}
               </h2>
-              <span style={{ fontSize: '11px', color: 'var(--color-text-secondary, #C9D1D9)' }}>
-                {advisory.recommendationId} : {(advisory.targetEntityId || '').split(':').pop()}
+              <span style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                {advisory.recommendationId} | {shortTargetEntity}
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn-link"
-            onClick={onClose}
-            style={{ color: 'var(--color-text-muted)', cursor: 'pointer', padding: '4px' }}
-            aria-label="Close dialog"
-          >
-            <X size={18} />
-          </button>
+          <div className="authorize-modal-header-actions">
+            <CaveatNoticePill
+              label="Governance Policy"
+              title="Mandatory Non-Actuation Governance"
+              message="The platform is strictly read-only decision support. Authorizing generates an immutable dispatch work order requiring dual-officer verification and a cryptographic SHA-256 hash. No physical actuator signal is emitted; field implementation requires offline authorization outside the platform."
+            />
+            <button
+              type="button"
+              className="authorize-modal-close-btn"
+              onClick={onClose}
+              aria-label="Close dialog"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
-        {/* Modal Body */}
-        <div style={{ padding: '20px 24px' }}>
-          {/* Non-Actuation Disclaimer Banner */}
-          <div style={{
-            background: 'rgba(210, 153, 34, 0.08)',
-            border: '1px solid rgba(210, 153, 34, 0.3)',
-            borderRadius: 'var(--radius-md, 8px)',
-            padding: '12px 14px',
-            marginBottom: '18px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '10px'
-          }}>
-            <AlertTriangle size={18} color="#D29922" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div style={{ fontSize: '12px', color: 'var(--color-text)', lineHeight: '1.5' }}>
-              <strong>Mandatory Non-Actuation Governance:</strong> The digital twin platform is strictly read-only decision support. Authorizing this recommendation generates an immutable dispatch work order requiring dual-officer credentials and producing a cryptographic SHA-256 hash. No physical actuator signal is emitted. Field implementation requires offline authorization outside the platform.
-            </div>
-          </div>
-
-          {error && (
-            <div style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.35)',
-              borderRadius: 'var(--radius-md, 8px)',
-              padding: '10px 14px',
-              marginBottom: '16px',
-              fontSize: '12px',
-              color: 'var(--color-danger)'
-            }}>
-              {error}
-            </div>
-          )}
-
-          {!issuedOrder ? (
-            /* Authorization Form */
-            <form onSubmit={handleSubmit}>
-              {/* Dual Control Section Header */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                marginBottom: '12px',
-                paddingBottom: '6px',
-                borderBottom: '1px solid var(--color-border, #16171B)'
-              }}>
-                <Users size={15} color="var(--color-primary, #2F81F7)" />
-                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  Dual-Control Officer Verification Invariant
-                </span>
+        {!issuedOrder ? (
+          /* Authorization Form */
+          <form onSubmit={handleSubmit} className="authorize-modal-form">
+            <div className="authorize-modal-body">
+              {/* Action Proposal Review Card (placed upfront so operators see scope first) */}
+              <div className="authorize-scope-card">
+                <span className="authorize-scope-heading">Work Order Scope Summary</span>
+                <p style={{ fontSize: '12.5px', color: 'var(--color-text)', margin: 0, lineHeight: 1.45 }}>
+                  {parsedAction.summaryText}
+                </p>
+                {parsedAction.params.length > 0 && (
+                  <div className="action-param-chips">
+                    {parsedAction.params.map((p) => (
+                      <span key={p.label} className="action-param-chip">
+                        <span className="action-param-chip-label">{p.label}:</span>{' '}
+                        <span className="action-param-chip-val">{p.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
+              {error && (
+                <div className="provisioning-error-banner" role="alert" style={{ marginBottom: 0 }}>
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
               {/* Officer 1: Primary Initiating Officer */}
-              <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid var(--color-border, #16171B)',
-                borderRadius: 'var(--radius-md, 8px)',
-                padding: '14px',
-                marginBottom: '14px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-                  <UserCheck size={14} color="var(--color-primary, #2F81F7)" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase' }}>
+              <div className="authorize-section-card">
+                <div className="authorize-section-header">
+                  <span className="authorize-section-title">
+                    <UserCheck size={14} color="var(--color-primary)" />
                     1. Primary Initiating Officer (Reviewer)
                   </span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
-                      Officer Name *
+                <div className="form-grid-2col">
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-primary-name" className="form-label">
+                      Officer Name <span className="req-star">*</span>
                     </label>
                     <input
+                      id="auth-primary-name"
                       type="text"
                       required
-                      className="form-input"
+                      className="form-text-input no-icon"
                       value={primaryOfficerName}
                       onChange={(e) => setPrimaryOfficerName(e.target.value)}
-                      placeholder="e.g. Ramesh Kadam"
-                      style={{ width: '100%' }}
+                      placeholder="e.g. A. Sharma"
                     />
                   </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
-                      Dispatcher Badge ID *
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-primary-badge" className="form-label">
+                      Dispatcher Badge ID <span className="req-star">*</span>
                     </label>
                     <input
+                      id="auth-primary-badge"
                       type="text"
                       required
-                      className="form-input"
+                      className="form-text-input no-icon mono-input"
                       value={primaryBadgeId}
                       onChange={(e) => setPrimaryBadgeId(e.target.value)}
                       placeholder="e.g. MCC-OPS-4091"
-                      style={{ width: '100%', fontFamily: 'var(--font-mono)' }}
                     />
                   </div>
                 </div>
-                <div style={{ marginTop: '8px' }}>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
+                <div className="form-field-wrap">
+                  <label htmlFor="auth-primary-dept" className="form-label">
                     Department / Division
                   </label>
                   <input
+                    id="auth-primary-dept"
                     type="text"
-                    className="form-input"
+                    className="form-text-input no-icon"
                     value={primaryDepartment}
                     onChange={(e) => setPrimaryDepartment(e.target.value)}
                     placeholder="e.g. Transportation Operations Division"
-                    style={{ width: '100%' }}
                   />
                 </div>
               </div>
 
               {/* Officer 2: Concurring Secondary Supervisor */}
-              <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid var(--color-border, #16171B)',
-                borderRadius: 'var(--radius-md, 8px)',
-                padding: '14px',
-                marginBottom: '14px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-                  <ShieldCheck size={14} color="#3FB950" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase' }}>
+              <div className="authorize-section-card">
+                <div className="authorize-section-header">
+                  <span className="authorize-section-title">
+                    <ShieldCheck size={14} color="var(--color-success)" />
                     2. Concurring Secondary Supervisor (Approver)
                   </span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
-                      Supervisor Name *
+                <div className="form-grid-2col">
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-concurring-name" className="form-label">
+                      Supervisor Name <span className="req-star">*</span>
                     </label>
                     <input
+                      id="auth-concurring-name"
                       type="text"
                       required
-                      className="form-input"
+                      className="form-text-input no-icon"
                       value={concurringOfficerName}
                       onChange={(e) => setConcurringOfficerName(e.target.value)}
-                      placeholder="e.g. Sunita Deshmukh"
-                      style={{ width: '100%' }}
+                      placeholder="e.g. M. Kulkarni"
                     />
                   </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
-                      Supervisor Badge ID *
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-concurring-badge" className="form-label">
+                      Supervisor Badge ID <span className="req-star">*</span>
                     </label>
                     <input
+                      id="auth-concurring-badge"
                       type="text"
                       required
-                      className="form-input"
+                      className="form-text-input no-icon mono-input"
                       value={concurringBadgeId}
                       onChange={(e) => setConcurringBadgeId(e.target.value)}
                       placeholder="e.g. MCC-SUP-1088"
-                      style={{ width: '100%', fontFamily: 'var(--font-mono)' }}
                     />
                   </div>
                 </div>
-                <div style={{ marginTop: '8px' }}>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
+                <div className="form-field-wrap">
+                  <label htmlFor="auth-concurring-dept" className="form-label">
                     Department / Division
                   </label>
                   <input
+                    id="auth-concurring-dept"
                     type="text"
-                    className="form-input"
+                    className="form-text-input no-icon"
                     value={concurringDepartment}
                     onChange={(e) => setConcurringDepartment(e.target.value)}
                     placeholder="e.g. Municipal Traffic Management Cell"
-                    style={{ width: '100%' }}
                   />
                 </div>
-                <p style={{ margin: '10px 0 8px', fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
-                  The signed-in officer is the primary approver. The concurring officer must sign in with a different municipal account.
+                <p className="authorize-subnote">
+                  The signed-in officer is the primary approver. The concurring officer must authenticate with a separate municipal account.
                 </p>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
-                      Concurring account *
+                <div className="form-grid-2col">
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-concurring-username" className="form-label">
+                      Concurring Account <span className="req-star">*</span>
                     </label>
                     <input
+                      id="auth-concurring-username"
                       type="text"
                       required
                       autoComplete="username"
-                      className="form-input"
+                      className="form-text-input no-icon"
                       value={concurringUsername}
                       onChange={(e) => setConcurringUsername(e.target.value)}
-                      style={{ width: '100%' }}
+                      placeholder="Supervisor username"
                     />
                   </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '4px' }}>
-                      Concurring password *
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-concurring-password" className="form-label">
+                      Concurring Password <span className="req-star">*</span>
                     </label>
                     <input
+                      id="auth-concurring-password"
                       type="password"
                       required
                       autoComplete="current-password"
-                      className="form-input"
+                      className="form-text-input no-icon"
                       value={concurringPassword}
                       onChange={(e) => setConcurringPassword(e.target.value)}
-                      style={{ width: '100%' }}
+                      placeholder="Supervisor password"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Shift and Decision Row */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                    Operating Shift ID *
+              {/* 3. Dispatch Decision & Operational Justification */}
+              <div className="authorize-section-card">
+                <div className="authorize-section-header">
+                  <span className="authorize-section-title">
+                    <Users size={14} color="var(--color-primary)" />
+                    3. Dispatch Decision &amp; Operational Justification
+                  </span>
+                </div>
+                <div className="form-grid-2col">
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-shift-id" className="form-label">
+                      Operating Shift ID <span className="req-star">*</span>
+                    </label>
+                    <input
+                      id="auth-shift-id"
+                      type="text"
+                      required
+                      className="form-text-input no-icon mono-input"
+                      value={shiftId}
+                      onChange={(e) => setShiftId(e.target.value)}
+                      placeholder="e.g. SHIFT-EVENING-B"
+                    />
+                  </div>
+                  <div className="form-field-wrap">
+                    <label htmlFor="auth-decision-select" className="form-label">
+                      Authorization Decision <span className="req-star">*</span>
+                    </label>
+                    <div className="form-select-container">
+                      <select
+                        id="auth-decision-select"
+                        className="form-select-input"
+                        value={decision}
+                        onChange={(e) => setDecision(e.target.value as RecommendationStatus)}
+                      >
+                        <option value="ACKNOWLEDGED">ACKNOWLEDGED (Authorize Dispatch Order)</option>
+                        <option value="UNDER_REVIEW">UNDER REVIEW (Pending Field Observation)</option>
+                        <option value="DISMISSED">DISMISSED (Reject / Operationally Infeasible)</option>
+                      </select>
+                      <ChevronDown size={15} className="select-chevron-icon" aria-hidden="true" />
+                    </div>
+                  </div>
+                </div>
+                <div className="form-field-wrap">
+                  <label htmlFor="auth-operational-notes" className="form-label">
+                    Operational Notes &amp; Field Verification Justification
                   </label>
-                  <input
-                    type="text"
-                    required
-                    className="form-input"
-                    value={shiftId}
-                    onChange={(e) => setShiftId(e.target.value)}
-                    placeholder="e.g. SHIFT-EVENING-B"
-                    style={{ width: '100%', fontFamily: 'var(--font-mono)' }}
+                  <textarea
+                    id="auth-operational-notes"
+                    className="form-textarea-input"
+                    rows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Document observations regarding queued demand, safety compliance, or field coordination..."
                   />
                 </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                    Authorization Decision
-                  </label>
-                  <select
-                    className="form-select"
-                    value={decision}
-                    onChange={(e) => setDecision(e.target.value as RecommendationStatus)}
-                    style={{ width: '100%' }}
-                  >
-                    <option value="ACKNOWLEDGED">ACKNOWLEDGED (Authorize Municipal Dispatch Order)</option>
-                    <option value="UNDER_REVIEW">UNDER_REVIEW (Pending Field Observation)</option>
-                    <option value="DISMISSED">DISMISSED (Rejected / Operational Infeasible)</option>
-                  </select>
-                </div>
               </div>
+            </div>
 
-              <div style={{ marginBottom: '18px' }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                  Operational Notes & Field Verification Justification
-                </label>
-                <textarea
-                  className="form-textarea"
-                  rows={3}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Document observations regarding queued vehicle demand, safety compliance, or coordination with traffic wardens..."
-                  style={{ width: '100%', resize: 'vertical' }}
-                />
-              </div>
-
-              {/* Action Proposal Review Card */}
+            {/* Modal Footer */}
+            <div className="authorize-modal-footer">
+              <button
+                type="button"
+                className="eval-action-btn eval-action-neutral"
+                style={{ height: '34px' }}
+                onClick={onClose}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="eval-action-btn eval-action-primary"
+                style={{ height: '34px' }}
+                disabled={submitting || !primaryBadgeId.trim() || !concurringBadgeId.trim()}
+              >
+                <FileCheck size={14} />
+                <span>{submitting ? 'Generating Cryptographic Order...' : 'Authorize Dual-Control Dispatch Order'}</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          /* Issued Dispatch Order Ticket */
+          <>
+            <div className="authorize-modal-body">
               <div style={{
-                background: 'var(--color-surface-subtle)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md, 8px)',
-                padding: '12px 14px',
-                marginBottom: '20px'
-              }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
-                  Work Order Scope Summary:
-                </span>
-                <p style={{ fontSize: '12px', color: 'var(--color-text)', margin: '4px 0 0' }}>
-                  {advisory.suggestedAction}
-                </p>
-              </div>
-
-              {/* Modal Buttons */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={onClose}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  disabled={submitting || !primaryBadgeId.trim() || !concurringBadgeId.trim()}
-                  style={{ minWidth: '240px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                >
-                  <FileCheck size={15} />
-                  <span>{submitting ? 'Generating Cryptographic Order...' : 'Authorize Dual-Control Dispatch Order'}</span>
-                </button>
-              </div>
-            </form>
-          ) : (
-            /* Issued Dispatch Order Ticket */
-            <div>
-              <div style={{
-                background: 'rgba(63, 185, 80, 0.08)',
-                border: '1px solid rgba(63, 185, 80, 0.3)',
+                background: 'var(--color-success-subtle)',
+                border: '1px solid rgba(34, 197, 94, 0.35)',
                 borderRadius: 'var(--radius-md, 8px)',
                 padding: '14px 16px',
-                marginBottom: '16px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px'
               }}>
-                <CheckCircle2 size={24} color="#3FB950" style={{ flexShrink: 0 }} />
+                <CheckCircle2 size={22} color="var(--color-success)" style={{ flexShrink: 0 }} />
                 <div>
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#3FB950', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Dual-Control Municipal Work Order Issued & Authenticated
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--color-success)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Dual-Control Municipal Work Order Issued &amp; Authenticated
                   </span>
-                  <div style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '17px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '2px' }}>
                     {issuedOrder.dispatchOrderId}
                   </div>
                 </div>
               </div>
 
               {/* SHA-256 Tamper-Evident Hash Box */}
-              <div style={{
-                background: 'var(--color-surface-subtle)',
-                border: '1px solid var(--color-border-strong)',
-                borderRadius: 'var(--radius-md, 8px)',
-                padding: '10px 14px',
-                marginBottom: '16px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div className="authorize-section-card" style={{ padding: '12px 14px', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Hash size={13} color="var(--color-primary)" />
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
                       Cryptographic SHA-256 Audit Hash
                     </span>
                   </div>
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="analytics-action-btn analytics-action-btn-neutral"
                     onClick={handleCopyHash}
-                    style={{ height: '22px', padding: '0 8px', fontSize: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
                   >
-                    {copiedHash ? <Check size={11} color="#3FB950" /> : <Copy size={11} />}
+                    {copiedHash ? <Check size={11} color="var(--color-success)" /> : <Copy size={11} />}
                     <span>{copiedHash ? 'Copied' : 'Copy'}</span>
                   </button>
                 </div>
                 <div style={{
                   fontFamily: 'var(--font-mono)',
                   fontSize: '11px',
-                  color: '#58A6FF',
+                  color: 'var(--color-primary)',
                   wordBreak: 'break-all',
-                  background: 'rgba(47, 129, 247, 0.06)',
-                  padding: '6px 8px',
-                  borderRadius: '4px'
+                  background: 'var(--color-primary-subtle)',
+                  padding: '8px 10px',
+                  borderRadius: 'var(--radius-sm)'
                 }}>
                   {issuedOrder.tamperEvidentHash}
                 </div>
               </div>
 
               {/* Dispatch Details Grid */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '10px',
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid var(--color-border, #16171B)',
-                borderRadius: 'var(--radius-md, 8px)',
-                padding: '12px 14px',
-                fontSize: '12px',
-                marginBottom: '18px'
-              }}>
-                <div>
-                  <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Target Asset:</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>{issuedOrder.targetEntityId}</span>
+              <div className="authorize-section-card" style={{ gap: '10px' }}>
+                <div className="form-grid-2col" style={{ gap: '10px', fontSize: '12px' }}>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Target Asset</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
+                      {formatScenarioUrnText(issuedOrder.targetEntityId)}
+                    </span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Authorized Officers</span>
+                    <span style={{ color: 'var(--color-text)' }}>{issuedOrder.authorizedBy}</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Officer Badge Numbers</span>
+                    <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>{issuedOrder.badgeId}</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Duty Shift</span>
+                    <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>{issuedOrder.shiftId}</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Decision Status</span>
+                    <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>{issuedOrder.decision}</span>
+                  </div>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Issued At</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
+                      {new Date(issuedOrder.issuedAt).toLocaleString()}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Authorized Officers:</span>
-                  <span style={{ color: 'var(--color-text)' }}>{issuedOrder.authorizedBy}</span>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Officer Badge Numbers:</span>
-                  <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>{issuedOrder.badgeId}</span>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Duty Shift:</span>
-                  <span style={{ color: 'var(--color-text)' }}>{issuedOrder.shiftId}</span>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Decision Status:</span>
-                  <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>{issuedOrder.decision}</span>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10px' }}>Issued At:</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
-                    {new Date(issuedOrder.issuedAt).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleDownloadJson}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                  >
-                    <Download size={13} />
-                    <span>Download Ticket (JSON)</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handlePrint}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                  >
-                    <Printer size={13} />
-                    <span>Print Work Order</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={onClose}
-                >
-                  Close & Return
-                </button>
               </div>
             </div>
-          )}
-        </div>
+
+            {/* Ticket Footer */}
+            <div className="authorize-modal-footer" style={{ justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="eval-action-btn eval-action-neutral"
+                  style={{ height: '34px' }}
+                  onClick={handleDownloadJson}
+                >
+                  <Download size={13} />
+                  <span>Download Ticket (JSON)</span>
+                </button>
+                <button
+                  type="button"
+                  className="eval-action-btn eval-action-neutral"
+                  style={{ height: '34px' }}
+                  onClick={handlePrint}
+                >
+                  <Printer size={13} />
+                  <span>Print Work Order</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                className="eval-action-btn eval-action-primary"
+                style={{ height: '34px' }}
+                onClick={onClose}
+              >
+                Close &amp; Return
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -7,15 +7,15 @@ import {
   TrendingDown,
   TrendingUp,
   Cpu,
-  Info,
   History,
   HelpCircle,
-  Sparkles,
+  FilePlus2,
   RefreshCw,
   Check,
   ShieldAlert,
   ArrowRight,
-  X
+  X,
+  ChevronDown
 } from 'lucide-react';
 import { ScenarioTemplate, ScenarioRunResult } from '../../types/twin';
 import {
@@ -24,6 +24,7 @@ import {
   fetchRecentScenarioRuns,
   proposeAdvisoryFromScenarioRun
 } from '../../services/api';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
 export const ScenarioStudioView: React.FC = () => {
   const [templates, setTemplates] = useState<ScenarioTemplate[]>([]);
@@ -253,6 +254,12 @@ export const ScenarioStudioView: React.FC = () => {
 
   const selectedTemplate = templates.find(t => t.id === selectedTemplateId);
 
+  const formatScenarioRunId = (rawId?: string, fallbackIdx?: number): string => {
+    if (!rawId) return `RUN-${(fallbackIdx ?? 0) + 1}`;
+    const tail = rawId.split(':').pop() || rawId;
+    return tail.startsWith('RUN-') ? tail : `RUN-${tail}`;
+  };
+
   return (
     <div className="view-container scenario-studio-view">
       {/* View Header */}
@@ -266,36 +273,26 @@ export const ScenarioStudioView: React.FC = () => {
         <div className="view-header-badges">
           <span className="provenance-badge badge-simulation">SIMULATION ONLY</span>
           <span className="provenance-badge badge-live">SUMO / TRACI PHYSICS</span>
+          <CaveatNoticePill
+            label="Decision Notice"
+            title="Advisory Decision Support Notice"
+            message="All simulation models are mathematical approximations executed under calibrated arterial conditions. Outputs are strictly non-binding evidence and do not actuate physical traffic controllers or signals."
+          />
         </div>
       </div>
 
-      {/* Mandatory Advisory Notice Banner */}
-      <div className="integrity-caveat-banner">
-        <Info size={18} style={{ flexShrink: 0, color: 'var(--color-primary)' }} />
-        <div>
-          <strong>Advisory Decision Support Notice:</strong> All simulation models are mathematical approximations executed under calibrated arterial conditions. Outputs are strictly non-binding evidence and do not actuate physical traffic controllers or signals.
-        </div>
-      </div>
-
-      {/* Main Grid: Controls + Comparative Results */}
-      <div className="analytics-grid-two-col">
-        {/* Left Column: Intervention Configuration Sandbox */}
-        <div className="analytics-card">
-          <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Sliders size={18} color="var(--color-primary)" />
-              <span className="card-title">Intervention Configuration Sandbox</span>
-            </div>
-            <span className="text-muted" style={{ fontSize: '12px' }}>Predefined Safe Parameters</span>
-          </div>
-
-          {/* Template Selector */}
-          <div className="control-group" style={{ marginBottom: '16px' }}>
-            <label className="control-label" htmlFor="template-selector">Approved Intervention Template</label>
+      {/* Variant A Top Simulator Transport Bar */}
+      <div className="simulator-transport-bar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flex: '1 1 320px' }}>
+          <label className="analytics-filter-label" htmlFor="template-selector">
+            Template
+          </label>
+          <div className="analytics-select-wrap" style={{ flex: '1 1 260px', maxWidth: '460px' }}>
             <select
               id="template-selector"
               aria-label="Approved Intervention Template"
-              className="control-select"
+              className="analytics-select"
+              style={{ width: '100%' }}
               value={selectedTemplateId}
               onChange={(e) => handleSelectTemplate(e.target.value)}
             >
@@ -309,19 +306,85 @@ export const ScenarioStudioView: React.FC = () => {
                 <option value="SCEN-INT-01">SCEN-INT-01: Arterial Green Wave Extension (Default)</option>
               )}
             </select>
-            {selectedTemplate && (
-              <div className="template-desc" style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                {selectedTemplate.description}
-              </div>
-            )}
+            <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
           </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <label className="analytics-filter-label" htmlFor="random-seed-input" title="Pairwise reproducibility seed">
+            Seed
+          </label>
+          <input
+            type="number"
+            id="random-seed-input"
+            aria-label="Random Seed Value"
+            min="1"
+            max="999999"
+            value={randomSeed}
+            onChange={(e) => {
+              const val = parseInt(e.target.value, 10);
+              setRandomSeed(isNaN(val) ? 42 : Math.max(1, Math.min(999999, val)));
+            }}
+            className="simulator-seed-input"
+          />
+          <button
+            type="button"
+            className="btn-sim-secondary"
+            onClick={() => setRandomSeed(Math.floor(Math.random() * 900) + 100)}
+            title="Randomize pairwise simulation seed"
+          >
+            <RefreshCw size={12} />
+            <span>Random</span>
+          </button>
+          <button
+            type="button"
+            className="btn-sim-primary"
+            onClick={handleRunSimulation}
+            disabled={isRunning}
+          >
+            {isRunning ? (
+              <>
+                <span className="btn-spinner" />
+                <span>Simulating...</span>
+              </>
+            ) : (
+              <>
+                <Play size={13} />
+                <span>Execute Simulation</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Variant A 38% / 62% Grid */}
+      <div className="simulator-grid-38-62">
+        {/* Left Column: Intervention Parameters & Audit History */}
+        <div className="analytics-card" style={{ gap: '10px' }}>
+          <div className="analytics-card-header" style={{ marginBottom: 0 }}>
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <Sliders size={14} />
+              </span>
+              <span className="card-title">Intervention Parameters</span>
+            </div>
+            <span className="analytics-meta-pill" style={{ height: '24px', fontSize: '11px' }}>
+              SUMO KINEMATICS
+            </span>
+          </div>
+
+          {selectedTemplate?.description && (
+            <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
+              {selectedTemplate.description}
+            </div>
+          )}
 
           {/* Dynamic Control depending on template */}
           {selectedTemplateId === 'SCEN-INT-01' ? (
-            <div className="control-group" style={{ marginBottom: '16px' }}>
+            <div className="simulator-slider-card">
               <div className="slider-label-row">
                 <span className="control-label">Arterial EB Green Extension</span>
-                <span className="slider-value font-mono">+{greenExtension}s ({35 + greenExtension}s Green Split)</span>
+                <span className="slider-value font-mono">+{greenExtension}s ({35 + greenExtension}s split)</span>
               </div>
               <input
                 type="range"
@@ -358,9 +421,9 @@ export const ScenarioStudioView: React.FC = () => {
               </div>
             </div>
           ) : selectedTemplateId === 'SCEN-INT-02' ? (
-            <div className="control-group" style={{ marginBottom: '16px' }}>
+            <div className="simulator-slider-card">
               <div className="slider-label-row">
-                <span className="control-label">Arterial Progression Offset (Chowk 01 ↔ Chowk 02)</span>
+                <span className="control-label">Arterial Progression Offset (INT-01 to INT-02)</span>
                 <span className="slider-value font-mono">{coordinationOffset}s Offset</span>
               </div>
               <input
@@ -398,10 +461,10 @@ export const ScenarioStudioView: React.FC = () => {
               </div>
             </div>
           ) : selectedTemplateId === 'SCEN-TSP-01' ? (
-            <div className="control-group" style={{ marginBottom: '16px' }}>
+            <div className="simulator-slider-card">
               <div className="slider-label-row">
                 <span className="control-label">Max TSP Green Extension Cap</span>
-                <span className="slider-value font-mono">+{Math.min(15, greenExtension)}s TSP Window</span>
+                <span className="slider-value font-mono">+{Math.min(15, greenExtension)}s TSP</span>
               </div>
               <input
                 type="range"
@@ -436,26 +499,26 @@ export const ScenarioStudioView: React.FC = () => {
                   +15s Full TSP
                 </button>
               </div>
-              <span className="control-caption" style={{ display: 'block', marginTop: '6px' }}>
-                Upstream 150m transit loop detection grants green extension (max +15s) or safe red truncation (g_min = 15s).
+              <span className="control-caption">
+                Upstream 150m transit loop grants green extension (max +15s) or safe red truncation (g_min = 15s).
               </span>
             </div>
           ) : (
-            <div className="control-group" style={{ marginBottom: '16px', padding: '12px 14px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm, 6px)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
+            <div className="simulator-slider-card">
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)' }}>
                 Reference Baseline Control Plan
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                Calibrated 4-phase fixed-time control (120s cycle, 35s arterial split). Evaluating nominal performance without dynamic signal intervention.
+              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                Calibrated 4-phase fixed-time control (120s cycle, 35s arterial split). Evaluating nominal performance without dynamic intervention.
               </div>
             </div>
           )}
 
           {/* Slider 2: Demand Multiplier */}
-          <div className="control-group" style={{ marginBottom: '16px' }}>
+          <div className="simulator-slider-card">
             <div className="slider-label-row">
               <span className="control-label">Peak Demand Multiplier</span>
-              <span className="slider-value font-mono">{demandMultiplier.toFixed(2)}x ({(demandMultiplier * 2400).toFixed(0)} veh/hr)</span>
+              <span className="slider-value font-mono">{demandMultiplier.toFixed(2)}x ({(demandMultiplier * 2400).toFixed(0)} vph)</span>
             </div>
             <input
               type="range"
@@ -492,67 +555,14 @@ export const ScenarioStudioView: React.FC = () => {
             </div>
           </div>
 
-          {/* Random Seed */}
-          <div className="control-group" style={{ marginBottom: '20px' }}>
-            <div className="slider-label-row">
-              <span className="control-label">Random Seed (Pairwise Reproducibility)</span>
-              <span className="slider-value font-mono">Seed: {randomSeed}</span>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="number"
-                id="random-seed-input"
-                aria-label="Random Seed Value"
-                min="1"
-                max="999999"
-                value={randomSeed}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  setRandomSeed(isNaN(val) ? 42 : Math.max(1, Math.min(999999, val)));
-                }}
-                className="control-input"
-                style={{ flex: 1 }}
-              />
-              <button
-                type="button"
-                className="preset-pill-btn"
-                style={{ padding: '0 12px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                onClick={() => setRandomSeed(Math.floor(Math.random() * 900) + 100)}
-                title="Randomize Seed"
-              >
-                <RefreshCw size={13} />
-                <span>Random</span>
-              </button>
-            </div>
-            <span className="control-caption" style={{ display: 'block', marginTop: '6px' }}>
-              Identical seeds ensure pairwise mathematical comparability between baseline and intervention.
-            </span>
-          </div>
-
-          {/* Run Button */}
-          <button
-            className="run-scenario-btn"
-            onClick={handleRunSimulation}
-            disabled={isRunning}
-            style={{ width: '100%' }}
-          >
-            {isRunning ? (
-              <>
-                <span className="btn-spinner" />
-                <span>Simulating Corridor Micro-flows...</span>
-              </>
-            ) : (
-              <>
-                <Play size={16} />
-                <span>Execute Comparative SUMO Simulation</span>
-              </>
-            )}
-          </button>
+          <span className="control-caption">
+            Seed {randomSeed} ensures pairwise baseline vs. intervention comparability across identical vehicle arrivals.
+          </span>
 
           {error && (
-            <div className="run-error-box" style={{ marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div className="run-error-box" style={{ justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertTriangle size={16} />
+                <AlertTriangle size={15} />
                 <span>{error}</span>
               </div>
               <button
@@ -568,14 +578,14 @@ export const ScenarioStudioView: React.FC = () => {
 
           {/* Recent Runs History Subpanel */}
           {recentRuns.length > 0 && (
-            <div style={{ marginTop: '24px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-                <History size={14} className="text-muted" />
-                <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-                  Audit Trail of Recent Runs ({recentRuns.length})
+            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                  <History size={13} />
+                  Recent Runs ({recentRuns.length})
                 </span>
               </div>
-              <div className="recent-runs-list" style={{ maxHeight: '150px', overflowY: 'auto' }}>
+              <div className="recent-runs-list" style={{ maxHeight: '168px', overflowY: 'auto' }}>
                 {recentRuns.map((r, idx) => {
                   const isSelected = runResult?.runId === r.runId;
                   const delaySaved = r.deltas?.delay_saved_sec;
@@ -583,36 +593,23 @@ export const ScenarioStudioView: React.FC = () => {
                     <button
                       key={idx}
                       type="button"
-                      className="recent-run-item"
+                      className={`simulator-recent-row ${isSelected ? 'selected' : ''}`}
                       onClick={() => handleSelectRecentRun(r)}
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '7px 10px',
-                        background: isSelected ? 'rgba(47, 129, 247, 0.16)' : 'transparent',
-                        border: 'none',
-                        borderBottom: '1px solid rgba(255,255,255,0.05)',
-                        borderLeft: isSelected ? '3px solid #2F81F7' : '3px solid transparent',
-                        borderRadius: 'var(--radius-sm, 4px)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        transition: 'all 0.15s ease'
-                      }}
-                      title="Click to view comparative simulation KPIs"
+                      title={r.runId ? `Select simulation run ${r.runId}` : 'Click to inspect comparative KPIs'}
                     >
-                      <span className="mono-cell" style={{ fontSize: '11px', color: isSelected ? '#58A6FF' : 'var(--text-main)' }}>
-                        {r.runId ? r.runId.split(':').pop() : `RUN-${idx + 1}`}
+                      <span className="mono-cell" style={{ fontSize: '11.5px', color: isSelected ? 'var(--color-primary)' : 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {formatScenarioRunId(r.runId, idx)}
                       </span>
-                      <span className="provenance-badge badge-simulation" style={{ fontSize: '10px' }}>
+                      <span className="analytics-meta-pill" style={{ height: '20px', fontSize: '10px', padding: '0 6px', width: '100%', justifyContent: 'center' }}>
                         {r.templateId || 'SCEN-INT-01'}
                       </span>
                       <span style={{
                         fontSize: '11px',
-                        color: delaySaved !== undefined ? (delaySaved > 0 ? '#34D399' : delaySaved < 0 ? '#F87171' : 'var(--text-muted)') : '#34D399',
+                        color: delaySaved !== undefined ? (delaySaved > 0 ? 'var(--color-success)' : delaySaved < 0 ? 'var(--color-danger)' : 'var(--text-muted)') : 'var(--color-success)',
                         fontFamily: 'var(--font-mono)',
-                        fontWeight: 600
+                        fontWeight: 600,
+                        textAlign: 'right',
+                        whiteSpace: 'nowrap'
                       }}>
                         {delaySaved !== undefined
                           ? (delaySaved > 0 ? `-${delaySaved}s delay` : delaySaved < 0 ? `+${Math.abs(delaySaved)}s delay` : 'Baseline')
@@ -627,245 +624,260 @@ export const ScenarioStudioView: React.FC = () => {
         </div>
 
         {/* Right Column: Comparative KPI Evaluation */}
-        <div className="analytics-card">
-          <div className="analytics-card-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <CheckCircle2 size={18} color="#10B981" />
+        <div className="analytics-card" style={{ gap: '10px' }}>
+          <div className="analytics-card-header" style={{ marginBottom: 0 }}>
+            <div className="analytics-card-title-group">
+              <span className="analytics-heading-icon" aria-hidden="true">
+                <CheckCircle2 size={14} />
+              </span>
               <span className="card-title">Comparative KPI Evaluation</span>
             </div>
             <span className="provenance-badge badge-simulation">SIMULATION RESULT</span>
           </div>
 
           {runResult ? (
-            <div className="results-content">
+            <div className="results-content" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* Top Verdict Banner */}
-              <div className="verdict-banner">
+              <div className="verdict-banner" style={{ padding: '10px 14px' }}>
                 <div>
-                  <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
                     EVALUATION VERDICT
                   </div>
-                  <div style={{ fontSize: '16px', fontWeight: 700, color: getVerdictColor(runResult.deltas.overall_verdict), marginTop: '2px' }}>
+                  <div style={{ fontSize: '15px', fontWeight: 700, color: getVerdictColor(runResult.deltas.overall_verdict), marginTop: '2px' }}>
                     {runResult.deltas.overall_verdict.replace(/_/g, ' ')}
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-                    SEED / NETWORK
+                  <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                    RUN IDENTIFIER
                   </div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '13px', color: 'var(--text-main)', marginTop: '2px' }}>
-                    {runResult.randomSeed} • v1.0
+                  <div
+                    style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: '12.5px', color: 'var(--color-text)', marginTop: '2px' }}
+                    title={runResult.runId}
+                  >
+                    {formatScenarioRunId(runResult.runId)} | Seed {runResult.randomSeed}
                   </div>
                 </div>
               </div>
 
-              {/* Side-by-Side KPI Cards Table */}
-              <table className="kpi-compare-table">
-                <thead>
-                  <tr>
-                    <th>Key Metric</th>
-                    <th>Baseline (SCEN-BASE-01)</th>
-                    <th>Intervention ({runResult.templateId})</th>
-                    <th>Delta Impact</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* Average Travel Time */}
-                  <tr>
-                    <td>
-                      <div className="metric-row-name">Arterial Travel Time</div>
-                      <div className="metric-row-sub">1.25 km Arterial EB Corridor</div>
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.baseline.kpis.average_travel_time_sec.toFixed(1)} s
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.intervention.kpis.average_travel_time_sec.toFixed(1)} s
-                    </td>
-                    <td>
-                      {renderTravelTimeDelta(runResult.deltas)}
-                    </td>
-                  </tr>
-
-                  {/* Average Delay */}
-                  <tr>
-                    <td>
-                      <div className="metric-row-name">Average Delay</div>
-                      <div className="metric-row-sub">Per vehicle stopping delay at junctions</div>
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.baseline.kpis.average_delay_sec.toFixed(1)} s
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.intervention.kpis.average_delay_sec.toFixed(1)} s
-                    </td>
-                    <td>
-                      {renderDelayDelta(runResult.deltas)}
-                    </td>
-                  </tr>
-
-                  {/* 95th Percentile Queue Length */}
-                  <tr>
-                    <td>
-                      <div className="metric-row-name">p95 Queue Length</div>
-                      <div className="metric-row-sub">Arterial EB Approach (SEG-NR-EB-01)</div>
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.baseline.kpis.p95_queue_length_meters.toFixed(1)} m
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.intervention.kpis.p95_queue_length_meters.toFixed(1)} m
-                    </td>
-                    <td>
-                      {renderQueueDelta(runResult.deltas)}
-                    </td>
-                  </tr>
-
-                  {/* Corridor Throughput */}
-                  <tr>
-                    <td>
-                      <div className="metric-row-name">Corridor Throughput</div>
-                      <div className="metric-row-sub">Discharged vehicles / hour</div>
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.baseline.kpis.throughput_veh_per_hour.toFixed(0)} vph
-                    </td>
-                    <td className="mono-cell">
-                      {runResult.intervention.kpis.throughput_veh_per_hour.toFixed(0)} vph
-                    </td>
-                    <td>
-                      {renderThroughputDelta(runResult.deltas)}
-                    </td>
-                  </tr>
-
-                  {typeof runResult.intervention.kpis.bus_average_delay_sec === 'number' && (
+              {/* Side-by-Side KPI Comparison Table */}
+              <div className="table-responsive analytics-table-frame">
+                <table className="kpi-compare-table" style={{ marginTop: 0 }}>
+                  <thead>
+                    <tr>
+                      <th>Key Metric</th>
+                      <th>Baseline (SCEN-BASE-01)</th>
+                      <th>Intervention ({runResult.templateId})</th>
+                      <th>Delta Impact</th>
+                    </tr>
+                  </thead>
+                  <tbody>
                     <tr>
                       <td>
-                        <div className="metric-row-name">Public Transit Bus Delay</div>
-                        <div className="metric-row-sub">Scheduled PMPML coaches across signalized approaches</div>
+                        <div className="metric-row-name">Arterial Travel Time</div>
+                        <div className="metric-row-sub">1.25 km Arterial EB Corridor</div>
                       </td>
                       <td className="mono-cell">
-                        {typeof runResult.baseline.kpis.bus_average_delay_sec === 'number'
-                          ? `${runResult.baseline.kpis.bus_average_delay_sec.toFixed(1)} s`
-                          : '--'}
+                        {runResult.baseline.kpis.average_travel_time_sec.toFixed(1)} s
                       </td>
                       <td className="mono-cell">
-                        {runResult.intervention.kpis.bus_average_delay_sec.toFixed(1)} s
+                        {runResult.intervention.kpis.average_travel_time_sec.toFixed(1)} s
                       </td>
                       <td>
-                        {typeof runResult.deltas.bus_delay_delta_pct === 'number' ? (
-                          <span className={`delta-badge ${runResult.deltas.bus_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
-                            {runResult.deltas.bus_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
-                            {runResult.deltas.bus_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.bus_delay_saved_sec ?? 0).toFixed(1)}s saved)
+                        {renderTravelTimeDelta(runResult.deltas)}
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">Average Delay</div>
+                        <div className="metric-row-sub">Per vehicle stopping delay at junctions</div>
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.baseline.kpis.average_delay_sec.toFixed(1)} s
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.intervention.kpis.average_delay_sec.toFixed(1)} s
+                      </td>
+                      <td>
+                        {renderDelayDelta(runResult.deltas)}
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">p95 Queue Length</div>
+                        <div className="metric-row-sub">Arterial EB Approach (SEG-NR-EB-01)</div>
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.baseline.kpis.p95_queue_length_meters.toFixed(1)} m
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.intervention.kpis.p95_queue_length_meters.toFixed(1)} m
+                      </td>
+                      <td>
+                        {renderQueueDelta(runResult.deltas)}
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">Corridor Throughput</div>
+                        <div className="metric-row-sub">Discharged vehicles / hour</div>
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.baseline.kpis.throughput_veh_per_hour.toFixed(0)} vph
+                      </td>
+                      <td className="mono-cell">
+                        {runResult.intervention.kpis.throughput_veh_per_hour.toFixed(0)} vph
+                      </td>
+                      <td>
+                        {renderThroughputDelta(runResult.deltas)}
+                      </td>
+                    </tr>
+
+                    {typeof runResult.intervention.kpis.bus_average_delay_sec === 'number' && (
+                      <tr>
+                        <td>
+                          <div className="metric-row-name">Public Transit Bus Delay</div>
+                          <div className="metric-row-sub">Scheduled coaches across signalized approaches</div>
+                        </td>
+                        <td className="mono-cell">
+                          {typeof runResult.baseline.kpis.bus_average_delay_sec === 'number'
+                            ? `${runResult.baseline.kpis.bus_average_delay_sec.toFixed(1)} s`
+                            : '--'}
+                        </td>
+                        <td className="mono-cell">
+                          {runResult.intervention.kpis.bus_average_delay_sec.toFixed(1)} s
+                        </td>
+                        <td>
+                          {typeof runResult.deltas.bus_delay_delta_pct === 'number' ? (
+                            <span className={`delta-badge ${runResult.deltas.bus_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
+                              {runResult.deltas.bus_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
+                              {runResult.deltas.bus_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.bus_delay_saved_sec ?? 0).toFixed(1)}s saved)
+                            </span>
+                          ) : (
+                            <span className="delta-badge delta-neutral">Transit Feed</span>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+
+                    {typeof runResult.intervention.kpis.total_person_delay_hours === 'number' && (
+                      <tr>
+                        <td>
+                          <div className="metric-row-name">Corridor Person-Delay</div>
+                          <div className="metric-row-sub">Occupancy-weighted delay (O_bus=42, O_car=1.3, O_2w=1.1)</div>
+                        </td>
+                        <td className="mono-cell">
+                          {typeof runResult.baseline.kpis.total_person_delay_hours === 'number'
+                            ? `${runResult.baseline.kpis.total_person_delay_hours.toFixed(1)} hrs`
+                            : '--'}
+                        </td>
+                        <td className="mono-cell">
+                          {runResult.intervention.kpis.total_person_delay_hours.toFixed(1)} hrs
+                        </td>
+                        <td>
+                          {typeof runResult.deltas.person_delay_delta_pct === 'number' ? (
+                            <span className={`delta-badge ${runResult.deltas.person_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
+                              {runResult.deltas.person_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
+                              {runResult.deltas.person_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.person_delay_saved_hours ?? 0).toFixed(1)}h saved)
+                            </span>
+                          ) : (
+                            <span className="delta-badge delta-neutral">Occupancy Weighted</span>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+
+                    {typeof runResult.intervention.kpis.transit_punctuality_score === 'number' && (
+                      <tr>
+                        <td>
+                          <div className="metric-row-name">Transit Punctuality Score</div>
+                          <div className="metric-row-sub">On-schedule bus adherence within TSP priority corridor</div>
+                        </td>
+                        <td className="mono-cell">
+                          {typeof runResult.baseline.kpis.transit_punctuality_score === 'number'
+                            ? `${(runResult.baseline.kpis.transit_punctuality_score * 100).toFixed(1)}%`
+                            : '--'}
+                        </td>
+                        <td className="mono-cell">
+                          {(runResult.intervention.kpis.transit_punctuality_score * 100).toFixed(1)}%
+                        </td>
+                        <td>
+                          <span className="delta-badge delta-positive">
+                            Schedule Adherence
                           </span>
-                        ) : (
-                          <span className="delta-badge delta-neutral">Transit Feed</span>
-                        )}
-                      </td>
-                    </tr>
-                  )}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-                  {typeof runResult.intervention.kpis.total_person_delay_hours === 'number' && (
-                    <tr>
-                      <td>
-                        <div className="metric-row-name">Corridor Person-Delay</div>
-                        <div className="metric-row-sub">Occupancy-weighted delay (O_bus=42, O_car=1.3, O_2w=1.1)</div>
-                      </td>
-                      <td className="mono-cell">
-                        {typeof runResult.baseline.kpis.total_person_delay_hours === 'number'
-                          ? `${runResult.baseline.kpis.total_person_delay_hours.toFixed(1)} hrs`
-                          : '--'}
-                      </td>
-                      <td className="mono-cell">
-                        {runResult.intervention.kpis.total_person_delay_hours.toFixed(1)} hrs
-                      </td>
-                      <td>
-                        {typeof runResult.deltas.person_delay_delta_pct === 'number' ? (
-                          <span className={`delta-badge ${runResult.deltas.person_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
-                            {runResult.deltas.person_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
-                            {runResult.deltas.person_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.person_delay_saved_hours ?? 0).toFixed(1)}h saved)
-                          </span>
-                        ) : (
-                          <span className="delta-badge delta-neutral">Occupancy Weighted</span>
-                        )}
-                      </td>
-                    </tr>
-                  )}
-
-                  {typeof runResult.intervention.kpis.transit_punctuality_score === 'number' && (
-                    <tr>
-                      <td>
-                        <div className="metric-row-name">Transit Punctuality Score</div>
-                        <div className="metric-row-sub">On-schedule bus adherence within TSP priority corridor</div>
-                      </td>
-                      <td className="mono-cell">
-                        {typeof runResult.baseline.kpis.transit_punctuality_score === 'number'
-                          ? `${(runResult.baseline.kpis.transit_punctuality_score * 100).toFixed(1)}%`
-                          : '--'}
-                      </td>
-                      <td className="mono-cell">
-                        {(runResult.intervention.kpis.transit_punctuality_score * 100).toFixed(1)}%
-                      </td>
-                      <td>
-                        <span className="delta-badge delta-positive">
-                          Schedule Adherence
-                        </span>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-
-              {/* Advisory Proposal Flow */}
-              <div style={{ marginTop: '20px' }}>
-                {advisorySuccess ? (
-                  <div className="advisory-success-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', flex: 1 }}>
-                      <Check size={18} color="#34D399" style={{ flexShrink: 0, marginTop: '2px' }} />
-                      <div>
-                        <strong>Intervention Advisory Registered: </strong>
-                        <span style={{ fontFamily: 'var(--font-mono)' }}>{advisorySuccess.recommendationId}</span>
-                        <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                          Logged to audit trail. Queued in Advisory Center for municipal officer authorization. Zero external actuation performed.
-                        </p>
-                      </div>
+              {/* Advisory Proposal Flow + Run Footer Combined */}
+              {advisorySuccess ? (
+                <div className="advisory-success-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', flex: 1 }}>
+                    <Check size={16} color="var(--color-success)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <div>
+                      <strong>Intervention Advisory Registered: </strong>
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>{advisorySuccess.recommendationId}</span>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                        Logged to audit trail. Queued in Advisory Center for operator authorization. Zero external actuation performed.
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setAdvisorySuccess(null)}
-                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '2px', display: 'flex' }}
-                      aria-label="Dismiss advisory confirmation"
-                    >
-                      <X size={14} />
-                    </button>
                   </div>
-                ) : !showProposeModal ? (
                   <button
                     type="button"
-                    className="propose-advisory-btn"
-                    style={{ width: '100%' }}
+                    onClick={() => setAdvisorySuccess(null)}
+                    style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                    aria-label="Dismiss advisory confirmation"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : !showProposeModal ? (
+                <div className="run-metadata-footer" style={{ marginTop: 0, paddingTop: '10px', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <span title={runResult.runId}>
+                      <span className="text-muted">Run ID: </span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{formatScenarioRunId(runResult.runId)}</span>
+                    </span>
+                    <span>
+                      <span className="text-muted">Executed: </span>
+                      <span style={{ fontFamily: 'var(--font-mono)' }}>
+                        {new Date(runResult.executedAt).toLocaleTimeString()}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="analytics-action-btn"
+                    style={{ height: '30px', padding: '0 12px', fontSize: '12px' }}
                     onClick={() => setShowProposeModal(true)}
                   >
-                    <Sparkles size={15} />
-                    <span>Propose Advisory Intervention from this Simulation</span>
-                    <ArrowRight size={14} />
+                    <FilePlus2 size={13} />
+                    <span>Propose Advisory Intervention</span>
+                    <ArrowRight size={13} />
                   </button>
-                ) : (
-                  <div style={{
-                    background: 'rgba(47, 129, 247, 0.08)',
-                    border: '1px solid rgba(47, 129, 247, 0.3)',
-                    borderRadius: 'var(--radius-md)',
-                    padding: '16px'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                      <ShieldAlert size={18} color="#2F81F7" />
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: '#58A6FF' }}>
-                        Propose Operational Intervention to Municipal Advisory Center
-                      </span>
-                    </div>
+                </div>
+              ) : (
+                <div className="propose-panel">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: 'var(--color-primary)' }}>
+                      <ShieldAlert size={15} />
+                      Propose Operational Intervention ({formatScenarioRunId(runResult.runId)})
+                    </span>
+                    <span className="font-mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                      Advisory Review Queue
+                    </span>
+                  </div>
 
-                    <div style={{ marginBottom: '12px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1fr) minmax(220px, 1.5fr)', gap: '10px' }}>
+                    <div>
                       <label htmlFor="reviewer-name-input" style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Authorized Reviewer Name / Identity
+                        Authorized Reviewer Identity
                       </label>
                       <input
                         id="reviewer-name-input"
@@ -875,80 +887,92 @@ export const ScenarioStudioView: React.FC = () => {
                         value={reviewerName}
                         onChange={(e) => setReviewerName(e.target.value)}
                         placeholder="e.g. Traffic Cell Officer"
-                        style={{ width: '100%', fontSize: '12px' }}
+                        style={{ width: '100%', fontSize: '12px', height: '32px' }}
                       />
                     </div>
-
-                    <div style={{ marginBottom: '12px' }}>
+                    <div>
                       <label htmlFor="proposal-notes-textarea" style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                         Operational Justification Notes
                       </label>
-                      <textarea
+                      <input
                         id="proposal-notes-textarea"
                         aria-label="Operational Justification Notes"
+                        type="text"
                         className="control-input"
                         value={proposalNotes}
                         onChange={(e) => setProposalNotes(e.target.value)}
-                        placeholder="e.g. Validated against 18:30 queue spillback telemetry. Delay reduction confirmed."
-                        rows={2}
-                        style={{ width: '100%', fontSize: '12px', resize: 'vertical' }}
+                        placeholder="e.g. Validated against peak queue spillback telemetry."
+                        style={{ width: '100%', fontSize: '12px', height: '32px' }}
                       />
                     </div>
+                  </div>
 
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '14px', lineHeight: 1.4 }}>
-                      <strong>Strict Non-Actuation Invariant:</strong> Platform recommendations are advisory decision-support only. Physical traffic controllers are not actuated.
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingTop: '4px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                      Non-actuating advisory only. Physical controllers are not actuated.
+                    </span>
+                    <div className="propose-actions-row">
                       <button
                         type="button"
-                        className="run-scenario-btn"
-                        style={{ flex: 1, padding: '8px 14px', fontSize: '12px', background: 'var(--color-primary)', color: '#FFFFFF' }}
-                        onClick={handleProposeAdvisory}
-                        disabled={isSubmittingAdvisory}
-                      >
-                        {isSubmittingAdvisory ? 'Submitting Advisory...' : 'Submit to Advisory Center'}
-                      </button>
-                      <button
-                        type="button"
-                        className="preset-pill-btn"
-                        style={{ padding: '8px 14px', borderRadius: 'var(--radius-md)' }}
+                        className="btn-sim-secondary"
                         onClick={() => setShowProposeModal(false)}
                       >
                         Cancel
                       </button>
+                      <button
+                        type="button"
+                        className="btn-sim-primary"
+                        onClick={handleProposeAdvisory}
+                        disabled={isSubmittingAdvisory}
+                      >
+                        {isSubmittingAdvisory ? 'Submitting...' : 'Submit to Advisory Center'}
+                      </button>
                     </div>
                   </div>
-                )}
-              </div>
-
-              {/* Run Metadata Footer */}
-              <div className="run-metadata-footer">
-                <div>
-                  <span className="text-muted">Run ID: </span>
-                  <span style={{ fontFamily: 'var(--font-mono)' }}>{runResult.runId}</span>
                 </div>
-                <div>
-                  <span className="text-muted">Executed At: </span>
-                  <span style={{ fontFamily: 'var(--font-mono)' }}>
-                    {new Date(runResult.executedAt).toLocaleTimeString()}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
           ) : (
-            <div className="empty-results-box" style={{ padding: '48px 24px' }}>
-              <Cpu size={42} color="var(--text-muted)" />
-              <p style={{ marginTop: 'var(--space-3)', fontWeight: 600, fontSize: '15px' }}>
-                Ready to Simulate Mobility Intervention
-              </p>
-              <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', maxWidth: '380px', marginTop: 'var(--space-1)', lineHeight: 1.5 }}>
-                Configure parameters on the left panel, then click <strong>Execute Comparative SUMO Simulation</strong>.
-              </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="simulator-baseline-box">
+                <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                  Reference Comparison Baseline (SCEN-BASE-01)
+                </div>
+                <div className="simulator-baseline-grid">
+                  <div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Fixed Signal Cycle</div>
+                    <div className="font-mono" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)', marginTop: '2px' }}>
+                      120s / 35s Split
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Queued Demand</div>
+                    <div className="font-mono" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)', marginTop: '2px' }}>
+                      {(demandMultiplier * 2400).toFixed(0)} vph ({demandMultiplier.toFixed(2)}x)
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Pairwise Control</div>
+                    <div className="font-mono" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)', marginTop: '2px' }}>
+                      Seed {randomSeed} | {selectedTemplateId}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="simulator-readiness-box">
+                <Cpu size={30} color="var(--text-muted)" />
+                <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--color-text)' }}>
+                  Ready to Simulate Mobility Intervention
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', maxWidth: '420px', lineHeight: 1.5 }}>
+                  Adjust parameters on the left or choose a template in the transport bar above, then click <strong>Execute Simulation</strong>.
+                </div>
+              </div>
             </div>
           )}
 
-          <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
+          <div className="analytics-notice-box" style={{ marginTop: 0 }}>
             <HelpCircle size={14} className="text-muted" />
             <span>
               <strong>Scientific Notice:</strong> Simulated performance reflects microscopic car-following behavior within the calibrated corridor network model. Real-world commuter route diversion and driver non-compliance are not fully captured.
