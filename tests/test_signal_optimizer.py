@@ -667,3 +667,152 @@ def test_saturation_cap_certificate_exact_boundary():
     assert plan_fail.safety_validation["saturationCapSatisfied"] is False
 
 
+def test_optimal_timing_resolves_incoming_db_segments_and_concurrent_phases():
+    """
+    Verifies BUG-71 (#110): /intersection/{id}/optimal-timing bridges INT-VN-01 to DB VN-01,
+    includes only incoming to_intersection approaches (excluding outbound from_intersection links),
+    and groups opposing approaches into concurrent phases.
+    """
+    res = client.get("/api/v1/traffic/intersection/urn:ngsi-ld:Intersection:PUNE:INT-VN-01/optimal-timing")
+    assert res.status_code == 200
+    plan = res.json()
+
+    approach_ids = {p["approachId"] for p in plan["phases"]}
+    assert approach_ids == {
+        "APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01",
+        "APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02",
+        "APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-NB-01",
+    }
+    # Outbound links from VN-01 and legacy static IDs must never appear
+    assert "APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02" not in approach_ids
+    assert "APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-03" not in approach_ids
+    assert "APP-NR-EB" not in approach_ids
+
+    # Opposing EB+WB grouped into phase 1, NB into phase 2 => 2 phases * 4s = 8s total lost time
+    assert plan["totalLostTimeSec"] == 8
+    by_id = {p["approachId"]: p for p in plan["phases"]}
+    assert (
+        by_id["APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01"]["greenSec"]
+        == by_id["APP-urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02"]["greenSec"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_optimal_timing_preserves_zero_flow_and_ignores_empty_string_targets():
+    """
+    Verifies BUG-71 (#110): explicit 0.0 flow is not replaced by 45% capacity,
+    outbound from_intersection segments are excluded, and empty to_intersection=''
+    rows never match via wildcard LIKE '%%'.
+    """
+    import json
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+
+    sa_id = "urn:ngsi-ld:StudyArea:TEST:BUG71-SA"
+    ix_id = "urn:ngsi-ld:Intersection:TEST:BUG71-J1"
+    ix_other = "urn:ngsi-ld:Intersection:TEST:BUG71-OTHER"
+    seg_eb = "urn:ngsi-ld:RoadSegment:TEST:BUG71-EB"
+    seg_nb = "urn:ngsi-ld:RoadSegment:TEST:BUG71-NB"
+    seg_out = "urn:ngsi-ld:RoadSegment:TEST:BUG71-OUT"
+    seg_other = "urn:ngsi-ld:RoadSegment:TEST:BUG71-OTHERSEG"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    geom_line = json.dumps({"type": "LineString", "coordinates": [[0.0, 0.0], [0.002, 0.0]]})
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO study_areas (id, name, city, state, country, boundary_version)
+                VALUES (:id, 'Bug71 SA', 'TestCity', 'TestState', 'IN', '1.0')
+            """),
+            {"id": sa_id},
+        )
+        for jid, jname in [(ix_id, "Bug71 Junction"), (ix_other, "Other Junction")]:
+            await session.execute(
+                text("""
+                    INSERT OR REPLACE INTO intersections (id, study_area_id, name, control_type, cycle_time_sec, phases_count, geom)
+                    VALUES (:id, :sa_id, :jname, 'SIGNALIZED', 90, 2, :geom)
+                """),
+                {"id": jid, "sa_id": sa_id, "jname": jname, "geom": json.dumps({"type": "Point", "coordinates": [0.0, 0.0]})},
+            )
+        for sid, direction, from_ix, to_ix in [
+            (seg_eb, "EASTBOUND", None, ix_id),
+            (seg_nb, "NORTHBOUND", None, ix_id),
+            (seg_out, "EASTBOUND", ix_id, None),
+            (seg_other, "WESTBOUND", None, ix_other),
+        ]:
+            await session.execute(
+                text("""
+                    INSERT OR REPLACE INTO road_segments (
+                        id, study_area_id, name, direction, from_intersection, to_intersection,
+                        length_meters, lane_count, speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom
+                    ) VALUES (
+                        :sid, :sa_id, :name, :direction, :from_ix, :to_ix,
+                        300.0, 3, 50.0, 45.0, 3600, :geom
+                    )
+                """),
+                {
+                    "sid": sid,
+                    "sa_id": sa_id,
+                    "name": sid.split(":")[-1],
+                    "direction": direction,
+                    "from_ix": from_ix,
+                    "to_ix": to_ix,
+                    "geom": geom_line,
+                },
+            )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO entity_current_state (
+                    entity_id, entity_type, source_mode, observed_at, updated_at,
+                    metrics, quality_status, freshness_seconds
+                ) VALUES (
+                    :seg_id, 'RoadSegment', 'REPLAY', :obs_ts, :obs_ts,
+                    :metrics, 'VALID', 0.0
+                )
+            """),
+            {
+                "seg_id": seg_eb,
+                "obs_ts": now_iso,
+                "metrics": json.dumps({"averageSpeedKmh": 45.0, "vehicleFlowPerHour": 0.0}),
+            },
+        )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO entity_current_state (
+                    entity_id, entity_type, source_mode, observed_at, updated_at,
+                    metrics, quality_status, freshness_seconds
+                ) VALUES (
+                    :seg_id, 'RoadSegment', 'REPLAY', :obs_ts, :obs_ts,
+                    :metrics, 'VALID', 0.0
+                )
+            """),
+            {
+                "seg_id": seg_nb,
+                "obs_ts": now_iso,
+                "metrics": json.dumps({"averageSpeedKmh": 28.0, "vehicleFlowPerHour": 720.0}),
+            },
+        )
+        await session.commit()
+
+    try:
+        res = client.get(f"/api/v1/traffic/intersection/{ix_id}/optimal-timing")
+        assert res.status_code == 200
+        plan = res.json()
+        by_id = {p["approachId"]: p for p in plan["phases"]}
+
+        assert set(by_id.keys()) == {f"APP-{seg_eb}", f"APP-{seg_nb}"}
+        # Explicit 0.0 flow stays near zero (clamped only to 0.01 vps = 36 vph), NOT 45% of 3600 (1620 vph => y=0.30)
+        assert by_id[f"APP-{seg_eb}"]["flowRatioY"] < 0.02
+        assert by_id[f"APP-{seg_nb}"]["flowRatioY"] == pytest.approx(720.0 / 5400.0, abs=0.002)
+    finally:
+        async with AsyncSessionLocal() as session:
+            for sid in (seg_eb, seg_nb, seg_out, seg_other):
+                await session.execute(text("DELETE FROM entity_current_state WHERE entity_id = :sid"), {"sid": sid})
+                await session.execute(text("DELETE FROM road_segments WHERE id = :sid"), {"sid": sid})
+            for jid in (ix_id, ix_other):
+                await session.execute(text("DELETE FROM intersections WHERE id = :ix"), {"ix": jid})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa"), {"sa": sa_id})
+            await session.commit()
+
+

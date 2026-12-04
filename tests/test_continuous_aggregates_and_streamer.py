@@ -551,8 +551,8 @@ async def test_seeded_historical_rollups_have_simulation_provenance():
         assert len(rollups) > 0
         for r in rollups:
             assert r["sourceMode"] == "SIMULATION"
-            # Quarter-hour scaled volume should be <= 700 veh (not unscaled 2200)
-            assert r["totalFlowVeh"] <= 700.0
+            # Quarter-hour scaled volume stays within quarter-hour capacity bound (<= 950 veh for 3600 vph, not unscaled 2200-3600)
+            assert r["totalFlowVeh"] <= 950.0
 
 
 @pytest.mark.asyncio

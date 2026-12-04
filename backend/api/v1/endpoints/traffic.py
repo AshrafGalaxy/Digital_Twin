@@ -517,7 +517,7 @@ async def list_policy_standards():
 class ApproachDemandInput(BaseModel):
     approachId: str
     description: str
-    flowVehHr: float = Field(..., gt=0.0, description="Vehicular arrival flow rate in veh/hr")
+    flowVehHr: float = Field(..., ge=0.0, description="Vehicular arrival flow rate in veh/hr")
     lanes: int = Field(2, ge=1, le=8, description="Number of approach travel lanes")
     saturationFlowVehHrLane: float = Field(1800.0, gt=500.0, description="Saturation flow per lane in veh/hr")
     minGreenSec: float = Field(15.0, ge=10.0, description="Minimum vehicular green time in seconds")
@@ -704,6 +704,56 @@ async def optimize_signal_timing(
     return TimingPlanResponse(**plan.to_dict())
 
 
+def _intersection_join_candidates(intersection_id: str) -> List[str]:
+    """
+    Expands canonical and reference intersection identifiers for exact SQL IN matching
+    against road_segments.to_intersection without wildcard LIKE matching.
+    """
+    raw = (intersection_id or "").strip()
+    if not raw:
+        return []
+    candidates = {raw}
+    canonical = resolve_intersection_id(raw)
+    if canonical:
+        candidates.add(canonical)
+        if canonical.endswith(":INT-VN-01"):
+            candidates.update({"urn:ngsi-ld:Intersection:PUNE:VN-01", "VN-01", "INT-VN-01"})
+        elif canonical.endswith(":INT-SN-01"):
+            candidates.update({"urn:ngsi-ld:Intersection:PUNE:SN-01", "SN-01", "INT-SN-01"})
+    elif raw.startswith("urn:ngsi-ld:Intersection:"):
+        tail = raw.split(":")[-1]
+        if tail:
+            candidates.add(tail)
+    return sorted(c for c in candidates if c)
+
+
+def _extract_approach_flow_vph(metrics: Dict[str, Any], capacity: Optional[float]) -> float:
+    """Extracts approach flow without treating an explicit 0.0 flow as missing."""
+    for key in ("vehicle_flow_per_hour", "vehicleFlowPerHour", "flow_veh_hr"):
+        val = metrics.get(key)
+        if val is not None:
+            return max(0.0, float(val))
+    return float(capacity or 3600.0) * 0.45
+
+
+def _build_concurrent_phase_plan(approach_directions: List[tuple[str, str]]) -> Optional[List[List[str]]]:
+    """Groups opposing movements (EB+WB, NB+SB) into shared signal phases."""
+    if len(approach_directions) < 2:
+        return None
+    grouped: Dict[str, List[str]] = {}
+    for app_id, direction in approach_directions:
+        d_norm = (direction or "").strip().upper()
+        if d_norm in ("EB", "WB", "EASTBOUND", "WESTBOUND"):
+            group_key = "EW"
+        elif d_norm in ("NB", "SB", "NORTHBOUND", "SOUTHBOUND"):
+            group_key = "NS"
+        else:
+            group_key = d_norm or app_id
+        grouped.setdefault(group_key, []).append(app_id)
+    phases = [members for members in grouped.values() if members]
+    return phases if len(phases) >= 1 else None
+
+
 @router.get("/intersection/{intersection_id}/optimal-timing", response_model=TimingPlanResponse)
 async def get_intersection_optimal_timing(
     intersection_id: str,
@@ -712,50 +762,63 @@ async def get_intersection_optimal_timing(
 ):
     """
     Retrieves or calculates the Webster optimal signal timing plan for a signalized intersection.
-    Resolves approach flows from connected corridor road segments or canonical defaults.
+    Resolves incoming approach flows strictly via to_intersection exact aliases and concurrent phases.
     """
-    # 1. Dynamically resolve approaches from connected road segments in database
+    # 1. Dynamically resolve INCOMING approaches (to_intersection only) from database
     approaches: List[ApproachDemandInput] = []
-    try:
-        query = text("""
-            SELECT s.id, s.name, s.direction, s.lane_count, s.capacity_veh_per_hour,
-                   s.properties, ecs.metrics
-            FROM road_segments s
-            LEFT JOIN entity_current_state ecs ON ecs.entity_id = s.id
-            WHERE s.to_intersection = :iid OR s.from_intersection = :iid
-               OR :iid LIKE '%' || s.to_intersection || '%'
-            ORDER BY s.direction ASC, s.id ASC
-        """)
-        res = await session.execute(query, {"iid": intersection_id})
-        rows = res.fetchall()
-        for r in rows:
-            seg_id, seg_name, direction, lane_count, capacity, props_raw, metrics_raw = r
-            props = json.loads(props_raw) if isinstance(props_raw, str) else (props_raw or {})
-            metrics = json.loads(metrics_raw) if isinstance(metrics_raw, str) else (metrics_raw or {})
+    approach_directions: List[tuple[str, str]] = []
+    candidates = _intersection_join_candidates(intersection_id)
+    if candidates:
+        try:
+            params = {f"iid_{idx}": val for idx, val in enumerate(candidates)}
+            placeholders = ", ".join(f":iid_{idx}" for idx in range(len(candidates)))
+            query = text(f"""
+                SELECT s.id, s.name, s.direction, s.lane_count, s.capacity_veh_per_hour,
+                       s.properties, ecs.metrics
+                FROM road_segments s
+                LEFT JOIN entity_current_state ecs ON ecs.entity_id = s.id
+                WHERE s.to_intersection IS NOT NULL
+                  AND s.to_intersection != ''
+                  AND s.to_intersection IN ({placeholders})
+                ORDER BY s.direction ASC, s.id ASC
+            """)
+            res = await session.execute(query, params)
+            rows = res.fetchall()
+            for r in rows:
+                seg_id, seg_name, direction, lane_count, capacity, props_raw, metrics_raw = r
+                props = json.loads(props_raw) if isinstance(props_raw, str) else (props_raw or {})
+                metrics = json.loads(metrics_raw) if isinstance(metrics_raw, str) else (metrics_raw or {})
 
-            flow = float(metrics.get("vehicle_flow_per_hour") or metrics.get("vehicleFlowPerHour") or metrics.get("flow_veh_hr") or ((capacity or 2400) * 0.45))
-            lanes = int(lane_count or 2)
-            crosswalk_w = float(props.get("crosswalkWidthMeters", 14.0))
-            min_green = float(props.get("minGreenSec", 15.0 if lanes <= 2 else 20.0))
+                flow = _extract_approach_flow_vph(metrics, capacity)
+                lanes = int(lane_count or 2)
+                crosswalk_w = float(props.get("crosswalkWidthMeters", 14.0))
+                min_green = float(props.get("minGreenSec", 15.0 if lanes <= 2 else 20.0))
+                app_id = f"APP-{seg_id}"
 
-            approaches.append(ApproachDemandInput(
-                approachId=f"APP-{seg_id}",
-                description=f"{seg_name} ({direction})",
-                flowVehHr=flow,
-                lanes=lanes,
-                minGreenSec=min_green,
-                crosswalkWidthMeters=crosswalk_w
-            ))
-    except Exception as db_err:
-        logger.debug("Could not resolve road segments for %s from database: %s", intersection_id, db_err)
+                approaches.append(ApproachDemandInput(
+                    approachId=app_id,
+                    description=f"{seg_name} ({direction})",
+                    flowVehHr=flow,
+                    lanes=lanes,
+                    minGreenSec=min_green,
+                    crosswalkWidthMeters=crosswalk_w
+                ))
+                approach_directions.append((app_id, str(direction or "")))
+        except Exception as db_err:
+            logger.debug("Could not resolve road segments for %s from database: %s", intersection_id, db_err)
 
-    if not approaches:
+    if len(approaches) < 2:
+        approaches = []
+        approach_directions = []
         # Fallback to configured defaults or generic approaches
         canonical_id = resolve_intersection_id(intersection_id)
         if canonical_id:
-            approaches = DEFAULT_INTERSECTION_APPROACHES.get(canonical_id) or []
+            approaches = list(DEFAULT_INTERSECTION_APPROACHES.get(canonical_id) or [])
         else:
-            approaches = DEFAULT_INTERSECTION_APPROACHES.get(intersection_id) or []
+            approaches = list(DEFAULT_INTERSECTION_APPROACHES.get(intersection_id) or [])
+        for app in approaches:
+            inferred_dir = "EB" if "-EB" in app.approachId else ("WB" if "-WB" in app.approachId else ("NB" if "-NB" in app.approachId else "SB"))
+            approach_directions.append((app.approachId, inferred_dir))
 
     if not approaches:
         # Generic 4-phase fallback approach set
@@ -765,11 +828,19 @@ async def get_intersection_optimal_timing(
             ApproachDemandInput(approachId="APP-NB", description="Northbound Minor Arterial", flowVehHr=600.0, lanes=2, minGreenSec=15.0, crosswalkWidthMeters=12.0),
             ApproachDemandInput(approachId="APP-SB", description="Southbound Minor Arterial", flowVehHr=550.0, lanes=2, minGreenSec=15.0, crosswalkWidthMeters=12.0)
         ]
+        approach_directions = [
+            ("APP-EB", "EB"),
+            ("APP-WB", "WB"),
+            ("APP-NB", "NB"),
+            ("APP-SB", "SB"),
+        ]
 
+    phase_plan = _build_concurrent_phase_plan(approach_directions)
     req = WebsterOptimizationRequest(
         intersectionId=intersection_id,
         approaches=approaches,
-        baselineCycleSec=baseline_cycle_sec
+        baselineCycleSec=baseline_cycle_sec,
+        phasePlan=phase_plan,
     )
     return await optimize_signal_timing(req, session)
 
