@@ -95,17 +95,29 @@ class PolicyStandardInfo(BaseModel):
 
 # Canonical fallback corridor segments aligned with data/samples/corridor_assets.json
 FALLBACK_SEGMENTS = [
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01", "name": "Nagar Road EB Approach", "direction": "EB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "default_speed": 42.0, "default_flow": 1200, "length_meters": 480.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02", "name": "Nagar Road EB Central", "direction": "EB", "lanes": 3, "capacity": 3600, "free_flow": 48.0, "default_speed": 36.0, "default_flow": 1500, "length_meters": 1180.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-03", "name": "Nagar Road EB Somnath", "direction": "EB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "default_speed": 40.0, "default_flow": 1350, "length_meters": 450.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-01", "name": "Nagar Road WB Somnath", "direction": "WB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "default_speed": 39.0, "default_flow": 1400, "length_meters": 450.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02", "name": "Nagar Road WB Central", "direction": "WB", "lanes": 3, "capacity": 3600, "free_flow": 48.0, "default_speed": 34.0, "default_flow": 1650, "length_meters": 1180.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-03", "name": "Nagar Road WB Approach", "direction": "WB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "default_speed": 41.0, "default_flow": 1300, "length_meters": 480.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-NB-01", "name": "Viman Nagar Northbound", "direction": "NB", "lanes": 2, "capacity": 1800, "free_flow": 35.0, "default_speed": 28.0, "default_flow": 750, "length_meters": 350.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-SB-01", "name": "Viman Nagar Southbound", "direction": "SB", "lanes": 2, "capacity": 1800, "free_flow": 35.0, "default_speed": 26.0, "default_flow": 820, "length_meters": 350.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-NB-01", "name": "Somnath Nagar Northbound", "direction": "NB", "lanes": 2, "capacity": 1400, "free_flow": 30.0, "default_speed": 25.0, "default_flow": 580, "length_meters": 320.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-SB-01", "name": "Somnath Nagar Southbound", "direction": "SB", "lanes": 2, "capacity": 1400, "free_flow": 30.0, "default_speed": 26.0, "default_flow": 540, "length_meters": 320.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01", "name": "Nagar Road EB Approach", "direction": "EB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "length_meters": 480.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02", "name": "Nagar Road EB Central", "direction": "EB", "lanes": 3, "capacity": 3600, "free_flow": 48.0, "length_meters": 1180.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-03", "name": "Nagar Road EB Somnath", "direction": "EB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "length_meters": 450.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-01", "name": "Nagar Road WB Somnath", "direction": "WB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "length_meters": 450.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02", "name": "Nagar Road WB Central", "direction": "WB", "lanes": 3, "capacity": 3600, "free_flow": 48.0, "length_meters": 1180.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-03", "name": "Nagar Road WB Approach", "direction": "WB", "lanes": 3, "capacity": 3600, "free_flow": 45.0, "length_meters": 480.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-NB-01", "name": "Viman Nagar Northbound", "direction": "NB", "lanes": 2, "capacity": 1800, "free_flow": 35.0, "length_meters": 350.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-SB-01", "name": "Viman Nagar Southbound", "direction": "SB", "lanes": 2, "capacity": 1800, "free_flow": 35.0, "length_meters": 350.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-NB-01", "name": "Somnath Nagar Northbound", "direction": "NB", "lanes": 2, "capacity": 1400, "free_flow": 30.0, "length_meters": 320.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-SB-01", "name": "Somnath Nagar Southbound", "direction": "SB", "lanes": 2, "capacity": 1400, "free_flow": 30.0, "length_meters": 320.0},
 ]
+
+_VALID_LOS_SOURCE_MODES = ("LIVE", "REPLAY", "SIMULATION")
+
+
+def _normalize_los_source_mode(source_mode: str) -> str:
+    mode_norm = (source_mode or "REPLAY").strip().upper()
+    if mode_norm not in _VALID_LOS_SOURCE_MODES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid source_mode '{source_mode}'. Valid options: {list(_VALID_LOS_SOURCE_MODES)}",
+        )
+    return mode_norm
 
 
 @router.get("/corridor/los", response_model=CorridorLOSResponse)
@@ -115,11 +127,12 @@ async def get_corridor_los(
         description="Capacity standard profile: 'INDO_HCM' (IRC:106) or 'US_HCM_6TH'"
     ),
     source_mode: str = Query("REPLAY", description="Provenance telemetry mode"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     session: AsyncSession = Depends(get_db_session)
 ):
     """
-    Computes canonical Level of Service (LOS) across all corridor road segments
-    using the specified pluggable policy standard (defaulting to Indo-HCM / IRC:106).
+    Computes canonical Level of Service (LOS) across corridor road segments
+    for the requested provenance source mode without fabricating missing telemetry.
     """
     valid_standards = [PolicyStandard.INDO_HCM, PolicyStandard.US_HCM_6TH, PolicyStandard.CUSTOM_DISTRICT]
     if policy_standard not in valid_standards:
@@ -127,45 +140,60 @@ async def get_corridor_los(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid policy standard '{policy_standard}'. Valid options: {valid_standards}"
         )
+    requested_mode = _normalize_los_source_mode(source_mode)
 
-    # 1. Fetch road segments from database or fallback
+    # 1. Fetch road segments from database (scoped by study_area_id when supplied)
     segments_to_eval = []
+    db_query_succeeded = False
     try:
-        seg_res = await session.execute(text("""
-            SELECT id, name, direction, lane_count, free_flow_speed_kmh, capacity_veh_per_hour, length_meters
-            FROM road_segments
-            ORDER BY id ASC
-        """))
+        if study_area_id:
+            seg_res = await session.execute(
+                text("""
+                    SELECT id, name, direction, lane_count, free_flow_speed_kmh, capacity_veh_per_hour, length_meters
+                    FROM road_segments
+                    WHERE study_area_id = :study_area_id
+                    ORDER BY id ASC
+                """),
+                {"study_area_id": study_area_id},
+            )
+        else:
+            seg_res = await session.execute(text("""
+                SELECT id, name, direction, lane_count, free_flow_speed_kmh, capacity_veh_per_hour, length_meters
+                FROM road_segments
+                ORDER BY id ASC
+            """))
+        db_query_succeeded = True
         db_segs = seg_res.mappings().all()
-        if db_segs:
-            for s in db_segs:
-                raw_lanes = s.get("lane_count")
-                lanes_val = int(raw_lanes) if raw_lanes is not None else None
-                segments_to_eval.append({
-                    "id": s["id"],
-                    "name": s["name"],
-                    "direction": s["direction"],
-                    "lanes": lanes_val,
-                    "capacity": float(s["capacity_veh_per_hour"] or 3600.0),
-                    "free_flow": float(s["free_flow_speed_kmh"] or 45.0),
-                    "length_meters": float(s["length_meters"] or 500.0),
-                    "default_speed": 35.0,
-                    "default_flow": 1200.0
-                })
+        for s in db_segs:
+            raw_lanes = s.get("lane_count")
+            lanes_val = int(raw_lanes) if raw_lanes is not None else None
+            segments_to_eval.append({
+                "id": s["id"],
+                "name": s["name"],
+                "direction": s["direction"],
+                "lanes": lanes_val,
+                "capacity": float(s["capacity_veh_per_hour"] or 3600.0),
+                "free_flow": float(s["free_flow_speed_kmh"] or 45.0),
+                "length_meters": float(s["length_meters"] or 500.0),
+            })
     except Exception as db_err:
         logger.warning("Could not query road_segments table, falling back: %s", db_err)
 
-    if not segments_to_eval:
+    if not segments_to_eval and not study_area_id and not db_query_succeeded:
         segments_to_eval = FALLBACK_SEGMENTS
 
-    # 2. Fetch live or latest entity states
+    # 2. Fetch entity states strictly matching requested source_mode
     current_metrics: Dict[str, Dict[str, Any]] = {}
     try:
-        state_res = await session.execute(text("""
-            SELECT entity_id, metrics, observed_at, source_mode, quality_status
-            FROM entity_current_state
-            WHERE entity_type = 'RoadSegment'
-        """))
+        state_res = await session.execute(
+            text("""
+                SELECT entity_id, metrics, observed_at, source_mode, quality_status
+                FROM entity_current_state
+                WHERE entity_type = 'RoadSegment'
+                  AND UPPER(source_mode) = :source_mode
+            """),
+            {"source_mode": requested_mode},
+        )
         for row in state_res.mappings().all():
             metrics = {}
             if row["metrics"]:
@@ -176,27 +204,67 @@ async def get_corridor_los(
             current_metrics[row["entity_id"]] = {
                 "metrics": metrics,
                 "observedAt": str(row["observed_at"]),
-                "sourceMode": row.get("source_mode") or source_mode,
-                "qualityStatus": row.get("quality_status") or "VALID"
+                "sourceMode": str(row.get("source_mode") or requested_mode).upper(),
+                "qualityStatus": row.get("quality_status") or "VALID",
             }
     except Exception as state_err:
         logger.warning("Could not query entity_current_state: %s", state_err)
 
-    # 3. Compute LOS per segment
+    # 2b. For segments not represented in entity_current_state under requested_mode (e.g. SIMULATION when LIVE/REPLAY holds state),
+    # fall back to the latest traffic_observations record matching requested_mode.
+    missing_ids = {str(s["id"]) for s in segments_to_eval if str(s["id"]) not in current_metrics}
+    if missing_ids:
+        try:
+            obs_res = await session.execute(
+                text("""
+                    SELECT segment_id, average_speed_kmh, vehicle_flow_per_hour, observed_at, source_mode, quality_flag
+                    FROM (
+                        SELECT segment_id, average_speed_kmh, vehicle_flow_per_hour, observed_at, source_mode, quality_flag,
+                               ROW_NUMBER() OVER (PARTITION BY segment_id ORDER BY observed_at DESC, id DESC) AS rn
+                        FROM traffic_observations
+                        WHERE UPPER(source_mode) = :source_mode
+                          AND average_speed_kmh IS NOT NULL
+                          AND vehicle_flow_per_hour IS NOT NULL
+                    ) ranked
+                    WHERE rn = 1
+                """),
+                {"source_mode": requested_mode},
+            )
+            for row in obs_res.mappings().all():
+                seg_id = str(row["segment_id"])
+                if seg_id in missing_ids:
+                    current_metrics[seg_id] = {
+                        "metrics": {
+                            "averageSpeedKmh": float(row["average_speed_kmh"]),
+                            "vehicleFlowPerHour": float(row["vehicle_flow_per_hour"]),
+                        },
+                        "observedAt": str(row["observed_at"]),
+                        "sourceMode": str(row.get("source_mode") or requested_mode).upper(),
+                        "qualityStatus": row.get("quality_flag") or "VALID",
+                    }
+        except Exception as obs_err:
+            logger.warning("Could not query traffic_observations for mode '%s': %s", requested_mode, obs_err)
+
+    # 3. Compute LOS strictly for segments with observed telemetry in requested_mode
     segment_los_list = []
-    now_iso = datetime.now(timezone.utc).isoformat()
 
     for seg in segments_to_eval:
         seg_id = str(seg["id"])
-        live = current_metrics.get(seg_id, {})
+        live = current_metrics.get(seg_id)
+        if not live:
+            continue
         m = live.get("metrics", {})
+        raw_speed = m.get("averageSpeedKmh")
+        raw_flow = m.get("vehicleFlowPerHour")
+        obs_time = live.get("observedAt")
+        if raw_speed is None or raw_flow is None or not obs_time:
+            continue
 
-        speed = float(m.get("averageSpeedKmh", seg["default_speed"]))
-        flow = float(m.get("vehicleFlowPerHour", seg["default_flow"]))
+        speed = float(raw_speed)
+        flow = float(raw_flow)
         capacity = float(seg["capacity"])
         free_flow = float(seg["free_flow"])
-        obs_time = live.get("observedAt", now_iso)
-        src_mode = live.get("sourceMode", source_mode)
+        src_mode = str(live.get("sourceMode") or requested_mode).upper()
 
         length_m = float(seg.get("length_meters") or 500.0)
         raw_seg_lanes = seg.get("lanes")
@@ -256,7 +324,8 @@ async def get_segment_los(
     session: AsyncSession = Depends(get_db_session)
 ):
     """
-    Computes canonical Level of Service (LOS) for a single road segment using exact matching.
+    Computes canonical Level of Service (LOS) for a single road segment using exact matching
+    and strict provenance mode filtering without fabricating missing measurements.
     """
     valid_standards = [PolicyStandard.INDO_HCM, PolicyStandard.US_HCM_6TH, PolicyStandard.CUSTOM_DISTRICT]
     if policy_standard not in valid_standards:
@@ -264,9 +333,11 @@ async def get_segment_los(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid policy standard '{policy_standard}'. Valid options: {valid_standards}"
         )
+    requested_mode = _normalize_los_source_mode(source_mode)
 
     # 1. Fetch only the requested segment from database or fallback via exact ID match
     target_seg = None
+    db_query_succeeded = False
     try:
         seg_res = await session.execute(
             text("""
@@ -276,6 +347,7 @@ async def get_segment_los(
             """),
             {"segment_id": segment_id}
         )
+        db_query_succeeded = True
         s = seg_res.mappings().first()
         if s:
             raw_lanes = s.get("lane_count")
@@ -288,13 +360,11 @@ async def get_segment_los(
                 "capacity": float(s["capacity_veh_per_hour"] or 3600.0),
                 "free_flow": float(s["free_flow_speed_kmh"] or 45.0),
                 "length_meters": float(s["length_meters"] or 500.0),
-                "default_speed": 35.0,
-                "default_flow": 1200.0
             }
     except Exception as db_err:
         logger.warning("Could not query road_segments table for segment '%s': %s", segment_id, db_err)
 
-    if not target_seg:
+    if not target_seg and not db_query_succeeded:
         target_seg = next((s for s in FALLBACK_SEGMENTS if s["id"] == segment_id), None)
 
     if not target_seg:
@@ -303,21 +373,20 @@ async def get_segment_los(
             detail=f"Segment '{segment_id}' not found in corridor network."
         )
 
-    # 2. Fetch live or latest entity state for only this segment
-    live_metrics = {}
-    now_iso = datetime.now(timezone.utc).isoformat()
-    obs_time = now_iso
-    src_mode = source_mode
-    quality_status = "VALID"
+    # 2. Fetch live or latest telemetry strictly matching requested_mode
+    live_metrics: Dict[str, Any] = {}
+    obs_time: Optional[str] = None
+    src_mode = requested_mode
 
     try:
         state_res = await session.execute(
             text("""
-                SELECT metrics, observed_at, source_mode, quality_status
+                SELECT metrics, observed_at, source_mode
                 FROM entity_current_state
                 WHERE entity_id = :segment_id
+                  AND UPPER(source_mode) = :source_mode
             """),
-            {"segment_id": segment_id}
+            {"segment_id": segment_id, "source_mode": requested_mode}
         )
         row = state_res.mappings().first()
         if row:
@@ -329,15 +398,47 @@ async def get_segment_los(
             if row.get("observed_at"):
                 obs_time = str(row["observed_at"])
             if row.get("source_mode"):
-                src_mode = row["source_mode"]
-            if row.get("quality_status"):
-                quality_status = row["quality_status"]
+                src_mode = str(row["source_mode"]).upper()
     except Exception as state_err:
         logger.warning("Could not query entity_current_state for segment '%s': %s", segment_id, state_err)
 
+    if live_metrics.get("averageSpeedKmh") is None or live_metrics.get("vehicleFlowPerHour") is None:
+        try:
+            obs_res = await session.execute(
+                text("""
+                    SELECT average_speed_kmh, vehicle_flow_per_hour, observed_at, source_mode
+                    FROM traffic_observations
+                    WHERE segment_id = :segment_id
+                      AND UPPER(source_mode) = :source_mode
+                      AND average_speed_kmh IS NOT NULL
+                      AND vehicle_flow_per_hour IS NOT NULL
+                    ORDER BY observed_at DESC, id DESC
+                    LIMIT 1
+                """),
+                {"segment_id": segment_id, "source_mode": requested_mode},
+            )
+            obs_row = obs_res.mappings().first()
+            if obs_row:
+                live_metrics = {
+                    "averageSpeedKmh": float(obs_row["average_speed_kmh"]),
+                    "vehicleFlowPerHour": float(obs_row["vehicle_flow_per_hour"]),
+                }
+                obs_time = str(obs_row["observed_at"])
+                src_mode = str(obs_row.get("source_mode") or requested_mode).upper()
+        except Exception as obs_err:
+            logger.warning("Could not query traffic_observations for segment '%s': %s", segment_id, obs_err)
+
+    raw_speed = live_metrics.get("averageSpeedKmh")
+    raw_flow = live_metrics.get("vehicleFlowPerHour")
+    if raw_speed is None or raw_flow is None or not obs_time:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No telemetry available for segment '{segment_id}' in source mode '{requested_mode}'."
+        )
+
     # 3. Compute LOS for only the target segment
-    speed = float(live_metrics.get("averageSpeedKmh", target_seg.get("default_speed", 35.0)))
-    flow = float(live_metrics.get("vehicleFlowPerHour", target_seg.get("default_flow", 1200.0)))
+    speed = float(raw_speed)
+    flow = float(raw_flow)
     capacity = float(target_seg["capacity"])
     free_flow = float(target_seg["free_flow"])
     length_m = float(target_seg.get("length_meters") or 500.0)

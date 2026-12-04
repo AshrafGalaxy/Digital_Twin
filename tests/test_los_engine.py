@@ -452,3 +452,182 @@ def test_corridor_los_endpoints_align_with_catalog_metadata():
     assert eb_01["capacityVehHr"] == 3600.0
     assert eb_01["freeFlowSpeedKmh"] == 45.0
 
+
+@pytest.mark.asyncio
+async def test_los_endpoints_reject_invalid_source_mode_and_forbid_cross_mode_fabrication():
+    """
+    Verifies BUG-69 (#108):
+    1. Invalid source_mode returns 400.
+    2. Requesting LIVE when only REPLAY/SIMULATION exists does not leak other modes
+       or fabricate 35.0 km/h / 1200 vph defaults.
+    3. A study area segment with zero telemetry returns empty corridor summary / 404 single LOS.
+    """
+    import json
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+
+    bad_corridor = client.get("/api/v1/traffic/corridor/los?source_mode=BOGUS")
+    assert bad_corridor.status_code == 400
+
+    bad_seg = client.get(
+        "/api/v1/traffic/segment/urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01/los?source_mode=BOGUS"
+    )
+    assert bad_seg.status_code == 400
+
+    # LIVE has no seeded or simulated telemetry in hermetic suite -> must not return REPLAY or 35/1200 defaults
+    live_corridor = client.get("/api/v1/traffic/corridor/los?source_mode=LIVE")
+    assert live_corridor.status_code == 200
+    live_data = live_corridor.json()
+    assert live_data["segments"] == []
+    assert live_data["corridorSummary"]["corridorLevelOfService"] is None
+    assert live_data["corridorSummary"]["averageSpeedKmh"] is None
+    assert live_data["corridorSummary"]["totalSegmentsEvaluated"] == 0
+
+    live_single = client.get(
+        "/api/v1/traffic/segment/urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01/los?source_mode=LIVE"
+    )
+    assert live_single.status_code == 404
+
+    # Insert an isolated custom study area + unobserved segment (no telemetry rows)
+    sa_id = "urn:ngsi-ld:StudyArea:TEST:BUG69-EMPTY"
+    seg_id = "urn:ngsi-ld:RoadSegment:TEST:BUG69-SEG-01"
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO study_areas (id, name, city, state, country, boundary_version)
+                VALUES (:id, 'Bug69 Empty Area', 'TestCity', 'TestState', 'IN', '1.0')
+            """),
+            {"id": sa_id},
+        )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO road_segments (
+                    id, study_area_id, name, direction, length_meters, lane_count,
+                    speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom
+                ) VALUES (
+                    :seg_id, :sa_id, 'Unobserved Link', 'EB', 400.0, 2,
+                    50.0, 45.0, 2400, :geom
+                )
+            """),
+            {
+                "seg_id": seg_id,
+                "sa_id": sa_id,
+                "geom": json.dumps({"type": "LineString", "coordinates": [[0.0, 0.0], [0.004, 0.0]]}),
+            },
+        )
+        await session.commit()
+
+    try:
+        sa_corridor = client.get(f"/api/v1/traffic/corridor/los?source_mode=REPLAY&study_area_id={sa_id}")
+        assert sa_corridor.status_code == 200
+        sa_payload = sa_corridor.json()
+        assert sa_payload["segments"] == []
+        assert sa_payload["corridorSummary"]["corridorLevelOfService"] is None
+        assert sa_payload["corridorSummary"]["totalSegmentsEvaluated"] == 0
+
+        sa_single = client.get(f"/api/v1/traffic/segment/{seg_id}/los?source_mode=REPLAY")
+        assert sa_single.status_code == 404
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("DELETE FROM road_segments WHERE id = :seg_id"), {"seg_id": seg_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa_id"), {"sa_id": sa_id})
+            await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_corridor_los_reads_simulation_observations_without_overwriting_replay():
+    """
+    Verifies BUG-69 (#108): querying ?source_mode=SIMULATION resolves SIMULATION observations
+    even when entity_current_state retains protected REPLAY state for that segment.
+    """
+    import json
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+
+    sa_id = "urn:ngsi-ld:StudyArea:TEST:BUG69-SIM-AREA"
+    seg_id = "urn:ngsi-ld:RoadSegment:TEST:BUG69-SIM-01"
+    obs_ts = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO study_areas (id, name, city, state, country, boundary_version)
+                VALUES (:id, 'Bug69 Sim Area', 'TestCity', 'TestState', 'IN', '1.0')
+            """),
+            {"id": sa_id},
+        )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO road_segments (
+                    id, study_area_id, name, direction, length_meters, lane_count,
+                    speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom
+                ) VALUES (
+                    :seg_id, :sa_id, 'Hermetic Sim Test Link', 'EB', 480.0, 3,
+                    50.0, 45.0, 3600, :geom
+                )
+            """),
+            {
+                "seg_id": seg_id,
+                "sa_id": sa_id,
+                "geom": json.dumps({"type": "LineString", "coordinates": [[0.0, 0.0], [0.004, 0.0]]}),
+            },
+        )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO entity_current_state (
+                    entity_id, entity_type, source_mode, observed_at, updated_at,
+                    metrics, quality_status, freshness_seconds
+                ) VALUES (
+                    :seg_id, 'RoadSegment', 'REPLAY', :obs_ts, :obs_ts,
+                    :metrics, 'VALID', 0.0
+                )
+            """),
+            {
+                "seg_id": seg_id,
+                "obs_ts": obs_ts.isoformat(),
+                "metrics": json.dumps({"averageSpeedKmh": 41.0, "vehicleFlowPerHour": 1500.0}),
+            },
+        )
+        await session.execute(
+            text("""
+                INSERT INTO traffic_observations (
+                    observed_at, sensor_id, segment_id, source_mode,
+                    average_speed_kmh, vehicle_flow_per_hour, occupancy_percent,
+                    queue_length_meters, congestion_index, quality_flag
+                ) VALUES (
+                    :obs_ts, 'urn:ngsi-ld:TrafficSensor:TEST:BUG69', :seg_id, 'SIMULATION',
+                    18.0, 2700.0, 65.0, 85.0, 0.6, 'VALID'
+                )
+            """),
+            {"obs_ts": obs_ts, "seg_id": seg_id},
+        )
+        await session.commit()
+
+    try:
+        sim_single = client.get(f"/api/v1/traffic/segment/{seg_id}/los?source_mode=SIMULATION")
+        assert sim_single.status_code == 200
+        sim_body = sim_single.json()
+        assert sim_body["speedKmh"] == 18.0
+        assert sim_body["flowVehHr"] == 2700.0
+        assert sim_body["provenance"]["sourceMode"] == "SIMULATION"
+        assert sim_body["provenance"]["qualityScore"] == 0.7
+
+        corridor_sim = client.get(f"/api/v1/traffic/corridor/los?source_mode=SIMULATION&study_area_id={sa_id}")
+        assert corridor_sim.status_code == 200
+        assert len(corridor_sim.json()["segments"]) == 1
+        assert corridor_sim.json()["segments"][0]["speedKmh"] == 18.0
+
+        replay_single = client.get(f"/api/v1/traffic/segment/{seg_id}/los?source_mode=REPLAY")
+        assert replay_single.status_code == 200
+        assert replay_single.json()["provenance"]["sourceMode"] == "REPLAY"
+        assert replay_single.json()["speedKmh"] == 41.0
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("DELETE FROM traffic_observations WHERE sensor_id = 'urn:ngsi-ld:TrafficSensor:TEST:BUG69'")
+            )
+            await session.execute(text("DELETE FROM entity_current_state WHERE entity_id = :seg_id"), {"seg_id": seg_id})
+            await session.execute(text("DELETE FROM road_segments WHERE id = :seg_id"), {"seg_id": seg_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa_id"), {"sa_id": sa_id})
+            await session.commit()
+
