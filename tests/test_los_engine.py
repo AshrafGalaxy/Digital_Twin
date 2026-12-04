@@ -220,19 +220,27 @@ def test_corridor_summary_space_mean_speed_two_link():
 
 
 def test_corridor_summary_zero_speed_resilience():
-    """Verifies that stopped segments (0 km/h) are handled gracefully without ZeroDivisionError."""
+    """
+    Verifies that stopped segments (0 km/h) are handled without ZeroDivisionError
+    and converge to 0.0 km/h rather than falsely inflating corridor space-mean speed.
+    """
     engine = LOSEngine()
     seg_stopped = engine.compute_segment_los("SEG-STOPPED", 0.0, 0.0, 2000.0, 50.0, length_m=200.0)
+    seg_crawl = engine.compute_segment_los("SEG-CRAWL", 0.5, 100.0, 2000.0, 50.0, length_m=200.0)
     seg_moving = engine.compute_segment_los("SEG-MOVING", 40.0, 800.0, 2000.0, 50.0, length_m=800.0)
+
+    summary_crawl = engine.evaluate_corridor_summary([seg_crawl, seg_moving], PolicyStandard.INDO_HCM)
+    assert summary_crawl["averageSpeedKmh"] == 2.4
 
     summary = engine.evaluate_corridor_summary([seg_stopped, seg_moving], PolicyStandard.INDO_HCM)
     assert summary["totalSegmentsEvaluated"] == 2
-    # Moving link travel time: 0.8 km / 40 km/h = 0.02 hr. Total length: 1.0 km -> 50.0 km/h effective space mean
-    assert summary["averageSpeedKmh"] == 50.0
+    assert summary["averageSpeedKmh"] == 0.0
+    assert summary["corridorLevelOfService"] == "F"
 
     # All segments stopped
     summary_all_stopped = engine.evaluate_corridor_summary([seg_stopped], PolicyStandard.INDO_HCM)
     assert summary_all_stopped["averageSpeedKmh"] == 0.0
+    assert summary_all_stopped["corridorLevelOfService"] == "F"
 
 
 def test_corridor_summary_empty():

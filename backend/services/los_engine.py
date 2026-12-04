@@ -365,13 +365,16 @@ class LOSEngine:
 
         total_length_m = sum(l_val for _, l_val in valid_length_segments)
 
-        # Space-mean speed: V_sms = sum(L_i) / sum(L_i / v_i) for segments whose speed is above 0.
-        # A stopped segment contributes its length to the numerator and does not divide by zero.
-        tt_denom = sum(l_val / s["speedKmh"] for s, l_val in valid_length_segments if s.get("speedKmh", 0.0) > 0)
-        if tt_denom > 0:
-            avg_speed = round(total_length_m / tt_denom, 1)
-        else:
+        # Space-mean speed: V_sms = sum(L_i) / sum(L_i / v_i).
+        # If any segment with valid length is stopped (v_i <= 0), total traversal time
+        # diverges (lim_{v -> 0+} V_sms = 0.0), so we report 0.0 km/h rather than adding
+        # stopped distance without travel time (which would falsely inflate average speed).
+        has_stopped_segment = any(float(s.get("speedKmh") or 0.0) <= 0.0 for s, _ in valid_length_segments)
+        if has_stopped_segment:
             avg_speed = 0.0
+        else:
+            tt_denom = sum(l_val / float(s["speedKmh"]) for s, l_val in valid_length_segments)
+            avg_speed = round(total_length_m / tt_denom, 1) if tt_denom > 0 else 0.0
 
         avg_vc = round(sum(s.get("volumeCapacityRatio", 0.0) * l_val for s, l_val in valid_length_segments) / total_length_m, 3)
         avg_density = round(sum(s.get("densityVehKm", 0.0) * l_val for s, l_val in valid_length_segments) / total_length_m, 2)
