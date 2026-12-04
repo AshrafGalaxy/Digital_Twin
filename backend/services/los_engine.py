@@ -245,7 +245,8 @@ class LOSEngine:
         source_mode: str = "REPLAY",
         quality_score: Optional[float] = None,
         observed_at: Optional[str] = None,
-        length_m: Optional[float] = None
+        length_m: Optional[float] = None,
+        lanes: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Comprehensive segment-level LOS computation returning canonical data contracts.
@@ -266,7 +267,8 @@ class LOSEngine:
             speed_kmh=speed_kmh,
             flow_vph=flow_vph,
             capacity_vph=capacity_vph,
-            free_flow_speed_kmh=free_flow_speed_kmh
+            free_flow_speed_kmh=free_flow_speed_kmh,
+            lanes=lanes,
         )
 
         los_grade, condition = self.classify_los(

@@ -13,7 +13,7 @@ import logging
 import math
 import random
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, TypedDict
+from typing import Any, Callable, Dict, List, NotRequired, Optional, TypedDict
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,8 +43,10 @@ class CorridorSegmentDict(TypedDict):
     id: str
     name: str
     speedLimit: float
+    freeFlowSpeed: NotRequired[float]
     baseSpeed: float
     capacity: int
+    lanes: NotRequired[int]
     approachStorageMeters: float
 
 
@@ -63,16 +65,16 @@ class BuildingMetricEntry(TypedDict):
 
 
 CORRIDOR_SEGMENTS: List[CorridorSegmentDict] = [
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01", "name": "Nagar Road EB Approach", "speedLimit": 50.0, "baseSpeed": 42.0, "capacity": 2400, "approachStorageMeters": 480.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02", "name": "Nagar Road EB Central", "speedLimit": 50.0, "baseSpeed": 38.0, "capacity": 2400, "approachStorageMeters": 1180.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-03", "name": "Nagar Road EB Somnath", "speedLimit": 50.0, "baseSpeed": 44.0, "capacity": 2400, "approachStorageMeters": 450.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-01", "name": "Nagar Road WB Somnath", "speedLimit": 50.0, "baseSpeed": 41.0, "capacity": 2400, "approachStorageMeters": 450.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02", "name": "Nagar Road WB Central", "speedLimit": 50.0, "baseSpeed": 36.0, "capacity": 2400, "approachStorageMeters": 1180.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-03", "name": "Nagar Road WB Approach", "speedLimit": 50.0, "baseSpeed": 43.0, "capacity": 2400, "approachStorageMeters": 480.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-NB-01", "name": "Viman Nagar Northbound", "speedLimit": 40.0, "baseSpeed": 28.0, "capacity": 1400, "approachStorageMeters": 350.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-SB-01", "name": "Viman Nagar Southbound", "speedLimit": 40.0, "baseSpeed": 32.0, "capacity": 1400, "approachStorageMeters": 400.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-NB-01", "name": "Somnath Nagar Northbound", "speedLimit": 40.0, "baseSpeed": 30.0, "capacity": 1200, "approachStorageMeters": 300.0},
-    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-SB-01", "name": "Somnath Nagar Southbound", "speedLimit": 40.0, "baseSpeed": 34.0, "capacity": 1200, "approachStorageMeters": 320.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01", "name": "Nagar Road EB Approach", "speedLimit": 50.0, "freeFlowSpeed": 45.0, "baseSpeed": 42.0, "capacity": 3600, "lanes": 3, "approachStorageMeters": 480.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02", "name": "Nagar Road EB Central", "speedLimit": 50.0, "freeFlowSpeed": 48.0, "baseSpeed": 38.0, "capacity": 3600, "lanes": 3, "approachStorageMeters": 1180.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-03", "name": "Nagar Road EB Somnath", "speedLimit": 50.0, "freeFlowSpeed": 45.0, "baseSpeed": 44.0, "capacity": 3600, "lanes": 3, "approachStorageMeters": 450.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-01", "name": "Nagar Road WB Somnath", "speedLimit": 50.0, "freeFlowSpeed": 45.0, "baseSpeed": 41.0, "capacity": 3600, "lanes": 3, "approachStorageMeters": 450.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-02", "name": "Nagar Road WB Central", "speedLimit": 50.0, "freeFlowSpeed": 48.0, "baseSpeed": 36.0, "capacity": 3600, "lanes": 3, "approachStorageMeters": 1180.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-WB-03", "name": "Nagar Road WB Approach", "speedLimit": 50.0, "freeFlowSpeed": 45.0, "baseSpeed": 43.0, "capacity": 3600, "lanes": 3, "approachStorageMeters": 480.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-NB-01", "name": "Viman Nagar Northbound", "speedLimit": 40.0, "freeFlowSpeed": 35.0, "baseSpeed": 28.0, "capacity": 1800, "lanes": 2, "approachStorageMeters": 350.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-VN-SB-01", "name": "Viman Nagar Southbound", "speedLimit": 40.0, "freeFlowSpeed": 35.0, "baseSpeed": 32.0, "capacity": 1800, "lanes": 2, "approachStorageMeters": 400.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-NB-01", "name": "Somnath Nagar Northbound", "speedLimit": 35.0, "freeFlowSpeed": 30.0, "baseSpeed": 28.0, "capacity": 1400, "lanes": 2, "approachStorageMeters": 300.0},
+    {"id": "urn:ngsi-ld:RoadSegment:PUNE:SEG-SN-SB-01", "name": "Somnath Nagar Southbound", "speedLimit": 35.0, "freeFlowSpeed": 30.0, "baseSpeed": 29.0, "capacity": 1400, "lanes": 2, "approachStorageMeters": 320.0},
 ]
 
 
@@ -87,6 +89,8 @@ def compute_link_kinematics(
     flow_jitter: float = 0.0,
     demand_vph: Optional[float] = None,
     discharge_vph: Optional[float] = None,
+    free_flow_speed_kmh: Optional[float] = None,
+    lanes: Optional[int] = None,
 ) -> Dict[str, float]:
     """
     One speed, one throughput, and one queue for a generated tick.
@@ -106,14 +110,18 @@ def compute_link_kinematics(
     demand = float(demand_vph) if demand_vph is not None else capacity * (0.22 + 0.98 * rush)
     demand = max(0.0, demand)
     pressure = demand / capacity
-    free_flow = min(limit, max(float(base_speed_kmh) * 1.18, limit * 0.85))
+    free_flow = (
+        min(limit, max(float(free_flow_speed_kmh), 1.0))
+        if free_flow_speed_kmh is not None
+        else min(limit, max(float(base_speed_kmh) * 1.18, limit * 0.85))
+    )
     # Nonlinear BPR-inspired curve: free-flow / shoulder speeds for pressure <= 0.85,
     # sharp breakdown above 0.85 saturation, and proportional discharge-gate throttling.
     if pressure <= 0.85:
         speed_factor = 1.0 - 0.32 * (pressure / 0.85) ** 2.2
     else:
         overload = min(pressure - 0.85, 0.75)
-        speed_factor = 0.68 * max(0.06, 1.0 - 3.5 * overload)
+        speed_factor = 0.68 * max(0.06, 1.0 - 3.6 * overload)
     if discharge_vph is not None and demand > 0.0:
         gate_ratio = min(1.0, max(0.0, float(discharge_vph)) / demand)
         speed_factor *= min(1.0, 0.15 + 0.85 * gate_ratio)
@@ -131,7 +139,7 @@ def compute_link_kinematics(
             # from shoulder critical density toward jam density so q = k * v does not
             # collapse k to a constant (capacity / limit).
             k_crit_85 = (0.85 * capacity) / v_crit
-            lanes_est = max(1, int(round(capacity / 1800.0)))
+            lanes_est = lanes if lanes is not None and lanes >= 1 else max(1, int(round(capacity / 1800.0)))
             k_jam = min(max(k_crit_85 * 2.6, capacity / 12.0), 170.0 * lanes_est)
             deficit = min(1.0, max(0.0, 1.0 - (speed / v_crit)))
             k_congested = k_crit_85 + (k_jam - k_crit_85) * deficit
@@ -363,6 +371,9 @@ class TelemetryStreamerWorker:
         # 1. Traffic segment kinematics, LOS grading, and observation rows
         for seg in CORRIDOR_SEGMENTS:
             seg_id = seg["id"]
+            free_flow_cfg = float(seg.get("freeFlowSpeed", seg.get("speedLimit", 50.0)))
+            lanes_cfg_raw = seg.get("lanes")
+            lanes_cfg = int(lanes_cfg_raw) if lanes_cfg_raw is not None else None
             kinematics = compute_link_kinematics(
                 speed_limit_kmh=seg["speedLimit"],
                 base_speed_kmh=seg["baseSpeed"],
@@ -371,12 +382,14 @@ class TelemetryStreamerWorker:
                 rush_intensity=rush_intensity,
                 speed_jitter=sampler.uniform(-2.5, 2.5),
                 flow_jitter=sampler.uniform(-80.0, 80.0),
+                free_flow_speed_kmh=free_flow_cfg,
+                lanes=lanes_cfg,
             )
             speed = kinematics["averageSpeedKmh"]
             flow = kinematics["vehicleFlowPerHour"]
             queue = kinematics["queueLengthMeters"]
-            occ = max(0.0, min(100.0, (1.0 - (speed / seg["speedLimit"])) * 75.0 + sampler.uniform(-3, 3)))
-            cong = max(0.0, min(1.0, (1.0 - (speed / seg["speedLimit"]))))
+            occ = max(0.0, min(100.0, (1.0 - (speed / max(free_flow_cfg, 1.0))) * 75.0 + sampler.uniform(-3, 3)))
+            cong = max(0.0, min(1.0, (1.0 - (speed / max(free_flow_cfg, 1.0)))))
 
             total_speed += speed
             total_flow += flow
@@ -399,10 +412,11 @@ class TelemetryStreamerWorker:
                 segment_id=seg_id,
                 speed_kmh=speed,
                 flow_vph=flow,
-                capacity_vph=seg.get("capacity", 2400.0),
-                free_flow_speed_kmh=seg.get("speedLimit", 50.0),
+                capacity_vph=seg.get("capacity", 3600.0),
+                free_flow_speed_kmh=free_flow_cfg,
                 source_mode=self.mode,
                 observed_at=now_iso,
+                lanes=lanes_cfg,
             )
 
             metrics = {

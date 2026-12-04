@@ -392,3 +392,63 @@ def test_compute_segment_los_provenance_honest_quality_scores():
     )
     assert override_res["provenance"]["qualityScore"] == 0.85
 
+
+def test_compute_segment_los_forwards_lanes_for_jam_density():
+    """
+    Verifies BUG-68 (#107): compute_segment_los forwards explicit lanes to hydrodynamics
+    so jam density reflects actual lane_count (e.g., 3 lanes * 180 = 540 veh/km).
+    """
+    engine = LOSEngine()
+    stopped_three_lanes = engine.compute_segment_los(
+        segment_id="SEG-3LANE",
+        speed_kmh=0.0,
+        flow_vph=0.0,
+        capacity_vph=3600.0,
+        free_flow_speed_kmh=45.0,
+        lanes=3,
+    )
+    stopped_one_lane = engine.compute_segment_los(
+        segment_id="SEG-1LANE",
+        speed_kmh=0.0,
+        flow_vph=0.0,
+        capacity_vph=1800.0,
+        free_flow_speed_kmh=40.0,
+        lanes=1,
+    )
+    assert stopped_three_lanes["densityVehKm"] == 540.0
+    assert stopped_one_lane["densityVehKm"] == 180.0
+
+
+def test_corridor_los_endpoints_align_with_catalog_metadata():
+    """
+    Verifies BUG-68 (#107): FALLBACK_SEGMENTS and /corridor/los + /segment/{id}/los
+    align with canonical capacities and free-flow speeds from corridor_assets.json.
+    """
+    import json
+    from pathlib import Path
+    from backend.api.v1.endpoints.traffic import FALLBACK_SEGMENTS
+
+    assets_path = Path(__file__).resolve().parent.parent / "data" / "samples" / "corridor_assets.json"
+    catalog = json.loads(assets_path.read_text(encoding="utf-8"))
+    by_id = {seg["id"]: seg for seg in catalog["roadSegments"]}
+
+    assert len(FALLBACK_SEGMENTS) == len(by_id)
+    for fb in FALLBACK_SEGMENTS:
+        cat_seg = by_id[fb["id"]]
+        assert fb["capacity"] == cat_seg["capacityVehPerHour"]
+        assert fb["free_flow"] == float(cat_seg["freeFlowSpeedKmh"])
+        assert fb["lanes"] == cat_seg["laneCount"]
+
+    single_res = client.get("/api/v1/traffic/segment/urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01/los")
+    assert single_res.status_code == 200
+    seg_payload = single_res.json()
+    assert seg_payload["capacityVehHr"] == 3600.0
+    assert seg_payload["freeFlowSpeedKmh"] == 45.0
+
+    corridor_res = client.get("/api/v1/traffic/corridor/los")
+    assert corridor_res.status_code == 200
+    seg_map = {s["segmentId"]: s for s in corridor_res.json()["segments"]}
+    eb_01 = seg_map["urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01"]
+    assert eb_01["capacityVehHr"] == 3600.0
+    assert eb_01["freeFlowSpeedKmh"] == 45.0
+

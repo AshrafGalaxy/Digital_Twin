@@ -726,3 +726,24 @@ def test_congested_density_grows_monotonically_under_pressure():
     assert densities[-1] > (cap / limit) * 2.0
 
 
+def test_corridor_segments_match_asset_catalog_capacities_and_free_flow():
+    """
+    Verifies BUG-68 (#107): CORRIDOR_SEGMENTS aligns 1-to-1 with corridor_assets.json
+    on capacity, freeFlowSpeed, speedLimit, and lanes.
+    """
+    import json
+    from pathlib import Path
+
+    assets_path = Path(__file__).resolve().parent.parent / "data" / "samples" / "corridor_assets.json"
+    catalog = json.loads(assets_path.read_text(encoding="utf-8"))
+    by_id = {seg["id"]: seg for seg in catalog["roadSegments"]}
+
+    assert len(CORRIDOR_SEGMENTS) == len(by_id)
+    for seg in CORRIDOR_SEGMENTS:
+        cat_seg = by_id[seg["id"]]
+        assert seg["capacity"] == cat_seg["capacityVehPerHour"]
+        assert seg["speedLimit"] == float(cat_seg["speedLimitKmh"])
+        assert seg["freeFlowSpeed"] == float(cat_seg["freeFlowSpeedKmh"])
+        assert seg["lanes"] == int(cat_seg["laneCount"])
+
+
