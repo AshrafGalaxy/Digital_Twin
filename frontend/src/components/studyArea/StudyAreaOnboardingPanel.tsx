@@ -375,11 +375,21 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setErrorMsg(null);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setGeojsonText(reader.result);
-        setOsmSummary(null);
+        try {
+          const parsed = JSON.parse(reader.result) as { type?: string; features?: unknown[] };
+          if (!parsed || parsed.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) {
+            setErrorMsg('Uploaded file must be a valid GeoJSON FeatureCollection with a features array.');
+            return;
+          }
+          setGeojsonText(reader.result);
+          setOsmSummary(null);
+        } catch {
+          setErrorMsg('Uploaded file does not contain valid JSON.');
+        }
       }
     };
     reader.readAsText(file);
@@ -792,7 +802,8 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
               <button
                 type="submit"
                 className="eval-action-btn eval-action-primary"
-                disabled={submitting}
+                disabled={submitting || fetchingOsm || !walkValid || !geojsonText.trim()}
+                title={!walkValid ? 'Increase Min Walk Time to satisfy statutory crossing speed' : undefined}
               >
                 {submitting ? 'Importing Topology...' : 'Submit Study Area Import'}
               </button>

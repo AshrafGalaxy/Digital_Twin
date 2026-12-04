@@ -21,6 +21,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { SourceMode, MunicipalRole, AuthUser } from '../types/twin';
+import { StreamConnectionState } from '../services/api';
 import { ProvenanceBadge } from './ProvenanceBadge';
 import { DigitalTwinLogo } from './common/DigitalTwinLogo';
 import { SettingsModal, applyTheme, STORAGE_KEY } from './SettingsModal';
@@ -62,6 +63,9 @@ export const ROLE_ALLOWED_TABS: Record<MunicipalRole, TabId[]> = {
 
 interface HeaderProps {
   wsConnected: boolean;
+  streamState?: StreamConnectionState;
+  streamRetryCount?: number;
+  onRetryStream?: () => void;
   currentMode: SourceMode;
   lastUpdated: string | null;
   activeTab: TabId;
@@ -76,6 +80,9 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   wsConnected,
+  streamState,
+  streamRetryCount = 0,
+  onRetryStream,
   currentMode,
   lastUpdated,
   activeTab,
@@ -231,13 +238,55 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Status Section: Strictly telemetry signals (no officer chip in between) */}
             <div className="status-section">
               {/* Stream / WebSocket Health */}
-              <div className="status-pill">
-                <span
-                  className={`dot ${wsConnected ? 'dot-live' : 'dot-stale'}`}
-                  style={{ boxShadow: wsConnected ? '0 0 8px #10B981' : '0 0 8px #F59E0B' }}
-                />
-                <span>{wsConnected ? 'Stream Active' : 'Connecting...'}</span>
-              </div>
+              {(() => {
+                const effectiveStream: StreamConnectionState =
+                  streamState ?? (wsConnected ? 'connected' : 'connecting');
+                const dotClass =
+                  effectiveStream === 'connected'
+                    ? 'dot-live'
+                    : effectiveStream === 'disconnected'
+                    ? 'dot-offline'
+                    : 'dot-stale';
+                const dotShadow =
+                  effectiveStream === 'connected'
+                    ? '0 0 8px #10B981'
+                    : effectiveStream === 'disconnected'
+                    ? '0 0 8px #EF4444'
+                    : '0 0 8px #F59E0B';
+                const statusLabel =
+                  effectiveStream === 'connected'
+                    ? 'Stream Active'
+                    : effectiveStream === 'disconnected'
+                    ? 'Backend Offline'
+                    : effectiveStream === 'reconnecting'
+                    ? 'Reconnecting...'
+                    : 'Connecting...';
+                const statusTitle =
+                  effectiveStream === 'disconnected'
+                    ? `Backend telemetry WebSocket unreachable (${streamRetryCount} failed attempt${streamRetryCount === 1 ? '' : 's'}). Click to retry.`
+                    : `Telemetry stream status: ${statusLabel}`;
+
+                if (effectiveStream === 'disconnected' && onRetryStream) {
+                  return (
+                    <button
+                      type="button"
+                      className="status-pill status-pill-btn status-pill-offline"
+                      onClick={onRetryStream}
+                      title={statusTitle}
+                    >
+                      <span className={`dot ${dotClass}`} style={{ boxShadow: dotShadow }} />
+                      <span>{statusLabel}</span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <div className="status-pill" title={statusTitle}>
+                    <span className={`dot ${dotClass}`} style={{ boxShadow: dotShadow }} />
+                    <span>{statusLabel}</span>
+                  </div>
+                );
+              })()}
 
               {/* Source Mode Provenance Pill */}
               <div

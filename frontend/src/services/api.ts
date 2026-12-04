@@ -348,9 +348,18 @@ export async function fetchForecastModels(): Promise<any[]> {
  * 2. Exponential backoff with jitter on reconnects (1s up to 10s max).
  * 3. Ghost socket neutralization on unmount/reconnect to eliminate duplicate connection churn.
  */
+export type StreamConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+export interface StreamConnectionInfo {
+  state: StreamConnectionState;
+  retryCount: number;
+  lastConnectedAt: string | null;
+}
+
 export function connectStateStream(
   onUpdate: (data: any) => void,
-  onConnectionChange?: (connected: boolean) => void
+  onConnectionChange?: (connected: boolean) => void,
+  onStateChange?: (info: StreamConnectionInfo) => void
 ): () => void {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/api/v1/stream/state`;
@@ -360,7 +369,14 @@ export function connectStateStream(
   let watchdogInterval: any = null;
   let isUnmounted = false;
   let retryCount = 0;
+  let hasOpenedOnce = false;
+  let lastConnectedAt: string | null = null;
   let lastTrafficTimestamp = Date.now();
+
+  const emitState = (state: StreamConnectionState) => {
+    onConnectionChange?.(state === 'connected');
+    onStateChange?.({ state, retryCount, lastConnectedAt });
+  };
 
   function startWatchdog() {
     stopWatchdog();
@@ -391,6 +407,13 @@ export function connectStateStream(
     // Standard exponential backoff: 1.0s, 1.5s, 2.25s up to 10s with random jitter
     const delayMs = Math.min(10000, 1000 * Math.pow(1.5, retryCount)) + Math.random() * 400;
     retryCount++;
+    const nextState: StreamConnectionState =
+      (typeof navigator !== 'undefined' && navigator.onLine === false) || retryCount >= 3
+        ? 'disconnected'
+        : hasOpenedOnce || retryCount > 1
+        ? 'reconnecting'
+        : 'connecting';
+    emitState(nextState);
     reconnectTimeout = setTimeout(() => {
       reconnectTimeout = null;
       connect();
@@ -418,14 +441,22 @@ export function connectStateStream(
     if (isUnmounted) return;
     cleanupSocket();
 
+    if (retryCount === 0) {
+      emitState('connecting');
+    } else if (retryCount < 3) {
+      emitState('reconnecting');
+    }
+
     try {
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
         retryCount = 0;
+        hasOpenedOnce = true;
+        lastConnectedAt = new Date().toISOString();
         lastTrafficTimestamp = Date.now();
         startWatchdog();
-        onConnectionChange?.(true);
+        emitState('connected');
       };
 
       ws.onmessage = (event) => {
@@ -444,17 +475,14 @@ export function connectStateStream(
 
       ws.onclose = () => {
         stopWatchdog();
-        onConnectionChange?.(false);
         scheduleReconnect();
       };
 
       ws.onerror = () => {
         cleanupSocket();
-        onConnectionChange?.(false);
         scheduleReconnect();
       };
     } catch {
-      onConnectionChange?.(false);
       scheduleReconnect();
     }
   }

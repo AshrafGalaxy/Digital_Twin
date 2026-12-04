@@ -196,6 +196,11 @@ def test_health_check_deep_subsystem_reporting(client):
     assert subsystems["simulationEngine"] is True
     assert subsystems["scenarioTemplatesCount"] >= 3
     assert subsystems["activeAdvisoriesCount"] >= 0
+    assert isinstance(subsystems["mqttBrokerHost"], str) and ":" in subsystems["mqttBrokerHost"]
+    assert isinstance(subsystems["mqttBrokerConnected"], bool)
+    assert 0.0 <= subsystems["schemaCompliancePct"] <= 100.0
+    assert subsystems["activeRoadSegmentsCount"] >= 1
+    assert subsystems["activeSensorsCount"] >= 1
 
 
 def test_recommendation_non_actuation_invariant():

@@ -19,4 +19,20 @@ describe('CorridorMetricsCard empty telemetry state', () => {
     expect(screen.queryByText(/km\/h/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/\d+(\.\d+)?\s*kW/i)).not.toBeInTheDocument();
   });
+
+  it('renders OFFLINE state and Offline placeholders when streamState is disconnected', () => {
+    render(
+      <CorridorMetricsCard
+        averageSpeed={null}
+        congestionIndex={null}
+        energyDemandKw={null}
+        activeSensors={0}
+        sourceMode="SIMULATION"
+        streamState="disconnected"
+      />
+    );
+
+    expect(screen.getByText('OFFLINE')).toBeInTheDocument();
+    expect(screen.getAllByText('Offline').length).toBeGreaterThanOrEqual(3);
+  });
 });

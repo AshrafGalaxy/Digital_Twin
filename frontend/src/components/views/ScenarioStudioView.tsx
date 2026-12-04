@@ -49,11 +49,17 @@ export const ScenarioStudioView: React.FC = () => {
   useEffect(() => {
     fetchScenarioTemplates()
       .then(setTemplates)
-      .catch(err => console.error('Failed loading templates', err));
+      .catch(err => {
+        console.error('Failed loading templates', err);
+        setError('Unable to load scenario templates from simulation backend. Verify backend connectivity.');
+      });
 
     fetchRecentScenarioRuns()
       .then(setRecentRuns)
-      .catch(err => console.error('Failed loading recent runs', err));
+      .catch(err => {
+        console.error('Failed loading recent runs', err);
+        setError(prev => prev || 'Unable to load recent scenario runs from simulation backend.');
+      });
 
     // Prefill reviewer name if authenticated municipal officer session exists
     try {
@@ -594,6 +600,7 @@ export const ScenarioStudioView: React.FC = () => {
                       key={idx}
                       type="button"
                       className={`simulator-recent-row ${isSelected ? 'selected' : ''}`}
+                      disabled={isRunning}
                       onClick={() => handleSelectRecentRun(r)}
                       title={r.runId ? `Select simulation run ${r.runId}` : 'Click to inspect comparative KPIs'}
                     >

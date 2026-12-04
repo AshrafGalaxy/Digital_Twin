@@ -27,6 +27,7 @@ import {
   fetchCurrentEnvironment,
   fetchCurrentState,
   connectStateStream,
+  StreamConnectionState,
   fetchAdvisorySummary,
   redeemMagicLink
 } from './services/api';
@@ -257,6 +258,9 @@ export const App: React.FC = () => {
   const [selectedEntity, setSelectedEntity] = useState<RoadSegmentAsset | IntersectionAsset | null>(null);
   const [compareEntity, setCompareEntity] = useState<RoadSegmentAsset | null>(null);
   const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const [streamState, setStreamState] = useState<StreamConnectionState>('connecting');
+  const [streamRetryCount, setStreamRetryCount] = useState<number>(0);
+  const [streamReconnectNonce, setStreamReconnectNonce] = useState<number>(0);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [currentMode, setCurrentMode] = useState<SourceMode>('SIMULATION');
   const [advisorySummary, setAdvisorySummary] = useState<AdvisorySummary | null>(null);
@@ -496,11 +500,21 @@ export const App: React.FC = () => {
           }));
         }
       },
-      (connected) => setWsConnected(connected)
+      (connected) => setWsConnected(connected),
+      (info) => {
+        setStreamState(info.state);
+        setStreamRetryCount(info.retryCount);
+      }
     );
 
     return () => disconnect();
-  }, [activeTab]);
+  }, [activeTab, streamReconnectNonce]);
+
+  const handleRetryStream = useCallback(() => {
+    setStreamState('connecting');
+    setStreamRetryCount(0);
+    setStreamReconnectNonce((n) => n + 1);
+  }, []);
 
 
 
@@ -588,6 +602,9 @@ export const App: React.FC = () => {
       {activeTab !== 'landing' && activeTab !== 'auth' && activeTab !== 'provisioning' && (
         <Header
           wsConnected={wsConnected}
+          streamState={streamState}
+          streamRetryCount={streamRetryCount}
+          onRetryStream={handleRetryStream}
           currentMode={effectiveMode}
           lastUpdated={effectiveUpdated}
           activeTab={activeTab}
@@ -670,6 +687,7 @@ export const App: React.FC = () => {
                 energyDemandKw={aggregates.energyDemandKw}
                 activeSensors={aggregates.activeSensors}
                 sourceMode={effectiveMode}
+                streamState={streamState}
               />
             )}
 
@@ -750,6 +768,7 @@ export const App: React.FC = () => {
               activeStudyArea={activeStudyArea}
               liveStates={effectiveStates}
               sourceMode={effectiveMode}
+              streamState={streamState}
             />
           </Suspense>
         )}
@@ -804,6 +823,7 @@ export const App: React.FC = () => {
           <Suspense fallback={<ViewLoadingFallback label="System & Data Health" />}>
             <SystemHealthView
               wsConnected={wsConnected}
+              streamState={streamState}
               sourceMode={currentMode}
               lastUpdated={lastUpdated}
               onActivateStudyArea={(topology) => {

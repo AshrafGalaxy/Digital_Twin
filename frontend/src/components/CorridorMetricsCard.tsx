@@ -1,6 +1,7 @@
 import React from 'react';
 import { Gauge, Zap, TrendingUp, Layers, Activity } from 'lucide-react';
 import { SourceMode } from '../types/twin';
+import { StreamConnectionState } from '../services/api';
 import { ProvenanceBadge } from './ProvenanceBadge';
 
 interface CorridorMetricsCardProps {
@@ -9,6 +10,7 @@ interface CorridorMetricsCardProps {
   energyDemandKw: number | null;
   activeSensors: number;
   sourceMode: SourceMode;
+  streamState?: StreamConnectionState;
 }
 
 export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
@@ -16,11 +18,17 @@ export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
   congestionIndex,
   energyDemandKw,
   activeSensors,
-  sourceMode
+  sourceMode,
+  streamState
 }) => {
+  const isOffline = streamState === 'disconnected';
+  const missingPlaceholder = isOffline ? 'Offline' : 'Awaiting';
+
   // Determine overall corridor state per UI_UX_SPEC §7.6
   const corridorState = congestionIndex === null
-    ? { label: 'AWAITING', color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.15)' }
+    ? (isOffline
+      ? { label: 'OFFLINE', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)' }
+      : { label: 'AWAITING', color: '#94A3B8', bg: 'rgba(148, 163, 184, 0.15)' })
     : congestionIndex > 0.6
     ? { label: 'STRESSED', color: '#F43F5E', bg: 'rgba(244, 63, 94, 0.15)' }
     : congestionIndex > 0.3
@@ -68,8 +76,8 @@ export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
                 <span className="metric-unit">km/h</span>
               </>
             ) : (
-              <span className="metric-value font-mono" style={{ fontSize: '13px', color: '#8B949E' }}>
-                Awaiting
+              <span className="metric-value font-mono" style={{ fontSize: '13px', color: isOffline ? '#EF4444' : '#8B949E' }}>
+                {missingPlaceholder}
               </span>
             )}
           </div>
@@ -88,8 +96,8 @@ export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
                 {(congestionIndex * 100).toFixed(0)}%
               </span>
             ) : (
-              <span className="metric-value font-mono" style={{ fontSize: '13px', color: '#8B949E' }}>
-                Awaiting
+              <span className="metric-value font-mono" style={{ fontSize: '13px', color: isOffline ? '#EF4444' : '#8B949E' }}>
+                {missingPlaceholder}
               </span>
             )}
           </div>
@@ -107,8 +115,8 @@ export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
                 <span className="metric-unit">kW</span>
               </>
             ) : (
-              <span className="metric-value font-mono" style={{ fontSize: '13px', color: '#8B949E' }}>
-                Awaiting
+              <span className="metric-value font-mono" style={{ fontSize: '13px', color: isOffline ? '#EF4444' : '#8B949E' }}>
+                {missingPlaceholder}
               </span>
             )}
           </div>

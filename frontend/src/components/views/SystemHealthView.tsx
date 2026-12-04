@@ -27,11 +27,13 @@ import {
   DatasetCatalogResponse,
   DetailedDatasetManifest,
   QuarantineQueueResponse,
-  StreamerStatusResponse
+  StreamerStatusResponse,
+  StreamConnectionState
 } from '../../services/api';
 
 interface SystemHealthViewProps {
   wsConnected: boolean;
+  streamState?: StreamConnectionState;
   sourceMode: SourceMode;
   lastUpdated: string | null;
   onActivateStudyArea?: (topology: StudyAreaTopology) => void;
@@ -47,11 +49,13 @@ const getLocalityClass = (classification?: string): string => {
 
 export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   wsConnected,
+  streamState,
   sourceMode,
   lastUpdated,
   onActivateStudyArea
 }) => {
   const [healthData, setHealthData] = useState<any>(null);
+  const [healthLatencyMs, setHealthLatencyMs] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [streamerError, setStreamerError] = useState<string | null>(null);
@@ -64,12 +68,13 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   const [quarantineModalOpen, setQuarantineModalOpen] = useState<boolean>(false);
   const [selectedQuarantineReason, setSelectedQuarantineReason] = useState<string>('ALL');
   const [streamerData, setStreamerData] = useState<StreamerStatusResponse | null>(null);
-  const [tickingStreamer, setTickingStreamer] = useState<boolean>(false);
+  const [streamerActionLoading, setStreamerActionLoading] = useState<'tick_once' | 'toggle' | null>(null);
 
   const fetchHealth = async () => {
     try {
       setRefreshing(true);
       setFetchError(null);
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const [healthRes, catalog, quarantine, streamer] = await Promise.all([
         fetch('/api/v1/health').catch((e) => {
           console.warn('Health endpoint fetch failed', e);
@@ -88,10 +93,16 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
           return null;
         })
       ]);
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (healthRes && healthRes.ok) {
         const data = await healthRes.json();
         setHealthData(data);
-      } else if (!healthData) {
+        setHealthLatencyMs(Math.round((t1 - t0) * 10) / 10);
+      } else {
+        setHealthLatencyMs(null);
+        if (!healthRes) {
+          setHealthData(null);
+        }
         setFetchError('Health telemetry service currently unreachable. Subsystem status may be incomplete.');
       }
       if (catalog) {
@@ -105,6 +116,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       }
     } catch (err: any) {
       console.error('Failed to fetch system health, manifests, quarantine, or streamer status', err);
+      setHealthData(null);
+      setHealthLatencyMs(null);
       setFetchError('Failed to fetch system health diagnostics and telemetry catalog. Please verify backend service availability.');
     } finally {
       setRefreshing(false);
@@ -114,7 +127,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   const handleStreamerAction = async (action: 'start' | 'stop' | 'pause' | 'resume' | 'tick_once') => {
     try {
       setStreamerError(null);
-      if (action === 'tick_once') setTickingStreamer(true);
+      setStreamerActionLoading(action === 'tick_once' ? 'tick_once' : 'toggle');
       const res = await controlStreamer({ action });
       if (res) {
         setStreamerData(res);
@@ -124,7 +137,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       console.error('Failed to control streamer', err);
       setStreamerError(err?.message || `Failed to execute streamer ${action} action. Verify streamer process state.`);
     } finally {
-      setTickingStreamer(false);
+      setStreamerActionLoading(null);
     }
   };
 
@@ -161,6 +174,22 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   }, [manifestModalOpen, quarantineModalOpen]);
 
   const subsystems = healthData?.subsystems || {};
+  const effectiveStreamState: StreamConnectionState =
+    streamState ?? (wsConnected ? 'connected' : 'connecting');
+  const isBackendOffline = Boolean(fetchError && !healthData) || effectiveStreamState === 'disconnected';
+  const platformStatusText = isBackendOffline
+    ? 'OFFLINE'
+    : healthData?.status || (refreshing ? 'CHECKING...' : 'UNKNOWN');
+  const platformBadgeClass = isBackendOffline
+    ? 'badge-critical'
+    : healthData?.status === 'HEALTHY'
+    ? 'badge-live'
+    : 'badge-warning';
+  const freshnessAgeSec = lastUpdated
+    ? Math.max(0, Math.round((Date.now() - new Date(lastUpdated).getTime()) / 1000))
+    : null;
+  const activeSegmentsCount = subsystems.activeRoadSegmentsCount ?? 10;
+  const activeSensorsCount = subsystems.activeSensorsCount ?? 10;
 
   return (
     <div className="view-container system-health-view">
@@ -173,8 +202,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
           </p>
         </div>
         <div className="view-header-badges">
-          <span className={`provenance-badge ${healthData?.status === 'HEALTHY' ? 'badge-live' : 'badge-warning'}`}>
-            PLATFORM {healthData?.status || 'HEALTHY'}
+          <span className={`provenance-badge ${platformBadgeClass}`}>
+            PLATFORM {platformStatusText}
           </span>
           <span className="analytics-meta-pill">
             MODE: {sourceMode} | v{healthData?.version || '1.0.0'}
@@ -221,11 +250,31 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       )}
 
       {/* Live WebSocket Disconnection Notice */}
-      {!wsConnected && (
-        <div className="integrity-caveat-banner">
-          <WifiOff size={18} color="var(--color-warning)" style={{ flexShrink: 0 }} />
+      {effectiveStreamState !== 'connected' && (
+        <div
+          className="integrity-caveat-banner"
+          style={
+            effectiveStreamState === 'disconnected'
+              ? { borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }
+              : undefined
+          }
+        >
+          <WifiOff
+            size={18}
+            color={effectiveStreamState === 'disconnected' ? 'var(--color-danger)' : 'var(--color-warning)'}
+            style={{ flexShrink: 0 }}
+          />
           <div>
-            <strong>Live WebSocket Disconnected:</strong> Real-time browser telemetry stream is offline. Attempting automatic reconnection to corridor broadcaster in background.
+            <strong>
+              {effectiveStreamState === 'disconnected'
+                ? 'Backend Telemetry Disconnected:'
+                : effectiveStreamState === 'reconnecting'
+                ? 'Reconnecting WebSocket Stream:'
+                : 'Connecting Telemetry Stream:'}
+            </strong>{' '}
+            {effectiveStreamState === 'disconnected'
+              ? 'Real-time WebSocket stream is offline after failed reconnect attempts. Live metrics cannot update until backend service recovers.'
+              : 'Attempting to establish real-time browser telemetry broadcast in the background.'}
           </div>
         </div>
       )}
@@ -357,31 +406,63 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
               <tbody>
                 <tr>
                   <td>Schema Compliance (NGSI-LD)</td>
-                  <td className="mono-cell">100.0%</td>
+                  <td className="mono-cell">
+                    {isBackendOffline || subsystems.schemaCompliancePct === undefined
+                      ? 'Unavailable'
+                      : `${Number(subsystems.schemaCompliancePct).toFixed(1)}%`}
+                  </td>
                   <td>Pydantic canonical validator</td>
-                  <td><span className="status-pill status-active">Pass</span></td>
-                </tr>
-                <tr>
-                  <td>MQTT Transport Broker</td>
-                  <td className="mono-cell">localhost:1883</td>
-                  <td>Eclipse Mosquitto</td>
-                  <td><span className="status-pill status-active">Connected</span></td>
-                </tr>
-                <tr>
-                  <td>WebSocket Stream Channel</td>
-                  <td className="mono-cell">ws://localhost:8000</td>
-                  <td>Direct browser broadcast</td>
                   <td>
-                    <span className={`status-pill ${wsConnected ? 'status-active' : 'status-review'}`}>
-                      {wsConnected ? 'Active' : 'Connecting'}
+                    <span className={`status-pill ${isBackendOffline ? 'status-review' : 'status-active'}`}>
+                      {isBackendOffline ? 'Offline' : 'Pass'}
                     </span>
                   </td>
                 </tr>
                 <tr>
-                  <td>End-to-End Ingestion Latency</td>
-                  <td className="mono-cell">12.4 ms</td>
+                  <td>MQTT Transport Broker</td>
+                  <td className="mono-cell">{subsystems.mqttBrokerHost || '127.0.0.1:1883'}</td>
+                  <td>In-process fallback when broker absent</td>
+                  <td>
+                    <span className={`status-pill ${
+                      isBackendOffline ? 'status-review' : subsystems.mqttBrokerConnected ? 'status-active' : 'status-review'
+                    }`}>
+                      {isBackendOffline ? 'Offline' : subsystems.mqttBrokerConnected ? 'Connected' : 'Standby (In-Process)'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>WebSocket Stream Channel</td>
+                  <td className="mono-cell">
+                    {typeof window !== 'undefined' ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/stream/state` : '/api/v1/stream/state'}
+                  </td>
+                  <td>Direct browser broadcast</td>
+                  <td>
+                    <span className={`status-pill ${effectiveStreamState === 'connected' ? 'status-active' : 'status-review'}`}>
+                      {effectiveStreamState === 'connected'
+                        ? 'Active'
+                        : effectiveStreamState === 'disconnected'
+                        ? 'Disconnected'
+                        : effectiveStreamState === 'reconnecting'
+                        ? 'Reconnecting'
+                        : 'Connecting'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>API Diagnostic Latency</td>
+                  <td className="mono-cell">
+                    {isBackendOffline || healthLatencyMs === null ? 'Unreachable' : `${healthLatencyMs.toFixed(1)} ms`}
+                  </td>
                   <td>&lt; 250 ms target SLA</td>
-                  <td><span className="status-pill status-active">Nominal</span></td>
+                  <td>
+                    <span className={`status-pill ${
+                      isBackendOffline || healthLatencyMs === null || healthLatencyMs >= 250
+                        ? 'status-review'
+                        : 'status-active'
+                    }`}>
+                      {isBackendOffline || healthLatencyMs === null ? 'Offline' : healthLatencyMs < 250 ? 'Nominal' : 'Slow'}
+                    </span>
+                  </td>
                 </tr>
                 <tr>
                   <td>Invalid Records Dropped</td>
@@ -393,6 +474,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                         className="eval-action-btn eval-action-neutral"
                         style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
                         onClick={() => setQuarantineModalOpen(true)}
+                        disabled={isBackendOffline}
                       >
                         Inspect Queue
                       </button>
@@ -401,19 +483,39 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   <td>Isolated telemetry quarantine</td>
                   <td>
                     <span className={`status-pill ${
-                      (quarantineData?.totalQuarantined || 0) > 0 ? 'status-review' : 'status-active'
+                      isBackendOffline
+                        ? 'status-review'
+                        : (quarantineData?.totalQuarantined || 0) > 0
+                        ? 'status-review'
+                        : 'status-active'
                     }`}>
-                      {(quarantineData?.totalQuarantined || 0) > 0 ? `${quarantineData?.totalQuarantined} Quarantined` : 'Clean'}
+                      {isBackendOffline
+                        ? 'Offline'
+                        : (quarantineData?.totalQuarantined || 0) > 0
+                        ? `${quarantineData?.totalQuarantined} Quarantined`
+                        : 'Clean'}
                     </span>
                   </td>
                 </tr>
                 <tr>
                   <td>Data Freshness Age</td>
                   <td className="mono-cell">
-                    {lastUpdated ? `${Math.max(1, Math.round((Date.now() - new Date(lastUpdated).getTime()) / 1000))}s ago` : 'Real-time'}
+                    {isBackendOffline
+                      ? 'Offline'
+                      : freshnessAgeSec !== null
+                      ? `${freshnessAgeSec}s ago`
+                      : 'No Telemetry'}
                   </td>
                   <td>&lt; 60s freshness threshold</td>
-                  <td><span className="status-pill status-active">Fresh</span></td>
+                  <td>
+                    <span className={`status-pill ${
+                      !isBackendOffline && freshnessAgeSec !== null && freshnessAgeSec <= 60
+                        ? 'status-active'
+                        : 'status-review'
+                    }`}>
+                      {isBackendOffline ? 'Offline' : freshnessAgeSec === null ? 'No Data' : freshnessAgeSec <= 60 ? 'Fresh' : 'Stale'}
+                    </span>
+                  </td>
                 </tr>
                 <tr>
                   <td>In-Process Telemetry Streamer</td>
@@ -421,36 +523,43 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <span>
                         {streamerData?.ticksCount ?? subsystems.telemetryStreamerTicks ?? 0} ticks
-                        {streamerData?.isPaused ? ' (Paused)' : ''}
+                        {(streamerData?.isPaused ?? subsystems.telemetryStreamerPaused) ? ' (Paused)' : ''}
                       </span>
                       <button
                         type="button"
                         className="eval-action-btn eval-action-neutral"
                         style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
                         onClick={() => handleStreamerAction('tick_once')}
-                        disabled={tickingStreamer}
+                        disabled={streamerActionLoading !== null || isBackendOffline}
                       >
-                        {tickingStreamer ? 'Ticking...' : 'Tick Now'}
+                        {streamerActionLoading === 'tick_once' ? 'Ticking...' : 'Tick Now'}
                       </button>
                       <button
                         type="button"
                         className="eval-action-btn eval-action-neutral"
                         style={{ height: '24px', padding: '0 8px', fontSize: '11px' }}
-                        onClick={() => handleStreamerAction(streamerData?.isPaused ? 'resume' : 'pause')}
+                        onClick={() => handleStreamerAction((streamerData?.isPaused ?? subsystems.telemetryStreamerPaused) ? 'resume' : 'pause')}
+                        disabled={streamerActionLoading !== null || isBackendOffline}
                       >
-                        {streamerData?.isPaused ? 'Resume' : 'Pause'}
+                        {streamerActionLoading === 'toggle'
+                          ? 'Updating...'
+                          : (streamerData?.isPaused ?? subsystems.telemetryStreamerPaused)
+                          ? 'Resume'
+                          : 'Pause'}
                       </button>
                     </div>
                   </td>
                   <td>Physics diurnal loop ({streamerData?.intervalSec || 5.0}s)</td>
                   <td>
                     <span className={`status-pill ${
-                      (streamerData?.isRunning ?? subsystems.telemetryStreamerActive) && !streamerData?.isPaused
+                      !isBackendOffline && (streamerData?.isRunning ?? subsystems.telemetryStreamerActive) && !(streamerData?.isPaused ?? subsystems.telemetryStreamerPaused)
                         ? 'status-active'
                         : 'status-review'
                     }`}>
-                      {(streamerData?.isRunning ?? subsystems.telemetryStreamerActive)
-                        ? (streamerData?.isPaused ? 'Paused' : 'Streaming')
+                      {isBackendOffline
+                        ? 'Offline'
+                        : (streamerData?.isRunning ?? subsystems.telemetryStreamerActive)
+                        ? ((streamerData?.isPaused ?? subsystems.telemetryStreamerPaused) ? 'Paused' : 'Streaming')
                         : 'Standby'}
                     </span>
                   </td>
@@ -459,7 +568,11 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   <td>Continuous 15m Aggregates</td>
                   <td className="mono-cell">15m Window Rollups</td>
                   <td>900-second window materialization</td>
-                  <td><span className="status-pill status-active">Active</span></td>
+                  <td>
+                    <span className={`status-pill ${isBackendOffline || !subsystems.database ? 'status-review' : 'status-active'}`}>
+                      {isBackendOffline ? 'Offline' : subsystems.database ? 'Active' : 'Degraded'}
+                    </span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -509,7 +622,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   <span className="provenance-badge compact badge-simulation" style={{ marginRight: '6px' }}>SIMULATION</span>
                   Calibrated SUMO Corridor Kinematics
                 </span>
-                <span className="health-provenance-val">10 Sensors / 10 Segments</span>
+                <span className="health-provenance-val">{activeSensorsCount} Sensors / {activeSegmentsCount} Segments</span>
               </div>
               <p className="diurnal-desc" style={{ marginBottom: 0 }}>
                 Controlled microscopic vehicle simulation modeling corridor geometry and signal phase timing.
