@@ -5,8 +5,103 @@ Service layer managing traffic and building energy forecasts.
 Ensures PREDICTED provenance, state isolation, and baseline comparisons.
 """
 
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+import logging
+import math
+import sqlite3
+from typing import Any, Dict, List, Optional, Tuple
+from sqlalchemy import create_engine, text
+from backend.core.config import settings
+from backend.core.database import persistence_manager
 from ml.inference.forecaster import CorridorForecaster
+
+logger = logging.getLogger("digital_twin.forecast_service")
+
+
+def _parse_obs_timestamp(raw: Any) -> Optional[datetime]:
+    """Parses ISO-8601 string or datetime observation timestamp into UTC-aware datetime."""
+    if isinstance(raw, datetime):
+        return raw.replace(tzinfo=timezone.utc) if raw.tzinfo is None else raw.astimezone(timezone.utc)
+    if not isinstance(raw, str):
+        return None
+    text_val = raw.strip()
+    if not text_val:
+        return None
+    if text_val.endswith("Z"):
+        text_val = f"{text_val[:-1]}+00:00"
+    try:
+        dt = datetime.fromisoformat(text_val)
+    except ValueError:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _resample_speed_history(
+    observations: List[Tuple[datetime, float]],
+    current_speed: Optional[float] = None,
+) -> Optional[List[float]]:
+    """
+    Converts chronological segment speed observations into a 13-step 5-minute aligned
+    lag vector (-60m to 0m) for extract_traffic_features_row(). Returns None when
+    fewer than 2 valid historical readings exist.
+    """
+    cleaned = [
+        (ts, float(spd))
+        for ts, spd in observations
+        if math.isfinite(float(spd)) and 0.0 <= float(spd) <= 120.0
+    ]
+    if len(cleaned) < 2:
+        return None
+    cleaned.sort(key=lambda item: item[0])
+    anchor_ts = cleaned[-1][0]
+    span_sec = (anchor_ts - cleaned[0][0]).total_seconds()
+
+    if span_sec >= 300.0:
+        slots: List[Optional[float]] = [None] * 13
+        for idx, offset_idx in enumerate(range(12, -1, -1)):
+            slot_ts = anchor_ts - timedelta(minutes=5 * offset_idx)
+            window_vals = [
+                spd
+                for ts, spd in cleaned
+                if abs((ts - slot_ts).total_seconds()) <= 150.0
+            ]
+            if window_vals:
+                slots[idx] = sum(window_vals) / len(window_vals)
+            else:
+                nearest_ts, nearest_spd = min(
+                    cleaned,
+                    key=lambda item: abs((item[0] - slot_ts).total_seconds()),
+                )
+                if abs((nearest_ts - slot_ts).total_seconds()) <= 600.0:
+                    slots[idx] = nearest_spd
+
+        # Forward-fill then backward-fill empty interior or leading slots
+        last_known: Optional[float] = None
+        for idx in range(13):
+            if slots[idx] is not None:
+                last_known = slots[idx]
+            elif last_known is not None:
+                slots[idx] = last_known
+        next_known: Optional[float] = None
+        for idx in range(12, -1, -1):
+            if slots[idx] is not None:
+                next_known = slots[idx]
+            elif next_known is not None:
+                slots[idx] = next_known
+
+        hist = [float(v) for v in slots if v is not None]
+        if len(hist) == 13:
+            if current_speed is not None and math.isfinite(float(current_speed)):
+                hist[-1] = float(current_speed)
+            return hist
+
+    # High-frequency burst within <5 minutes: preserve recent variation in tail
+    series = [spd for _, spd in cleaned[-12:]]
+    if current_speed is not None and math.isfinite(float(current_speed)):
+        series.append(float(current_speed))
+    if len(series) < 13:
+        series = [series[0]] * (13 - len(series)) + series
+    return series[-13:]
 
 
 class ForecastService:
@@ -15,15 +110,127 @@ class ForecastService:
     def __init__(self):
         self.forecaster = CorridorForecaster()
 
+    def _fetch_segment_forecast_context(self, segment_id: str) -> Dict[str, Any]:
+        """
+        Queries recent traffic_observations, road_segments speed limits, and latest
+        environment temperature using a non-blocking synchronous connection compatible
+        with both SQLite and PostgreSQL runtimes.
+        """
+        context: Dict[str, Any] = {}
+        try:
+            if persistence_manager._active_backend == "sqlite" or settings.DATABASE_BACKEND.strip().lower() == "sqlite":
+                db_path = settings.resolved_sqlite_path
+                if not db_path.exists():
+                    return context
+                with sqlite3.connect(str(db_path), timeout=5.0) as conn:
+                    seg_row = conn.execute(
+                        "SELECT free_flow_speed_kmh, speed_limit_kmh FROM road_segments WHERE id = ?",
+                        (segment_id,),
+                    ).fetchone()
+                    obs_rows = conn.execute(
+                        """
+                        SELECT observed_at, average_speed_kmh, source_mode
+                        FROM traffic_observations
+                        WHERE segment_id = ?
+                          AND average_speed_kmh IS NOT NULL
+                        ORDER BY observed_at DESC, id DESC
+                        LIMIT 120
+                        """,
+                        (segment_id,),
+                    ).fetchall()
+                    env_row = conn.execute(
+                        """
+                        SELECT temperature_c
+                        FROM environment_observations
+                        WHERE temperature_c IS NOT NULL
+                        ORDER BY observed_at DESC, id DESC
+                        LIMIT 1
+                        """
+                    ).fetchone()
+            else:
+                engine = create_engine(settings.sync_database_url, pool_pre_ping=True)
+                try:
+                    with engine.connect() as conn:
+                        seg_row = conn.execute(
+                            text("SELECT free_flow_speed_kmh, speed_limit_kmh FROM road_segments WHERE id = :sid"),
+                            {"sid": segment_id},
+                        ).fetchone()
+                        obs_rows = conn.execute(
+                            text("""
+                                SELECT observed_at, average_speed_kmh, source_mode
+                                FROM traffic_observations
+                                WHERE segment_id = :sid
+                                  AND average_speed_kmh IS NOT NULL
+                                ORDER BY observed_at DESC, id DESC
+                                LIMIT 120
+                            """),
+                            {"sid": segment_id},
+                        ).fetchall()
+                        env_row = conn.execute(
+                            text("""
+                                SELECT temperature_c
+                                FROM environment_observations
+                                WHERE temperature_c IS NOT NULL
+                                ORDER BY observed_at DESC, id DESC
+                                LIMIT 1
+                            """)
+                        ).fetchone()
+                finally:
+                    engine.dispose()
+
+            if seg_row:
+                candidates = [float(v) for v in seg_row if v is not None and float(v) > 0.0]
+                if candidates:
+                    context["max_speed_kmh"] = max(candidates)
+
+            if obs_rows:
+                preferred_mode = str(obs_rows[0][2] or "").upper()
+                parsed_obs: List[Tuple[datetime, float]] = []
+                latest_ts: Optional[datetime] = None
+                for raw_ts, raw_spd, raw_mode in obs_rows:
+                    if str(raw_mode or "").upper() != preferred_mode:
+                        continue
+                    ts = _parse_obs_timestamp(raw_ts)
+                    if ts is None or raw_spd is None:
+                        continue
+                    if latest_ts is None:
+                        latest_ts = ts
+                    if (latest_ts - ts).total_seconds() <= 4500.0:
+                        parsed_obs.append((ts, float(raw_spd)))
+                context["observations"] = parsed_obs
+
+            if env_row and env_row[0] is not None:
+                context["ambient_temp_c"] = float(env_row[0])
+        except Exception as ctx_err:
+            logger.debug("Segment forecast DB context unavailable for '%s': %s", segment_id, ctx_err)
+        return context
+
     def get_traffic_forecast(
         self,
         segment_id: str,
-        current_speed: Optional[float] = None
+        current_speed: Optional[float] = None,
+        speed_history: Optional[List[float]] = None,
+        max_speed_kmh: Optional[float] = None,
+        ambient_temp_c: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """Generates 15-minute ahead speed forecast for a road segment."""
+        """Generates 15-minute ahead speed forecast for a road segment using observed lag history."""
+        ctx: Dict[str, Any] = {}
+        if speed_history is None or max_speed_kmh is None or ambient_temp_c is None:
+            ctx = self._fetch_segment_forecast_context(segment_id)
+
+        resolved_history = speed_history
+        if resolved_history is None and ctx.get("observations"):
+            resolved_history = _resample_speed_history(ctx["observations"], current_speed=current_speed)
+
+        resolved_max_speed = max_speed_kmh if max_speed_kmh is not None else ctx.get("max_speed_kmh")
+        resolved_temp = ambient_temp_c if ambient_temp_c is not None else ctx.get("ambient_temp_c")
+
         return self.forecaster.predict_traffic_speed(
             segment_id=segment_id,
-            current_speed=current_speed
+            current_speed=current_speed,
+            speed_history=resolved_history,
+            ambient_temp_c=resolved_temp,
+            max_speed_kmh=resolved_max_speed,
         )
 
     DEFAULT_FACILITY_BASELINES: Dict[str, float] = {

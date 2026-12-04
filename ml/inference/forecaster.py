@@ -67,32 +67,101 @@ class CorridorForecaster:
         segment_id: str,
         current_speed: Optional[float] = None,
         speed_history: Optional[List[float]] = None,
-        ambient_temp_c: float = 29.5,
+        ambient_temp_c: Optional[float] = None,
         now_utc: Optional[datetime] = None,
         utc_offset_minutes: Optional[int] = None,
+        max_speed_kmh: Optional[float] = None,
+        min_speed_kmh: float = 5.0,
     ) -> Dict[str, Any]:
         """
         Generates a 15-minute ahead speed prediction for a road segment.
-        Returns point estimate, quantile bounds, conformal intervals, and PREDICTED provenance.
+        Returns point estimate, quantile bounds, conformal intervals, lag provenance, and PREDICTED provenance.
         """
         now_utc = ensure_utc_datetime(now_utc)
         target_utc = now_utc + timedelta(minutes=15)
         offset_minutes = get_corridor_utc_offset_minutes(utc_offset_minutes)
 
+        lower_bound = float(max(0.0, min_speed_kmh))
+        upper_bound = (
+            float(np.clip(float(max_speed_kmh), lower_bound + 1.0, 120.0))
+            if max_speed_kmh is not None
+            else 55.0
+        )
+        quantile_upper_bound = float(max(120.0, upper_bound))
+        effective_temp_c = 29.5 if ambient_temp_c is None else float(ambient_temp_c)
+
+        valid_history: List[float] = []
+        if speed_history is not None:
+            for val in speed_history:
+                if val is not None and math.isfinite(float(val)):
+                    valid_history.append(float(val))
+
         input_omitted = current_speed is None
-        effective_speed = 24.5 if input_omitted else float(current_speed)
+        if input_omitted:
+            if valid_history:
+                effective_speed = valid_history[-1]
+            elif max_speed_kmh is not None:
+                effective_speed = round(upper_bound * 0.55, 2)
+            else:
+                effective_speed = 24.5
+        else:
+            effective_speed = float(current_speed)
+
+        has_observed_history = len(valid_history) >= 2
+        if has_observed_history:
+            hist = list(valid_history)
+            if not input_omitted and abs(hist[-1] - effective_speed) > 1e-6:
+                hist.append(effective_speed)
+            if len(hist) < 13:
+                hist = [hist[0]] * (13 - len(hist)) + hist
+            elif len(hist) > 13:
+                hist = hist[-13:]
+        else:
+            hist = [effective_speed] * 13
+
+        row_dict = extract_traffic_features_row(
+            hist,
+            now_utc,
+            effective_temp_c,
+            utc_offset_minutes=offset_minutes,
+        )
+        lag_degraded = not has_observed_history
+        lag_provenance = {
+            "source": "OBSERVED_HISTORY" if has_observed_history else "SYNTHESIZED_SCALAR",
+            "degraded": lag_degraded,
+            "historyPoints": len(valid_history) if has_observed_history else 1,
+            "lag5mKmh": round(float(row_dict["speed_lag_5m"]), 2),
+            "lag15mKmh": round(float(row_dict["speed_lag_15m"]), 2),
+            "lag30mKmh": round(float(row_dict["speed_lag_30m"]), 2),
+            "lag60mKmh": round(float(row_dict["speed_lag_60m"]), 2),
+            "rollingStd30mKmh": round(float(row_dict["speed_roll_std_30m"]), 3),
+            "rollingMin60mKmh": round(float(row_dict["speed_roll_min_60m"]), 2),
+            "rollingMax60mKmh": round(float(row_dict["speed_roll_max_60m"]), 2),
+            "speedBoundMinKmh": round(lower_bound, 2),
+            "speedBoundMaxKmh": round(upper_bound, 2),
+            "ambientTempC": round(effective_temp_c, 1),
+        }
 
         # Fallback if artifact is not loaded
         if not self.traffic_artifact:
-            # Calibrated deterministic heuristic baseline
-            pred = max(10.0, min(50.0, effective_speed * 0.95))
-            c_lower = round(max(8.0, pred - 3.5), 2)
-            c_upper = round(min(52.0, pred + 3.5), 2)
-            notice = (
-                "Degraded heuristic fallback: model artifact unavailable and current speed observation was omitted."
-                if input_omitted else
-                "Heuristic fallback: model artifact unavailable. No holdout evaluation metrics computed."
-            )
+            fallback_upper = upper_bound if max_speed_kmh is not None else 50.0
+            fallback_lower = max(lower_bound, 10.0) if fallback_upper > 10.0 else lower_bound
+            pred = float(np.clip(effective_speed * 0.95, fallback_lower, fallback_upper))
+            c_lower = round(max(0.0, pred - 3.5), 2)
+            c_upper = round(min(upper_bound, pred + 3.5), 2)
+            notice_parts = []
+            if input_omitted:
+                notice_parts.append(
+                    "Degraded heuristic fallback: model artifact unavailable and current speed observation was omitted."
+                )
+            else:
+                notice_parts.append(
+                    "Heuristic fallback: model artifact unavailable. No holdout evaluation metrics computed."
+                )
+            if lag_degraded:
+                notice_parts.append(
+                    "Lag provenance degraded: 5m-60m speed lags were synthesized without multi-point history."
+                )
             return {
                 "entityId": segment_id,
                 "targetMetric": "averageSpeedKmh",
@@ -108,6 +177,7 @@ class CorridorForecaster:
                 "rawConfidenceUpper": c_upper,
                 "boundClipped": False,
                 "conformalIntervals": ConformalPredictionCalibrator.get_traffic_intervals(pred),
+                "lagProvenance": lag_provenance,
                 "unit": "km/h",
                 "modelVersion": "traffic-heuristic-fallback",
                 "inputQualityStatus": "DEGRADED",
@@ -117,21 +187,10 @@ class CorridorForecaster:
                     "persistenceMae": None,
                     "accuracyGainPct": None
                 },
-                "localityNotice": notice
+                "localityNotice": " ".join(notice_parts),
             }
 
-        # Synthesize recent lags if partial history provided (ending at current observation)
-        hist = list(speed_history) if speed_history is not None else [effective_speed] * 13
-        if len(hist) < 13:
-            hist = [hist[0]] * (13 - len(hist)) + hist
-
         # Construct single-row feature dataframe strictly matching training features in civil time
-        row_dict = extract_traffic_features_row(
-            hist,
-            now_utc,
-            ambient_temp_c,
-            utc_offset_minutes=offset_minutes,
-        )
         X_input = pd.DataFrame([row_dict])[FEATURE_COLUMNS]
         
         # Primary prediction & Quantile bounds
@@ -139,11 +198,11 @@ class CorridorForecaster:
         raw_p10 = float(self.traffic_artifact["model_p10"].predict(X_input)[0])
         raw_p90 = float(self.traffic_artifact["model_p90"].predict(X_input)[0])
 
-        # Physical feasibility clamp: corridor arterial speed bounds (5.0 to 55.0 km/h)
-        pred = float(np.clip(raw_pred, 5.0, 55.0))
-        # Ensure quantile bounds respect domain physical feasibility (0 to 120 km/h)
-        p10 = float(np.clip(raw_p10, 0.0, 120.0))
-        p90 = float(np.clip(raw_p90, 0.0, 120.0))
+        # Physical feasibility clamp parameterized by segment free-flow / speed limit
+        pred = float(np.clip(raw_pred, lower_bound, upper_bound))
+        # Quantile bounds respect physical domain feasibility (0 to max(120, upper_bound) km/h)
+        p10 = float(np.clip(raw_p10, 0.0, quantile_upper_bound))
+        p90 = float(np.clip(raw_p90, 0.0, quantile_upper_bound))
 
         # Enforce quantile monotonicity: p10 <= pred <= p90
         p10_monotone = min(p10, pred)
@@ -176,11 +235,21 @@ class CorridorForecaster:
         elif not explanation.get("available", True) or explanation.get("error"):
             quality_status = "DEGRADED"
 
-        locality_notice = (
-            "Degraded forecast: current speed observation was omitted; substituted 24.5 km/h arterial baseline. Speed lag history was synthesized."
-            if input_omitted else
-            self.traffic_artifact.get("locality_caveat", "")
-        )
+        if input_omitted:
+            locality_notice = (
+                f"Degraded forecast: current speed observation was omitted; substituted {effective_speed:.1f} km/h baseline. "
+                "Lag provenance degraded: speed lag history was synthesized."
+            )
+        else:
+            base_caveat = str(self.traffic_artifact.get("locality_caveat", "")).strip()
+            if lag_degraded:
+                lag_note = (
+                    "Lag provenance degraded: recent multi-point speed history unavailable; "
+                    "5m-60m lags and rolling volatility were synthesized from a single scalar speed."
+                )
+                locality_notice = f"{base_caveat} {lag_note}".strip() if base_caveat else lag_note
+            else:
+                locality_notice = base_caveat
 
         return {
             "entityId": segment_id,
@@ -197,6 +266,7 @@ class CorridorForecaster:
             "rawConfidenceUpper": round(raw_p90, 2),
             "boundClipped": bound_clipped,
             "conformalIntervals": conformal,
+            "lagProvenance": lag_provenance,
             "explanation": explanation,
             "unit": "km/h",
             "modelVersion": self.traffic_artifact.get("model_id", "traffic-xgb-v1"),

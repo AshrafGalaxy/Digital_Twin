@@ -27,7 +27,12 @@ class TrafficForecastResponse(BaseModel):
     predictedValue: float
     confidenceLower: float
     confidenceUpper: float
+    rawPredictedValue: Optional[float] = None
+    rawConfidenceLower: Optional[float] = None
+    rawConfidenceUpper: Optional[float] = None
+    boundClipped: Optional[bool] = None
     conformalIntervals: Optional[Dict[str, Any]] = None
+    lagProvenance: Optional[Dict[str, Any]] = None
     explanation: Optional[Dict[str, Any]] = None
     unit: str = "km/h"
     modelVersion: str
@@ -46,7 +51,12 @@ class EnergyForecastResponse(BaseModel):
     predictedValue: float
     confidenceLower: float
     confidenceUpper: float
+    rawPredictedValue: Optional[float] = None
+    rawConfidenceLower: Optional[float] = None
+    rawConfidenceUpper: Optional[float] = None
+    boundClipped: Optional[bool] = None
     conformalIntervals: Optional[Dict[str, Any]] = None
+    lagProvenance: Optional[Dict[str, Any]] = None
     explanation: Optional[Dict[str, Any]] = None
     unit: str = "kW"
     modelVersion: str

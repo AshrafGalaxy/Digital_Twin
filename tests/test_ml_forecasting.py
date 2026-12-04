@@ -957,6 +957,161 @@ def test_api_forecast_omitted_inputs_degrade_quality():
         assert e_data["baselineComparison"]["persistenceValue"] is None
 
 
+@pytest.mark.asyncio
+async def test_forecast_service_populates_non_degenerate_lags_and_bounds_from_db():
+    """
+    Verifies BUG-73 (#112): ForecastService and /api/v1/forecasts/traffic/{id} query
+    recent traffic_observations, road_segments speed limits, and environment_observations
+    to populate non-degenerate 5m..60m lag vectors, non-zero rolling volatility, and
+    segment-parameterized feasibility bounds.
+    """
+    import json
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+    from backend.main import app
+
+    sa_id = "urn:ngsi-ld:StudyArea:TEST:BUG73-SA"
+    seg_id = "urn:ngsi-ld:RoadSegment:TEST:BUG73-EXPRESS"
+    station_id = "urn:ngsi-ld:EnvironmentStation:TEST:BUG73-ENV"
+    now_utc = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    # 13 five-minute steps from t-60m to t=0m showing decreasing speed (72 -> 48 km/h)
+    speeds = [72.0, 70.0, 68.0, 66.0, 64.0, 62.0, 60.0, 58.0, 56.0, 54.0, 52.0, 50.0, 48.0]
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO study_areas (id, name, city, state, country, boundary_version)
+                VALUES (:id, 'Bug73 SA', 'TestCity', 'TestState', 'IN', '1.0')
+            """),
+            {"id": sa_id},
+        )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO road_segments (
+                    id, study_area_id, name, direction, length_meters, lane_count,
+                    speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom
+                ) VALUES (
+                    :sid, :sa_id, 'Bug73 Expressway', 'EASTBOUND', 1000.0, 3,
+                    80.0, 78.0, 5400, :geom
+                )
+            """),
+            {
+                "sid": seg_id,
+                "sa_id": sa_id,
+                "geom": json.dumps({"type": "LineString", "coordinates": [[0.0, 0.0], [0.01, 0.0]]}),
+            },
+        )
+        for idx, spd in enumerate(speeds):
+            ts = (now_utc - timedelta(minutes=5 * (12 - idx))).isoformat()
+            await session.execute(
+                text("""
+                    INSERT INTO traffic_observations (
+                        observed_at, sensor_id, segment_id, source_mode,
+                        average_speed_kmh, vehicle_flow_per_hour, quality_flag
+                    ) VALUES (
+                        :obs_ts, 'SENS-BUG73', :sid, 'REPLAY',
+                        :spd, 1200.0, 'VALID'
+                    )
+                """),
+                {"obs_ts": ts, "sid": seg_id, "spd": spd},
+            )
+        await session.execute(
+            text("""
+                INSERT INTO environment_observations (
+                    observed_at, station_id, source_mode, aqi_value, pm25, pm10,
+                    temperature_c, relative_humidity_pct, quality_flag
+                ) VALUES (
+                    :obs_ts, :st_id, 'REPLAY', 60.0, 18.0, 34.0,
+                    31.4, 52.0, 'VALID'
+                )
+            """),
+            {"obs_ts": now_utc.isoformat(), "st_id": station_id},
+        )
+        await session.commit()
+
+    try:
+        res_direct = ForecastService().get_traffic_forecast(seg_id, current_speed=48.0)
+        lp = res_direct["lagProvenance"]
+        assert lp["source"] == "OBSERVED_HISTORY"
+        assert lp["degraded"] is False
+        assert lp["historyPoints"] == 13
+        assert lp["lag5mKmh"] == 50.0
+        assert lp["lag60mKmh"] == 72.0
+        assert lp["lag5mKmh"] != lp["lag60mKmh"]
+        assert lp["rollingStd30mKmh"] > 0.0
+        assert lp["rollingMin60mKmh"] < lp["rollingMax60mKmh"]
+        assert lp["speedBoundMaxKmh"] == 80.0
+        assert lp["ambientTempC"] == 31.4
+
+        with TestClient(app) as client:
+            resp = client.get(f"/api/v1/forecasts/traffic/{seg_id}?current_speed=48.0")
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["lagProvenance"]["source"] == "OBSERVED_HISTORY"
+            assert body["lagProvenance"]["degraded"] is False
+            assert body["lagProvenance"]["rollingStd30mKmh"] > 0.0
+            assert body["lagProvenance"]["speedBoundMaxKmh"] == 80.0
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("DELETE FROM traffic_observations WHERE segment_id = :sid"), {"sid": seg_id})
+            await session.execute(text("DELETE FROM environment_observations WHERE station_id = :st_id"), {"st_id": station_id})
+            await session.execute(text("DELETE FROM road_segments WHERE id = :sid"), {"sid": seg_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa"), {"sa": sa_id})
+            await session.commit()
+
+
+def test_forecaster_parameterized_bounds_and_synthesized_lag_provenance():
+    """
+    Verifies BUG-73 (#112): max_speed_kmh uncaps higher-speed corridors above 55.0 km/h
+    and omitted speed_history explicitly marks lagProvenance as degraded scalar synthesis.
+    """
+    class MockHighBooster:
+        def __init__(self, val: float):
+            self.val = val
+
+        def predict(self, X):
+            return np.array([self.val])
+
+    forecaster = CorridorForecaster()
+    saved_art = forecaster.traffic_artifact
+    try:
+        forecaster.traffic_artifact = {
+            "model": MockHighBooster(72.0),
+            "model_p10": MockHighBooster(68.0),
+            "model_p90": MockHighBooster(76.0),
+            "conformal_calibration": None,
+            "metrics": {"test_mae": 2.0, "persistence_mae": 3.0, "improvement_vs_persistence_pct": 33.3},
+            "model_id": "mock-highspeed-traffic",
+            "locality_caveat": "Test expressway caveat.",
+        }
+        high_res = forecaster.predict_traffic_speed(
+            segment_id="urn:ngsi-ld:RoadSegment:TEST:HWY-01",
+            current_speed=70.0,
+            max_speed_kmh=80.0,
+        )
+        assert high_res["predictedValue"] == 72.0
+        assert high_res["boundClipped"] is False
+        assert high_res["lagProvenance"]["source"] == "SYNTHESIZED_SCALAR"
+        assert high_res["lagProvenance"]["degraded"] is True
+        assert high_res["lagProvenance"]["rollingStd30mKmh"] == 0.0
+        assert high_res["lagProvenance"]["speedBoundMaxKmh"] == 80.0
+        assert "lag provenance degraded" in high_res["localityNotice"].lower()
+
+        default_clamped = forecaster.predict_traffic_speed(
+            segment_id="urn:ngsi-ld:RoadSegment:TEST:ARTERIAL-01",
+            current_speed=45.0,
+            speed_history=[40.0, 42.0, 44.0, 45.0],
+        )
+        assert default_clamped["predictedValue"] == 55.0
+        assert default_clamped["boundClipped"] is True
+        assert default_clamped["lagProvenance"]["source"] == "OBSERVED_HISTORY"
+        assert default_clamped["lagProvenance"]["degraded"] is False
+        assert default_clamped["lagProvenance"]["rollingStd30mKmh"] > 0.0
+    finally:
+        forecaster.traffic_artifact = saved_art
+
+
 if __name__ == "__main__":
     test_traffic_chronological_split_no_leakage()
     test_energy_chronological_split_no_leakage()
