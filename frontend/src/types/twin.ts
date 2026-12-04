@@ -599,6 +599,7 @@ export interface WebsterPhaseResult {
   approachId: string;
   description: string;
   greenSec: number;
+  baselineGreenSec?: number;
   splitRatio: number;
   flowRatioY: number;
   saturationX: number;
@@ -613,6 +614,7 @@ export interface WebsterTimingPlan {
   targetCycleSec: number;
   baselineCycleSec: number;
   totalLostTimeSec: number;
+  phaseCount?: number;
   criticalFlowRatioY: number;
   phases: WebsterPhaseResult[];
   baselineDelaySecVeh: number;

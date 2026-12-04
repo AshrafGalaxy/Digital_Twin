@@ -9,8 +9,40 @@ import {
   Sliders,
   RefreshCw
 } from 'lucide-react';
-import { WebsterTimingPlan } from '../../types/twin';
+import { WebsterPhaseResult, WebsterTimingPlan } from '../../types/twin';
 import { fetchIntersectionOptimalTiming } from '../../services/api';
+
+export interface DistinctSignalPhase {
+  phaseId: number;
+  greenSec: number;
+  baselineGreenSec?: number;
+  approachCount: number;
+  descriptions: string[];
+}
+
+export function aggregateDistinctPhases(phases: WebsterPhaseResult[]): DistinctSignalPhase[] {
+  const byPhase = new Map<number, DistinctSignalPhase>();
+  for (const p of phases) {
+    const existing = byPhase.get(p.phaseId);
+    if (!existing) {
+      byPhase.set(p.phaseId, {
+        phaseId: p.phaseId,
+        greenSec: p.greenSec,
+        baselineGreenSec: p.baselineGreenSec,
+        approachCount: 1,
+        descriptions: [p.description || p.approachId],
+      });
+    } else {
+      existing.greenSec = Math.max(existing.greenSec, p.greenSec);
+      if (existing.baselineGreenSec === undefined && p.baselineGreenSec !== undefined) {
+        existing.baselineGreenSec = p.baselineGreenSec;
+      }
+      existing.approachCount += 1;
+      existing.descriptions.push(p.description || p.approachId);
+    }
+  }
+  return Array.from(byPhase.values()).sort((a, b) => a.phaseId - b.phaseId);
+}
 
 interface WebsterTimingModalProps {
   isOpen: boolean;
@@ -147,7 +179,13 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
           </div>
         )}
 
-        {timingPlan && !loading && (
+        {timingPlan && !loading && (() => {
+          const distinctPhases = aggregateDistinctPhases(timingPlan.phases);
+          const phaseCount = timingPlan.phaseCount ?? distinctPhases.length;
+          const totalLostPct = timingPlan.targetCycleSec > 0
+            ? Math.max(0, (timingPlan.totalLostTimeSec / timingPlan.targetCycleSec) * 100)
+            : 0;
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Baseline Adjustment Control */}
             <div
@@ -220,7 +258,7 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
                   {timingPlan.criticalFlowRatioY.toFixed(3)}
                 </span>
                 <span className="metric-box-sub">
-                  Lost Time: {timingPlan.totalLostTimeSec}s across {timingPlan.phases.length} phases
+                  Lost Time: {timingPlan.totalLostTimeSec}s across {phaseCount} phases
                 </span>
               </div>
             </div>
@@ -265,16 +303,22 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
                 <span>PHASE GREEN SPLIT ALLOCATION</span>
                 <span>{timingPlan.targetCycleSec}s TOTAL CYCLE</span>
               </div>
-              <div style={{ display: 'flex', width: '100%', height: '14px', borderRadius: '4px', overflow: 'hidden' }}>
-                {timingPlan.phases.map((p, idx) => {
+              <div
+                data-testid="phase-split-bar"
+                style={{ display: 'flex', width: '100%', height: '14px', borderRadius: '4px', overflow: 'hidden', backgroundColor: 'rgba(255, 255, 255, 0.06)' }}
+              >
+                {distinctPhases.map((phase, idx) => {
                   const colors = ['#2F81F7', '#3FB950', '#D29922', '#BC8CFF', '#38BDF8'];
                   const color = colors[idx % colors.length];
-                  const pct = Math.max(5, (p.greenSec / timingPlan.targetCycleSec) * 100);
+                  const pct = timingPlan.targetCycleSec > 0
+                    ? Math.max(0, (phase.greenSec / timingPlan.targetCycleSec) * 100)
+                    : 0;
                   return (
                     <div
-                      key={p.phaseId}
+                      key={phase.phaseId}
+                      data-testid={`phase-split-segment-${phase.phaseId}`}
                       style={{
-                        width: `${pct}%`,
+                        width: `${pct.toFixed(2)}%`,
                         backgroundColor: color,
                         display: 'flex',
                         alignItems: 'center',
@@ -284,12 +328,29 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
                         fontWeight: 700,
                         fontFamily: 'var(--font-mono)'
                       }}
-                      title={`Phase ${p.phaseId}: ${p.greenSec}s (${pct.toFixed(0)}%)`}
+                      title={`Phase ${phase.phaseId} (${phase.descriptions.join(', ')}): ${phase.greenSec}s (${pct.toFixed(1)}%)`}
                     >
-                      P{p.phaseId}
+                      P{phase.phaseId}
                     </div>
                   );
                 })}
+                {totalLostPct > 0 && (
+                  <div
+                    data-testid="phase-split-lost"
+                    style={{
+                      width: `${totalLostPct.toFixed(2)}%`,
+                      backgroundColor: 'rgba(148, 163, 184, 0.35)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--color-text-muted)',
+                      fontSize: '8px',
+                      fontWeight: 600,
+                      fontFamily: 'var(--font-mono)'
+                    }}
+                    title={`Intergreen Clearance Lost Time: ${timingPlan.totalLostTimeSec}s (${totalLostPct.toFixed(1)}%)`}
+                  />
+                )}
               </div>
             </div>
 
@@ -304,6 +365,7 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
                     <tr>
                       <th>Phase</th>
                       <th>Approach</th>
+                      <th>Baseline (s)</th>
                       <th>Green (s)</th>
                       <th>Split</th>
                       <th>Flow Ratio (y)</th>
@@ -314,9 +376,12 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
                   </thead>
                   <tbody>
                     {timingPlan.phases.map((p) => (
-                      <tr key={p.phaseId}>
+                      <tr key={`${p.phaseId}-${p.approachId}`}>
                         <td className="font-mono">Phase {p.phaseId}</td>
                         <td style={{ fontSize: '11px' }}>{p.description}</td>
+                        <td className="font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                          {typeof p.baselineGreenSec === 'number' && p.baselineGreenSec > 0 ? `${p.baselineGreenSec}s` : '-'}
+                        </td>
                         <td className="font-mono font-bold" style={{ color: 'var(--color-primary-hover)' }}>{p.greenSec}s</td>
                         <td className="font-mono">{(p.splitRatio * 100).toFixed(1)}%</td>
                         <td className="font-mono">{p.flowRatioY.toFixed(3)}</td>
@@ -353,7 +418,8 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

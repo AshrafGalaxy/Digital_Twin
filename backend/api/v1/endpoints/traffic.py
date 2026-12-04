@@ -143,7 +143,7 @@ async def get_corridor_los(
     requested_mode = _normalize_los_source_mode(source_mode)
 
     # 1. Fetch road segments from database (scoped by study_area_id when supplied)
-    segments_to_eval = []
+    segments_to_eval: List[Dict[str, Any]] = []
     db_query_succeeded = False
     try:
         if study_area_id:
@@ -260,13 +260,16 @@ async def get_corridor_los(
         if raw_speed is None or raw_flow is None or not obs_time:
             continue
 
+        raw_cap = seg.get("capacity")
+        raw_ff = seg.get("free_flow")
+        raw_len = seg.get("length_meters")
         speed = float(raw_speed)
         flow = float(raw_flow)
-        capacity = float(seg["capacity"])
-        free_flow = float(seg["free_flow"])
+        capacity = float(raw_cap) if raw_cap is not None else 3600.0
+        free_flow = float(raw_ff) if raw_ff is not None else 45.0
         src_mode = str(live.get("sourceMode") or requested_mode).upper()
 
-        length_m = float(seg.get("length_meters") or 500.0)
+        length_m = float(raw_len) if raw_len is not None else 500.0
         raw_seg_lanes = seg.get("lanes")
         lanes_val = int(raw_seg_lanes) if raw_seg_lanes is not None else None
 
@@ -336,7 +339,7 @@ async def get_segment_los(
     requested_mode = _normalize_los_source_mode(source_mode)
 
     # 1. Fetch only the requested segment from database or fallback via exact ID match
-    target_seg = None
+    target_seg: Optional[Dict[str, Any]] = None
     db_query_succeeded = False
     try:
         seg_res = await session.execute(
@@ -437,11 +440,14 @@ async def get_segment_los(
         )
 
     # 3. Compute LOS for only the target segment
+    raw_cap = target_seg.get("capacity")
+    raw_ff = target_seg.get("free_flow")
+    raw_len = target_seg.get("length_meters")
     speed = float(raw_speed)
     flow = float(raw_flow)
-    capacity = float(target_seg["capacity"])
-    free_flow = float(target_seg["free_flow"])
-    length_m = float(target_seg.get("length_meters") or 500.0)
+    capacity = float(raw_cap) if raw_cap is not None else 3600.0
+    free_flow = float(raw_ff) if raw_ff is not None else 45.0
+    length_m = float(raw_len) if raw_len is not None else 500.0
     raw_target_lanes = target_seg.get("lanes")
     lanes_val = int(raw_target_lanes) if raw_target_lanes is not None else None
 
@@ -522,6 +528,7 @@ class ApproachDemandInput(BaseModel):
     saturationFlowVehHrLane: float = Field(1800.0, gt=500.0, description="Saturation flow per lane in veh/hr")
     minGreenSec: float = Field(15.0, ge=10.0, description="Minimum vehicular green time in seconds")
     crosswalkWidthMeters: float = Field(14.0, ge=5.0, description="Pedestrian crosswalk crossing width in meters")
+    baselineGreenSec: Optional[int] = Field(None, ge=1, description="Optional existing controller baseline green time in seconds")
 
 
 class SignalConstraintsInput(BaseModel):
@@ -554,6 +561,7 @@ class PhaseTimingResponse(BaseModel):
     saturationX: float
     delaySecVeh: float
     pedClearanceSec: float
+    baselineGreenSec: int = 0
 
 
 class SafetyValidationResponse(BaseModel):
@@ -571,6 +579,7 @@ class TimingPlanResponse(BaseModel):
     targetCycleSec: int
     baselineCycleSec: int
     totalLostTimeSec: int
+    phaseCount: Optional[int] = None
     criticalFlowRatioY: float
     phases: List[PhaseTimingResponse]
     baselineDelaySecVeh: float
@@ -617,7 +626,8 @@ async def optimize_signal_timing(
             lanes=a.lanes,
             saturation_flow_vph_lane=a.saturationFlowVehHrLane,
             min_green_sec=a.minGreenSec,
-            crosswalk_width_m=a.crosswalkWidthMeters
+            crosswalk_width_m=a.crosswalkWidthMeters,
+            baseline_green_sec=a.baselineGreenSec,
         )
         for a in payload.approaches
     ]
@@ -683,7 +693,8 @@ async def optimize_signal_timing(
                         "flowRatioY": round(p.flow_ratio_y, 4),
                         "saturationX": round(p.saturation_x, 3),
                         "delaySecVeh": round(p.delay_sec_veh, 1),
-                        "pedClearanceSec": round(p.ped_clearance_sec, 1)
+                        "pedClearanceSec": round(p.ped_clearance_sec, 1),
+                        "baselineGreenSec": p.baseline_green_sec,
                     }
                     for p in plan.phases
                 ]),

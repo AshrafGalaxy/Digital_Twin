@@ -816,3 +816,76 @@ async def test_optimal_timing_preserves_zero_flow_and_ignores_empty_string_targe
             await session.commit()
 
 
+def test_oversaturated_two_phase_junction_expands_cycle_toward_max():
+    """
+    Verifies BUG-72 (#111): oversaturated regimes (y_sum >= 0.85) expand target_cycle_sec
+    toward max_cycle_sec rather than stopping at C_0(0.85) = 113s when headroom remains.
+    """
+    approaches = [
+        ApproachDemand("EB", "Eastbound", 1600.0, lanes=2, saturation_flow_vph_lane=1800.0, min_green_sec=15.0, crosswalk_width_m=12.0),
+        ApproachDemand("NB", "Northbound", 1550.0, lanes=2, saturation_flow_vph_lane=1800.0, min_green_sec=15.0, crosswalk_width_m=12.0),
+    ]
+    plan = WebsterSignalOptimizer().compute_optimal_timing(
+        intersection_id="INT-OVERSAT-2PHASE",
+        approaches=approaches,
+        constraints=SignalConstraints(max_cycle_sec=150, max_saturation_cap=0.85),
+    )
+    assert plan.critical_flow_ratio_y >= 0.85
+    # With 2 phases (L=8s), C_0 at effective_y=0.85 is 113s; expansion must use headroom up to 150s.
+    assert plan.target_cycle_sec == 150
+    assert plan.safety_validation["oversaturatedRegime"] is True
+
+
+def test_proportional_and_explicit_baseline_splits_and_api_exposure():
+    """
+    Verifies BUG-72 (#111): baseline_green_sec allocates proportionally to phase_y rather than
+    equal division, honors explicit ApproachDemand.baseline_green_sec, and PhaseTimingResponse
+    exposes baselineGreenSec without inflation of estimatedDelayReductionPct.
+    """
+    approaches = [
+        ApproachDemand("MAJ", "Major Arterial", 1200.0, lanes=2, min_green_sec=15.0, crosswalk_width_m=12.0),
+        ApproachDemand("MIN", "Minor Street", 300.0, lanes=2, min_green_sec=15.0, crosswalk_width_m=12.0),
+    ]
+    plan = WebsterSignalOptimizer().compute_optimal_timing(
+        intersection_id="INT-PROP-BASE",
+        approaches=approaches,
+        baseline_cycle_sec=90,
+    )
+    maj = next(p for p in plan.phases if p.approach_id == "MAJ")
+    min_p = next(p for p in plan.phases if p.approach_id == "MIN")
+    # Proportional baseline must give major approach substantially more than minor approach
+    assert maj.baseline_green_sec > min_p.baseline_green_sec
+    assert maj.baseline_green_sec + min_p.baseline_green_sec + plan.total_lost_time_sec == 90
+    assert abs(plan.estimated_delay_reduction_pct) < 15.0
+
+    # Explicit baselineGreenSec submitted via API must be preserved and returned in PhaseTimingResponse
+    payload = {
+        "intersectionId": "INT-EXPLICIT-BASE",
+        "baselineCycleSec": 90,
+        "phasePlan": [["EB", "WB"], ["NB", "SB"]],
+        "approaches": [
+            {"approachId": "EB", "description": "Eastbound", "flowVehHr": 1200.0, "lanes": 2, "minGreenSec": 15.0, "crosswalkWidthMeters": 12.0, "baselineGreenSec": 52},
+            {"approachId": "WB", "description": "Westbound", "flowVehHr": 1000.0, "lanes": 2, "minGreenSec": 15.0, "crosswalkWidthMeters": 12.0, "baselineGreenSec": 52},
+            {"approachId": "NB", "description": "Northbound", "flowVehHr": 400.0, "lanes": 2, "minGreenSec": 15.0, "crosswalkWidthMeters": 12.0, "baselineGreenSec": 30},
+            {"approachId": "SB", "description": "Southbound", "flowVehHr": 350.0, "lanes": 2, "minGreenSec": 15.0, "crosswalkWidthMeters": 12.0, "baselineGreenSec": 30},
+        ],
+    }
+    res = client.post("/api/v1/traffic/optimizer/webster", json=payload)
+    assert res.status_code == 200
+    body = res.json()
+    by_id = {p["approachId"]: p for p in body["phases"]}
+    assert by_id["EB"]["baselineGreenSec"] == 52
+    assert by_id["WB"]["baselineGreenSec"] == 52
+    assert by_id["NB"]["baselineGreenSec"] == 30
+    assert by_id["SB"]["baselineGreenSec"] == 30
+
+    # Distinct phaseIds and phaseCount must reflect 2 shared phases, not 4 approaches
+    assert body["phaseCount"] == 2
+    assert by_id["EB"]["phaseId"] == by_id["WB"]["phaseId"] == 1
+    assert by_id["NB"]["phaseId"] == by_id["SB"]["phaseId"] == 2
+    distinct_green = {}
+    for p in body["phases"]:
+        distinct_green[p["phaseId"]] = p["greenSec"]
+    assert sum(distinct_green.values()) + body["totalLostTimeSec"] == body["targetCycleSec"]
+
+

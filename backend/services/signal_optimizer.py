@@ -27,6 +27,7 @@ class ApproachDemand:
     saturation_flow_vph_lane: float = 1800.0
     min_green_sec: float = 15.0
     crosswalk_width_m: float = 14.0
+    baseline_green_sec: Optional[int] = None
 
 
 @dataclass
@@ -82,6 +83,7 @@ class TimingPlan:
             "targetCycleSec": self.target_cycle_sec,
             "baselineCycleSec": self.baseline_cycle_sec,
             "totalLostTimeSec": self.total_lost_time_sec,
+            "phaseCount": len({p.phase_id for p in self.phases}),
             "criticalFlowRatioY": round(self.critical_flow_ratio_y, 4),
             "phases": [
                 {
@@ -288,13 +290,7 @@ class WebsterSignalOptimizer:
         # minimum greens, fall back to pedestrian crosswalk clearance invariants.
         sum_y = max(0.01, sum(phase_y))
 
-        def _allocate_phase_greens(c_sec: int) -> List[int]:
-            avail = c_sec - total_lost_time
-            floors = (
-                [int(g) for g in phase_min_greens]
-                if avail >= sum_min_greens
-                else [int(p) for p in phase_ped]
-            )
+        def _allocate_with_floors(avail: int, floors: List[int]) -> List[int]:
             greens = [
                 max(floors[i], int(round(avail * (y / sum_y))))
                 for i, y in enumerate(phase_y)
@@ -314,24 +310,77 @@ class WebsterSignalOptimizer:
                     d += 1
             return greens
 
+        def _allocate_phase_greens(c_sec: int) -> List[int]:
+            avail = c_sec - total_lost_time
+            floors = (
+                [int(g) for g in phase_min_greens]
+                if avail >= sum_min_greens
+                else [int(p) for p in phase_ped]
+            )
+            return _allocate_with_floors(avail, floors)
+
+        def _allocate_baseline_phase_greens() -> List[int]:
+            # Honor explicit existing controller phase splits when provided; otherwise
+            # allocate available baseline green proportionally by demand ratio phase_y
+            # rather than equal division across skewed approaches.
+            explicit_phase_greens: List[Optional[int]] = []
+            for members in groups:
+                member_vals = [
+                    approaches[idx].baseline_green_sec
+                    for idx in members
+                    if approaches[idx].baseline_green_sec is not None
+                ]
+                explicit_phase_greens.append(
+                    max(1, int(max(v for v in member_vals if v is not None)))
+                    if member_vals
+                    else None
+                )
+            if all(val is not None for val in explicit_phase_greens):
+                return [int(val) for val in explicit_phase_greens if val is not None]
+
+            baseline_avail = max(n_phases, baseline_cycle_sec - total_lost_time)
+            baseline_floors = (
+                [int(p) for p in phase_ped]
+                if sum(int(p) for p in phase_ped) <= baseline_avail
+                else [1] * n_phases
+            )
+            if any(val is not None for val in explicit_phase_greens):
+                resolved = [0] * n_phases
+                fixed_sum = sum(val for val in explicit_phase_greens if val is not None)
+                rem_indices = [idx for idx, val in enumerate(explicit_phase_greens) if val is None]
+                rem_avail = max(len(rem_indices), baseline_avail - fixed_sum)
+                rem_y_sum = max(1e-6, sum(phase_y[idx] for idx in rem_indices))
+                for idx in range(n_phases):
+                    fixed_val = explicit_phase_greens[idx]
+                    if fixed_val is not None:
+                        resolved[idx] = fixed_val
+                    else:
+                        floor_i = min(baseline_floors[idx], max(1, rem_avail // max(1, len(rem_indices))))
+                        resolved[idx] = max(floor_i, int(round(rem_avail * (phase_y[idx] / rem_y_sum))))
+                return resolved
+
+            return _allocate_with_floors(baseline_avail, baseline_floors)
+
         final_phase_greens = _allocate_phase_greens(target_cycle)
 
-        # Expand target cycle if saturation exceeds cap under heavy congestion
-        if y_sum < 0.85:
-            while target_cycle < cfg.max_cycle_sec:
-                max_sat = max(
-                    phase_y[i] / max(1e-6, final_phase_greens[i] / float(target_cycle))
-                    for i in range(n_phases)
-                )
-                if max_sat <= cfg.max_saturation_cap:
-                    break
-                target_cycle += 1
-                final_phase_greens = _allocate_phase_greens(target_cycle)
+        # Expand target cycle up to max_cycle_sec whenever saturation exceeds cap,
+        # including oversaturated regimes (y_sum >= 0.85) with remaining cycle headroom.
+        while target_cycle < cfg.max_cycle_sec:
+            max_sat = max(
+                phase_y[i] / max(1e-6, final_phase_greens[i] / float(target_cycle))
+                for i in range(n_phases)
+            )
+            if max_sat <= cfg.max_saturation_cap:
+                break
+            target_cycle += 1
+            final_phase_greens = _allocate_phase_greens(target_cycle)
 
+        approach_to_phase_idx: Dict[int, int] = {}
         final_greens = [0] * m
         for phase_index, members in enumerate(groups):
             for member in members:
                 final_greens[member] = final_phase_greens[phase_index]
+                approach_to_phase_idx[member] = phase_index
 
         actual_cycle = sum(final_phase_greens) + total_lost_time
         min_green_ok = all(final_greens[i] >= min_required_greens[i] for i in range(m))
@@ -341,13 +390,13 @@ class WebsterSignalOptimizer:
         optimal_delays: List[float] = []
         baseline_delays: List[float] = []
 
-        baseline_green_per_phase = max(10, (baseline_cycle_sec - total_lost_time) // n_phases)
-        baseline_split_ratio = baseline_green_per_phase / float(baseline_cycle_sec)
+        baseline_phase_greens = _allocate_baseline_phase_greens()
 
         max_observed_sat = 0.0
         ped_invariants_met = True
 
         for i, app in enumerate(approaches):
+            phase_idx = approach_to_phase_idx[i]
             g = final_greens[i]
             split_ratio = g / float(actual_cycle)
             cap_vps = sat_vps_list[i] * split_ratio
@@ -365,6 +414,8 @@ class WebsterSignalOptimizer:
             )
             optimal_delays.append(d_opt)
 
+            b_green = max(1, baseline_phase_greens[phase_idx])
+            baseline_split_ratio = min(0.99, b_green / float(baseline_cycle_sec))
             d_base = self.calculate_webster_delay(
                 cycle_sec=float(baseline_cycle_sec),
                 split_ratio=baseline_split_ratio,
@@ -374,7 +425,7 @@ class WebsterSignalOptimizer:
             baseline_delays.append(d_base)
 
             phase_results.append(PhaseResult(
-                phase_id=i + 1,
+                phase_id=phase_idx + 1,
                 approach_id=app.approach_id,
                 description=app.description,
                 green_sec=g,
@@ -383,7 +434,7 @@ class WebsterSignalOptimizer:
                 saturation_x=sat_x,
                 delay_sec_veh=d_opt,
                 ped_clearance_sec=ped_clearances[i],
-                baseline_green_sec=int(baseline_green_per_phase),
+                baseline_green_sec=int(b_green),
             ))
 
         # Overall weighted intersection delay
