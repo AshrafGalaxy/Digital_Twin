@@ -645,3 +645,84 @@ async def test_segment_los_history_write_failure_surfacing(client, caplog):
         telemetry_streamer.resume()
         quarantine_manager.clear_quarantine()
 
+
+def test_bpr_calibration_emits_healthy_offpeak_and_midday_regimes():
+    """Off-peak and mid-morning flows produce LOS A-C and low congestion without breaking peak breakdown."""
+    from backend.services.los_engine import los_engine
+
+    segment = next(item for item in CORRIDOR_SEGMENTS if str(item["id"]).endswith("SEG-NR-EB-01"))
+    storage = float(segment["approachStorageMeters"])
+    limit = float(segment["speedLimit"])
+    cap = float(segment["capacity"])
+
+    offpeak = compute_link_kinematics(
+        speed_limit_kmh=limit,
+        base_speed_kmh=float(segment["baseSpeed"]),
+        capacity_vph=cap,
+        approach_storage_m=storage,
+        rush_intensity=0.15,
+    )
+    midday = compute_link_kinematics(
+        speed_limit_kmh=limit,
+        base_speed_kmh=float(segment["baseSpeed"]),
+        capacity_vph=cap,
+        approach_storage_m=storage,
+        rush_intensity=0.40,
+    )
+
+    offpeak_los = los_engine.compute_segment_los(
+        segment_id=segment["id"],
+        speed_kmh=offpeak["averageSpeedKmh"],
+        flow_vph=offpeak["vehicleFlowPerHour"],
+        capacity_vph=cap,
+        free_flow_speed_kmh=limit,
+    )
+    midday_los = los_engine.compute_segment_los(
+        segment_id=segment["id"],
+        speed_kmh=midday["averageSpeedKmh"],
+        flow_vph=midday["vehicleFlowPerHour"],
+        capacity_vph=cap,
+        free_flow_speed_kmh=limit,
+    )
+
+    assert offpeak_los["levelOfService"] in ("A", "B")
+    assert offpeak_los["congestionIndex"] < 0.25
+    assert midday_los["levelOfService"] in ("B", "C", "D")
+    assert midday_los["congestionIndex"] < 0.35
+
+
+def test_congested_density_grows_monotonically_under_pressure():
+    """
+    Verifies BUG-67 (#106): congested breakdown density rises monotonically toward jam
+    density instead of collapsing to the constant capacity / limit ratio.
+    """
+    segment = next(item for item in CORRIDOR_SEGMENTS if str(item["id"]).endswith("SEG-NR-EB-01"))
+    storage = float(segment["approachStorageMeters"])
+    limit = float(segment["speedLimit"])
+    base = float(segment["baseSpeed"])
+    cap = float(segment["capacity"])
+
+    pressures = [0.40, 0.70, 0.90, 1.00, 1.15]
+    samples = [
+        compute_link_kinematics(
+            speed_limit_kmh=limit,
+            base_speed_kmh=base,
+            capacity_vph=cap,
+            approach_storage_m=storage,
+            rush_intensity=0.5,
+            speed_jitter=0.0,
+            flow_jitter=0.0,
+            demand_vph=cap * p,
+        )
+        for p in pressures
+    ]
+
+    densities = [s["densityVehKm"] for s in samples]
+    speeds = [s["averageSpeedKmh"] for s in samples]
+
+    # Speed decreases while density strictly increases into congestion (not constant 48.0)
+    assert all(speeds[i] > speeds[i + 1] for i in range(len(speeds) - 1))
+    assert all(densities[i] < densities[i + 1] for i in range(len(densities) - 1))
+    assert densities[-1] > (cap / limit) * 2.0
+
+

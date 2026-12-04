@@ -103,14 +103,39 @@ def compute_link_kinematics(
     storage = max(float(approach_storage_m), 1.0)
     rush = max(0.0, min(1.0, float(rush_intensity)))
 
-    demand = float(demand_vph) if demand_vph is not None else capacity * (0.35 + 0.90 * rush)
+    demand = float(demand_vph) if demand_vph is not None else capacity * (0.22 + 0.98 * rush)
     demand = max(0.0, demand)
     pressure = demand / capacity
-    raw_speed = float(base_speed_kmh) * (1.15 - 0.85 * min(pressure, 1.6)) + float(speed_jitter)
+    free_flow = min(limit, max(float(base_speed_kmh) * 1.18, limit * 0.85))
+    # Nonlinear BPR-inspired curve: free-flow / shoulder speeds for pressure <= 0.85,
+    # sharp breakdown above 0.85 saturation, and proportional discharge-gate throttling.
+    if pressure <= 0.85:
+        speed_factor = 1.0 - 0.32 * (pressure / 0.85) ** 2.2
+    else:
+        overload = min(pressure - 0.85, 0.75)
+        speed_factor = 0.68 * max(0.06, 1.0 - 3.5 * overload)
+    if discharge_vph is not None and demand > 0.0:
+        gate_ratio = min(1.0, max(0.0, float(discharge_vph)) / demand)
+        speed_factor *= min(1.0, 0.15 + 0.85 * gate_ratio)
+    raw_speed = free_flow * speed_factor + float(speed_jitter)
     speed = max(0.0, min(SPEED_VALID_MAX_KMH, min(limit, raw_speed)))
 
     if discharge_vph is None:
-        discharge = max(0.0, capacity * (speed / limit) + float(flow_jitter))
+        v_crit = max(0.68 * free_flow, 1.0)
+        if speed <= 0.0:
+            discharge = 0.0
+        elif speed >= v_crit:
+            discharge = max(0.0, capacity + float(flow_jitter))
+        else:
+            # On the congested branch below critical speed, density grows monotonically
+            # from shoulder critical density toward jam density so q = k * v does not
+            # collapse k to a constant (capacity / limit).
+            k_crit_85 = (0.85 * capacity) / v_crit
+            lanes_est = max(1, int(round(capacity / 1800.0)))
+            k_jam = min(max(k_crit_85 * 2.6, capacity / 12.0), 170.0 * lanes_est)
+            deficit = min(1.0, max(0.0, 1.0 - (speed / v_crit)))
+            k_congested = k_crit_85 + (k_jam - k_crit_85) * deficit
+            discharge = max(0.0, k_congested * speed + float(flow_jitter))
     else:
         discharge = max(0.0, float(discharge_vph))
     flow = max(0.0, min(demand, discharge))
@@ -320,7 +345,7 @@ class TelemetryStreamerWorker:
         # Diurnal rush hour multiplier (morning 8-10am peak, evening 17-20pm peak)
         morning_peak = math.exp(-0.5 * ((hour - 9.0) / 1.5) ** 2)
         evening_peak = math.exp(-0.5 * ((hour - 18.5) / 1.8) ** 2)
-        rush_intensity = max(0.2, min(1.0, 0.25 + 0.55 * morning_peak + 0.65 * evening_peak))
+        rush_intensity = max(0.12, min(1.0, 0.12 + 0.62 * morning_peak + 0.78 * evening_peak))
 
         sensor_lookup = {s["segmentId"]: s["sensorId"] for s in SENSOR_STATIONS}
         hist_quality_score = 0.70 if self.mode.upper() == "SIMULATION" else 0.95
