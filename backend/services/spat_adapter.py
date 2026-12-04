@@ -11,14 +11,16 @@ from datetime import datetime, timezone
 from enum import Enum
 import json
 import logging
+import sqlite3
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.config import settings
 from backend.core.constants import SourceMode
+from backend.core.database import persistence_manager
 
 logger = logging.getLogger("digital_twin.services.spat_adapter")
 
@@ -160,19 +162,19 @@ class IntersectionSPaTState:
         }
 
 
-# Canonical phase movement definitions for reference intersections
+# Canonical phase movement definitions for reference intersections (sum = 90s consistent with controller defaults)
 CANONICAL_INTERSECTION_PHASES: Dict[str, List[PhaseMovement]] = {
     "urn:ngsi-ld:Intersection:PUNE:INT-VN-01": [
         PhaseMovement(phase_id=1, approach_id="APP-NR-EB", phase_name="Nagar Road EB Through + Right", min_green_sec=20.0, allocated_green_sec=25.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
-        PhaseMovement(phase_id=2, approach_id="APP-NR-WB", phase_name="Nagar Road WB Through", min_green_sec=20.0, allocated_green_sec=30.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=False),
-        PhaseMovement(phase_id=3, approach_id="APP-VN-SB", phase_name="Viman Nagar Southbound Approach", min_green_sec=12.0, allocated_green_sec=15.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
+        PhaseMovement(phase_id=2, approach_id="APP-NR-WB", phase_name="Nagar Road WB Through", min_green_sec=20.0, allocated_green_sec=25.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=False),
+        PhaseMovement(phase_id=3, approach_id="APP-VN-SB", phase_name="Viman Nagar Southbound Approach", min_green_sec=10.0, allocated_green_sec=10.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
         PhaseMovement(phase_id=4, approach_id="APP-VN-NB", phase_name="Clover Park Northbound Approach", min_green_sec=10.0, allocated_green_sec=10.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
     ],
     "urn:ngsi-ld:Intersection:PUNE:INT-SN-01": [
-        PhaseMovement(phase_id=1, approach_id="APP-SN-EB", phase_name="Nagar Road EB Approach to Somnath", min_green_sec=20.0, allocated_green_sec=28.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
-        PhaseMovement(phase_id=2, approach_id="APP-SN-WB", phase_name="Nagar Road WB Approach from Somnath", min_green_sec=20.0, allocated_green_sec=28.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=False),
-        PhaseMovement(phase_id=3, approach_id="APP-SN-NB", phase_name="Somnath Nagar Northbound Approach", min_green_sec=12.0, allocated_green_sec=14.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
-        PhaseMovement(phase_id=4, approach_id="APP-SN-SB", phase_name="Somnath Nagar Southbound Approach", min_green_sec=10.0, allocated_green_sec=11.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
+        PhaseMovement(phase_id=1, approach_id="APP-SN-EB", phase_name="Nagar Road EB Approach to Somnath", min_green_sec=20.0, allocated_green_sec=25.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
+        PhaseMovement(phase_id=2, approach_id="APP-SN-WB", phase_name="Nagar Road WB Approach from Somnath", min_green_sec=20.0, allocated_green_sec=25.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=False),
+        PhaseMovement(phase_id=3, approach_id="APP-SN-NB", phase_name="Somnath Nagar Northbound Approach", min_green_sec=10.0, allocated_green_sec=10.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
+        PhaseMovement(phase_id=4, approach_id="APP-SN-SB", phase_name="Somnath Nagar Southbound Approach", min_green_sec=10.0, allocated_green_sec=10.0, yellow_sec=3.0, all_red_sec=2.0, protected_turn=True),
     ]
 }
 
@@ -190,15 +192,195 @@ REGISTERED_INTERSECTION_ALIASES: Dict[str, str] = {
 }
 
 
-def resolve_intersection_id(identifier: Optional[str]) -> Optional[str]:
+def _lookup_db_intersection(identifier: Optional[str]) -> Optional[Dict[str, Any]]:
     """
-    Resolves an intersection identifier strictly against registered canonical URNs and aliases.
-    Rejects partial substring or ambiguous matches (e.g. '1', 'SN').
+    Looks up a registered intersection in the intersections table using exact ID
+    or exact trailing URN segment match (never partial substring matching).
     """
     if not identifier or not isinstance(identifier, str):
         return None
     cleaned = identifier.strip()
-    return REGISTERED_INTERSECTION_ALIASES.get(cleaned)
+    if not cleaned:
+        return None
+
+    try:
+        rows: List[Tuple[Any, ...]] = []
+        use_sqlite = (
+            persistence_manager._active_backend == "sqlite"
+            or settings.DATABASE_BACKEND.strip().lower() == "sqlite"
+        )
+        if use_sqlite:
+            db_path = settings.resolved_sqlite_path
+            if not db_path.exists():
+                return None
+            with sqlite3.connect(str(db_path), timeout=5.0) as conn:
+                rows = conn.execute(
+                    "SELECT id, study_area_id, name, control_type, cycle_time_sec, phases_count FROM intersections"
+                ).fetchall()
+        else:
+            engine = create_engine(settings.sync_database_url, pool_pre_ping=True)
+            try:
+                with engine.connect() as conn:
+                    rows = [
+                        tuple(r)
+                        for r in conn.execute(
+                            text("SELECT id, study_area_id, name, control_type, cycle_time_sec, phases_count FROM intersections")
+                        ).fetchall()
+                    ]
+            finally:
+                engine.dispose()
+
+        exact_match: Optional[Dict[str, Any]] = None
+        tail_match: Optional[Dict[str, Any]] = None
+        for row in rows:
+            row_id = str(row[0])
+            meta = {
+                "id": row_id,
+                "study_area_id": str(row[1]) if row[1] is not None else None,
+                "name": str(row[2]) if row[2] is not None else row_id,
+                "control_type": str(row[3] or "SIGNALIZED"),
+                "cycle_time_sec": int(row[4]) if row[4] is not None else 90,
+                "phases_count": int(row[5]) if row[5] is not None else 4,
+            }
+            if row_id == cleaned:
+                exact_match = meta
+                break
+            if ":" in row_id and row_id.split(":")[-1] == cleaned and tail_match is None:
+                tail_match = meta
+        return exact_match or tail_match
+    except Exception as db_err:
+        logger.debug("DB intersection lookup notice for '%s': %s", cleaned, db_err)
+        return None
+
+
+def _build_phases_for_intersection(
+    canonical_id: str,
+    cycle_length_sec: int = 90,
+    phases_count: int = 4,
+) -> List[PhaseMovement]:
+    """
+    Returns canonical phases for reference junctions or builds balanced signal
+    stages whose durations sum identically to cycle_length_sec for DB intersections.
+    """
+    canonical_phases = CANONICAL_INTERSECTION_PHASES.get(canonical_id)
+    if canonical_phases:
+        return canonical_phases
+
+    bounded_cycle = max(40, min(240, int(cycle_length_sec)))
+    bounded_phases = max(2, min(8, int(phases_count)))
+    clearance_per_phase = 5.0  # 3.0s yellow + 2.0s all-red
+    total_clearance = clearance_per_phase * bounded_phases
+    if total_clearance + (bounded_phases * 5.0) > bounded_cycle:
+        bounded_phases = max(2, min(bounded_phases, bounded_cycle // 12))
+        total_clearance = clearance_per_phase * bounded_phases
+
+    total_green = max(bounded_phases * 5, int(round(bounded_cycle - total_clearance)))
+    base_green, remainder = divmod(total_green, bounded_phases)
+    movements: List[PhaseMovement] = []
+    for idx in range(bounded_phases):
+        g_sec = float(base_green + (1 if idx < remainder else 0))
+        movements.append(
+            PhaseMovement(
+                phase_id=idx + 1,
+                approach_id=f"APP-PHASE-{idx + 1}",
+                phase_name=f"Signal Phase {idx + 1}",
+                min_green_sec=min(15.0, g_sec),
+                allocated_green_sec=g_sec,
+                yellow_sec=3.0,
+                all_red_sec=2.0,
+                protected_turn=(idx % 2 == 0),
+            )
+        )
+    return movements
+
+
+def _persist_synthetic_transition(
+    intersection_id: str,
+    phase_id: int,
+    phase_name: str,
+    color: str,
+    duration_sec: float,
+    start_time_iso: str,
+    end_time_iso: str,
+    source_mode: str,
+) -> None:
+    """Persists completed synthetic phase interval into signal_phase_history without blocking."""
+    try:
+        use_sqlite = (
+            persistence_manager._active_backend == "sqlite"
+            or settings.DATABASE_BACKEND.strip().lower() == "sqlite"
+        )
+        if use_sqlite:
+            db_path = settings.resolved_sqlite_path
+            if not db_path.exists():
+                return
+            with sqlite3.connect(str(db_path), timeout=5.0) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO signal_phase_history (
+                        intersection_id, phase_id, phase_name, color,
+                        duration_sec, start_time, end_time, source_mode, quality_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'VALID')
+                    """,
+                    (
+                        intersection_id,
+                        phase_id,
+                        phase_name,
+                        color,
+                        round(max(0.5, float(duration_sec)), 2),
+                        start_time_iso,
+                        end_time_iso,
+                        source_mode,
+                    ),
+                )
+                conn.commit()
+        else:
+            engine = create_engine(settings.sync_database_url, pool_pre_ping=True)
+            try:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            """
+                            INSERT INTO signal_phase_history (
+                                intersection_id, phase_id, phase_name, color,
+                                duration_sec, start_time, end_time, source_mode, quality_status
+                            ) VALUES (
+                                :intersection_id, :phase_id, :phase_name, :color,
+                                :duration_sec, :start_time, :end_time, :source_mode, 'VALID'
+                            )
+                            """
+                        ),
+                        {
+                            "intersection_id": intersection_id,
+                            "phase_id": phase_id,
+                            "phase_name": phase_name,
+                            "color": color,
+                            "duration_sec": round(max(0.5, float(duration_sec)), 2),
+                            "start_time": start_time_iso,
+                            "end_time": end_time_iso,
+                            "source_mode": source_mode,
+                        },
+                    )
+            finally:
+                engine.dispose()
+    except Exception as db_err:
+        logger.debug("Could not persist synthetic SPaT transition for '%s': %s", intersection_id, db_err)
+
+
+def resolve_intersection_id(identifier: Optional[str]) -> Optional[str]:
+    """
+    Resolves an intersection identifier against registered canonical URNs, aliases,
+    or exact database intersections records. Rejects partial substring or unknown IDs.
+    """
+    if not identifier or not isinstance(identifier, str):
+        return None
+    cleaned = identifier.strip()
+    if cleaned in REGISTERED_INTERSECTION_ALIASES:
+        return REGISTERED_INTERSECTION_ALIASES[cleaned]
+    db_meta = _lookup_db_intersection(cleaned)
+    if db_meta is not None:
+        return str(db_meta["id"])
+    return None
 
 
 def resolve_spat_source_mode(claimed_mode: Optional[str], intersection_id: str) -> str:
@@ -207,8 +389,9 @@ def resolve_spat_source_mode(claimed_mode: Optional[str], intersection_id: str) 
     Any other claim follows the stream mode, which is SIMULATION or REPLAY.
     """
     canonical_id = resolve_intersection_id(intersection_id) or intersection_id
+    is_registered = (canonical_id in REGISTERED_SIGNAL_IDS) or (_lookup_db_intersection(canonical_id) is not None)
     claimed = (claimed_mode or "").strip().upper()
-    if claimed == SourceMode.LIVE.value and canonical_id in REGISTERED_SIGNAL_IDS:
+    if claimed == SourceMode.LIVE.value and is_registered:
         return SourceMode.LIVE.value
     if claimed in (SourceMode.SIMULATION.value, SourceMode.REPLAY.value):
         return claimed
@@ -259,26 +442,35 @@ class SPaTAdapter:
 
     def get_current_spat(self, intersection_id: str, now: Optional[datetime] = None) -> Optional[IntersectionSPaTState]:
         """
-        Retrieves the current SPaT state for an intersection, resolving strictly by exact ID or registered alias.
-        Returns None if the intersection is unregistered. Does not generate or persist synthetic states on read.
+        Retrieves the current SPaT state for an intersection, resolving strictly by exact ID,
+        registered alias, or DB intersections record. Returns None if unregistered.
         """
         canonical_id = resolve_intersection_id(intersection_id)
         if not canonical_id:
             return None
 
+        db_meta = _lookup_db_intersection(canonical_id)
         with self._lock:
             state = self._states.get(canonical_id)
             if not state:
-                name = "Viman Nagar Chowk" if "INT-VN-01" in canonical_id else "Somnath Nagar Chowk"
+                if canonical_id == "urn:ngsi-ld:Intersection:PUNE:INT-VN-01":
+                    default_name = "Viman Nagar Chowk"
+                elif canonical_id == "urn:ngsi-ld:Intersection:PUNE:INT-SN-01":
+                    default_name = "Somnath Nagar Chowk"
+                else:
+                    default_name = str(db_meta["name"]) if db_meta else f"Signal Controller {canonical_id.split(':')[-1]}"
+                cycle_len = int(db_meta["cycle_time_sec"]) if db_meta else 90
+                phases_cnt = int(db_meta["phases_count"]) if db_meta else 4
+                phases = _build_phases_for_intersection(canonical_id, cycle_length_sec=cycle_len, phases_count=phases_cnt)
                 state = IntersectionSPaTState(
                     intersection_id=canonical_id,
-                    intersection_name=name,
-                    cycle_length_sec=90,
-                    active_phase=1,
-                    active_phase_name="Approach Movement 1",
+                    intersection_name=default_name,
+                    cycle_length_sec=int(sum(p.total_stage_duration_sec for p in phases)),
+                    active_phase=phases[0].phase_id,
+                    active_phase_name=phases[0].phase_name,
                     phase_color=SignalColor.GREEN,
-                    time_to_next_phase_sec=20.0,
-                    source_mode="SIMULATION"
+                    time_to_next_phase_sec=phases[0].allocated_green_sec,
+                    source_mode="SIMULATION",
                 )
                 self._states[canonical_id] = state
             return state
@@ -435,28 +627,49 @@ class SPaTAdapter:
         Advances the virtual signal phase cycle for a registered intersection in simulation/replay modes.
         Computes stage intervals: Green -> Yellow -> All-Red -> Next Stage Green.
         """
-        step_delta = kwargs.get("elapsed_seconds_delta", elapsed_delta_sec)
+        step_delta = float(kwargs.get("elapsed_seconds_delta", elapsed_delta_sec))
         canonical_id = resolve_intersection_id(intersection_id)
         if not canonical_id:
             return None
 
-        phases = CANONICAL_INTERSECTION_PHASES.get(canonical_id)
+        db_meta = _lookup_db_intersection(canonical_id)
+        default_cycle = int(db_meta["cycle_time_sec"]) if db_meta else 90
+        default_phases_cnt = int(db_meta["phases_count"]) if db_meta else 4
+        phases = _build_phases_for_intersection(
+            canonical_id,
+            cycle_length_sec=default_cycle,
+            phases_count=default_phases_cnt,
+        )
         if not phases:
             return None
 
         total_cycle = sum(p.total_stage_duration_sec for p in phases)
+        transition_to_log: Optional[Dict[str, Any]] = None
 
         with self._lock:
             state = self._states.get(canonical_id)
             if not state:
-                name = "Viman Nagar Chowk" if "INT-VN-01" in canonical_id else "Somnath Nagar Chowk"
+                if canonical_id == "urn:ngsi-ld:Intersection:PUNE:INT-VN-01":
+                    default_name = "Viman Nagar Chowk"
+                elif canonical_id == "urn:ngsi-ld:Intersection:PUNE:INT-SN-01":
+                    default_name = "Somnath Nagar Chowk"
+                else:
+                    default_name = str(db_meta["name"]) if db_meta else f"Signal Controller {canonical_id.split(':')[-1]}"
                 state = IntersectionSPaTState(
                     intersection_id=canonical_id,
-                    intersection_name=name,
+                    intersection_name=default_name,
                     cycle_length_sec=int(total_cycle),
-                    source_mode=source_mode
+                    active_phase=phases[0].phase_id,
+                    active_phase_name=phases[0].phase_name,
+                    source_mode=source_mode,
                 )
                 self._states[canonical_id] = state
+
+            prev_phase = state.active_phase
+            prev_phase_name = state.active_phase_name
+            prev_color = state.phase_color.value if isinstance(state.phase_color, SignalColor) else str(state.phase_color)
+            prev_start_dt = state.current_phase_start_time
+            prev_elapsed = state.elapsed_cycle_sec
 
             # Advance elapsed cycle
             new_elapsed = (state.elapsed_cycle_sec + step_delta) % total_cycle
@@ -498,7 +711,25 @@ class SPaTAdapter:
             state.phase_color = aspect
             state.time_to_next_phase_sec = max(0.5, countdown)
 
-            return state
+            new_color_str = aspect.value if isinstance(aspect, SignalColor) else str(aspect)
+            if prev_phase != found_phase.phase_id or prev_color != new_color_str:
+                elapsed_duration = (new_elapsed - prev_elapsed) if new_elapsed >= prev_elapsed else (total_cycle - prev_elapsed + new_elapsed)
+                state.current_phase_start_time = now_dt
+                transition_to_log = {
+                    "intersection_id": canonical_id,
+                    "phase_id": prev_phase,
+                    "phase_name": prev_phase_name,
+                    "color": prev_color,
+                    "duration_sec": max(0.5, float(elapsed_duration)),
+                    "start_time_iso": prev_start_dt.isoformat(),
+                    "end_time_iso": now_dt.isoformat(),
+                    "source_mode": source_mode,
+                }
+
+        if transition_to_log is not None:
+            _persist_synthetic_transition(**transition_to_log)
+
+        return state
 
 
 # Global singleton instance

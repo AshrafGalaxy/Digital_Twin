@@ -859,10 +859,18 @@ export interface PolicyStandardInfo {
 
 export async function fetchCorridorLOS(
   policyStandard: string = 'INDO_HCM',
-  sourceMode: string = 'REPLAY'
+  sourceMode: string = 'REPLAY',
+  studyAreaId?: string | null
 ): Promise<CorridorLOSResponse> {
+  const query = new URLSearchParams({
+    policy_standard: policyStandard,
+    source_mode: sourceMode
+  });
+  if (studyAreaId) {
+    query.set('study_area_id', studyAreaId);
+  }
   const res = await resilientFetch(
-    `${API_BASE}/traffic/corridor/los?policy_standard=${encodeURIComponent(policyStandard)}&source_mode=${encodeURIComponent(sourceMode)}`
+    `${API_BASE}/traffic/corridor/los?${query.toString()}`
   );
   if (!res.ok) throw new Error('Failed to fetch corridor LOS analysis');
   return res.json();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   TrendingUp,
   Car,
@@ -13,10 +13,18 @@ import {
   AlertTriangle,
   ChevronDown
 } from 'lucide-react';
-import { RoadSegmentAsset, EntityCurrentState, SourceMode, SPaTState, IntersectionAsset } from '../../types/twin';
+import {
+  RoadSegmentAsset,
+  EntityCurrentState,
+  SourceMode,
+  SPaTState,
+  IntersectionAsset,
+  StudyAreaTopology
+} from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { WebsterTimingModal } from '../traffic/WebsterTimingModal';
+import { extractStudyAreaMapEntities } from '../../utils/studyAreaGeoJson';
 import {
   fetchCorridorLOS,
   CorridorLOSResponse,
@@ -78,6 +86,8 @@ function getSpeedRatioColor(speedKmh: number, freeFlowSpeedKmh: number): string 
 
 interface TrafficAnalyticsViewProps {
   roadSegments: RoadSegmentAsset[];
+  intersections?: IntersectionAsset[];
+  activeStudyArea?: StudyAreaTopology | null;
   liveStates: Record<string, EntityCurrentState>;
   sourceMode: SourceMode;
   streamState?: ConnectionState;
@@ -85,16 +95,41 @@ interface TrafficAnalyticsViewProps {
 
 export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
   roadSegments,
+  intersections: propIntersections,
+  activeStudyArea = null,
   liveStates,
   sourceMode,
   streamState
 }) => {
-  const [intersections, setIntersections] = useState<IntersectionAsset[]>([]);
+  const [fetchedIntersections, setFetchedIntersections] = useState<IntersectionAsset[]>([]);
+
+  const customAssets = useMemo(
+    () => (activeStudyArea ? extractStudyAreaMapEntities(activeStudyArea) : null),
+    [activeStudyArea]
+  );
+
+  const scopedSegments = useMemo(() => {
+    if (customAssets && customAssets.roadSegments.length > 0) {
+      return customAssets.roadSegments;
+    }
+    return roadSegments;
+  }, [customAssets, roadSegments]);
+
+  const scopedIntersections = useMemo(() => {
+    if (customAssets && customAssets.intersections.length > 0) {
+      return customAssets.intersections;
+    }
+    if (propIntersections && propIntersections.length > 0) {
+      return propIntersections;
+    }
+    return fetchedIntersections;
+  }, [customAssets, propIntersections, fetchedIntersections]);
+
   const [selectedSegmentId, setSelectedSegmentId] = useState<string>(
-    roadSegments[0]?.id || 'urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01'
+    () => scopedSegments[0]?.id || ''
   );
   const [selectedIntersectionId, setSelectedIntersectionId] = useState<string>(
-    'urn:ngsi-ld:Intersection:PUNE:INT-VN-01'
+    () => scopedIntersections[0]?.id || ''
   );
   const [showWebsterModal, setShowWebsterModal] = useState<boolean>(false);
   const [spatData, setSpatData] = useState<SPaTState | null>(null);
@@ -103,16 +138,26 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
   const [corridorLosData, setCorridorLosData] = useState<CorridorLOSResponse | null>(null);
   const [loadingLos, setLoadingLos] = useState<boolean>(false);
 
+  // Sync selected road segment whenever active study area or segment list changes
+  useEffect(() => {
+    if (scopedSegments.length === 0) {
+      if (selectedSegmentId !== '') {
+        setSelectedSegmentId('');
+      }
+      return;
+    }
+    if (!scopedSegments.some((s) => s.id === selectedSegmentId)) {
+      setSelectedSegmentId(scopedSegments[0].id);
+    }
+  }, [scopedSegments, activeStudyArea?.studyAreaId, selectedSegmentId]);
+
   // Load available intersections dynamically
   useEffect(() => {
     let isMounted = true;
     fetchIntersections()
       .then((data) => {
         if (isMounted && data && data.length > 0) {
-          setIntersections(data);
-          if (!selectedIntersectionId) {
-            setSelectedIntersectionId(data[0].id);
-          }
+          setFetchedIntersections(data);
         }
       })
       .catch((err) => console.debug('Failed to load intersections for selector:', err));
@@ -121,8 +166,25 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
     };
   }, []);
 
+  // Sync selected intersection whenever active study area or fetched intersection list changes
+  useEffect(() => {
+    if (scopedIntersections.length === 0) {
+      if (selectedIntersectionId !== '') {
+        setSelectedIntersectionId('');
+      }
+      return;
+    }
+    if (!scopedIntersections.some((ix) => ix.id === selectedIntersectionId)) {
+      setSelectedIntersectionId(scopedIntersections[0].id);
+    }
+  }, [scopedIntersections, activeStudyArea?.studyAreaId, selectedIntersectionId]);
+
   // Poll real-time Signal Phase and Timing (SPaT) telemetry
   useEffect(() => {
+    if (!selectedIntersectionId) {
+      setSpatData(null);
+      return;
+    }
     let isMounted = true;
     const loadSPaT = async () => {
       try {
@@ -133,6 +195,9 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
         }
       } catch (err) {
         console.debug('SPaT fetch notice:', err);
+        if (isMounted) {
+          setSpatData(null);
+        }
       } finally {
         if (isMounted) setLoadingSpat(false);
       }
@@ -146,13 +211,17 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
     };
   }, [selectedIntersectionId]);
 
-  // Fetch canonical corridor LOS from backend engine
+  // Fetch canonical corridor LOS from backend engine scoped to active study area
   useEffect(() => {
     let isMounted = true;
     const loadLOS = async () => {
       try {
         setLoadingLos(true);
-        const data = await fetchCorridorLOS(policyStandard, sourceMode);
+        const data = await fetchCorridorLOS(
+          policyStandard,
+          sourceMode,
+          activeStudyArea?.studyAreaId || null
+        );
         if (isMounted) {
           setCorridorLosData(data);
         }
@@ -171,9 +240,10 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       isMounted = false;
       clearInterval(interval);
     };
-  }, [policyStandard, sourceMode]);
+  }, [policyStandard, sourceMode, activeStudyArea?.studyAreaId]);
 
-  const selectedSegment = roadSegments.find(s => s.id === selectedSegmentId) || roadSegments[0];
+  const selectedSegment = scopedSegments.find(s => s.id === selectedSegmentId) || scopedSegments[0];
+  const selectedIntersection = scopedIntersections.find(ix => ix.id === selectedIntersectionId);
   const currentState = selectedSegment ? liveStates[selectedSegment.id] : null;
   // Find canonical segment record if available
   const canonicalRecord: SegmentLOSRecord | undefined = corridorLosData?.segments?.find(
@@ -206,7 +276,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
     : canonicalRecord?.operationalCondition || fallbackEval?.condition || 'Operational state nominal.';
 
   // Rank segments using canonical records if available, otherwise live telemetry
-  const rankedSegments = [...roadSegments].map(seg => {
+  const rankedSegments = [...scopedSegments].map(seg => {
     const s = liveStates[seg.id];
     const rec = corridorLosData?.segments?.find(
       r => r.segmentId === seg.id || r.segmentId.endsWith(seg.id)
@@ -288,7 +358,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
               value={selectedSegmentId}
               onChange={(e) => setSelectedSegmentId(e.target.value)}
             >
-              {roadSegments.map(seg => (
+              {scopedSegments.map(seg => (
                 <option key={seg.id} value={seg.id}>
                   {seg.name} ({seg.direction}, {seg.lanes} lanes)
                 </option>
@@ -412,17 +482,14 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
                 value={selectedIntersectionId}
                 onChange={(e) => setSelectedIntersectionId(e.target.value)}
               >
-                {intersections.length > 0 ? (
-                  intersections.map((int) => (
+                {scopedIntersections.length > 0 ? (
+                  scopedIntersections.map((int) => (
                     <option key={int.id} value={int.id}>
                       {int.name} ({int.id.split(':').pop()})
                     </option>
                   ))
                 ) : (
-                  <>
-                    <option value="urn:ngsi-ld:Intersection:PUNE:INT-VN-01">Intersection 01 (INT-VN-01)</option>
-                    <option value="urn:ngsi-ld:Intersection:PUNE:INT-SN-01">Intersection 02 (INT-SN-01)</option>
-                  </>
+                  <option value="">No intersections registered</option>
                 )}
               </select>
               <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
@@ -431,6 +498,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             <button
               type="button"
               className="analytics-action-btn"
+              disabled={!selectedIntersectionId}
               onClick={() => setShowWebsterModal(true)}
               title="Inspect Webster optimal cycle time and green splits"
             >
@@ -814,6 +882,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       <WebsterTimingModal
         isOpen={showWebsterModal}
         intersectionId={selectedIntersectionId}
+        intersectionName={selectedIntersection?.name}
         onClose={() => setShowWebsterModal(false)}
       />
     </div>

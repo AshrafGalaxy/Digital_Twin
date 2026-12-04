@@ -460,3 +460,83 @@ def test_api_spat_exact_match_and_unregistered_rejection():
 
     res_hist_substring = client.get("/api/v1/traffic/signals/1/spat/history")
     assert res_hist_substring.status_code == 404
+
+
+def test_spat_canonical_cycle_consistency_across_init_and_ticks():
+    """
+    Verifies BUG-75 (#114): canonical phases, default states, and synthetic ticks share
+    harmonized cycle durations (90s) rather than drifting between 90s and 100s/101s.
+    """
+    from backend.services.spat_adapter import CANONICAL_INTERSECTION_PHASES
+
+    adapter = SPaTAdapter()
+    for int_id, phases in CANONICAL_INTERSECTION_PHASES.items():
+        phase_sum = sum(p.total_stage_duration_sec for p in phases)
+        init_state = adapter.get_current_spat(int_id)
+        tick_state = adapter.generate_synthetic_tick(int_id, elapsed_delta_sec=1.0)
+        assert init_state is not None
+        assert tick_state is not None
+        assert int(phase_sum) == init_state.cycle_length_sec == tick_state.cycle_length_sec == 90
+
+
+@pytest.mark.asyncio
+async def test_spat_db_registered_custom_intersection_and_synthetic_transition_history():
+    """
+    Verifies BUG-75 (#114): DB-registered intersections outside hardcoded aliases resolve on
+    /signals/{id}/spat and /signals/{id}/spat/history, and generate_synthetic_tick()
+    logs phase transitions into signal_phase_history.
+    """
+    import json
+
+    sa_id = "urn:ngsi-ld:StudyArea:TEST:BUG75-SA"
+    custom_id = "urn:ngsi-ld:Intersection:TEST:J-CITY-01"
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO study_areas (id, name, city, state, country, boundary_version)
+                VALUES (:id, 'Bug75 Custom Corridor', 'TestCity', 'TestState', 'IN', '1.0')
+            """),
+            {"id": sa_id},
+        )
+        await session.execute(
+            text("""
+                INSERT OR REPLACE INTO intersections (id, study_area_id, name, control_type, cycle_time_sec, phases_count, geom)
+                VALUES (:id, :sa_id, 'Central Ring Junction', 'SIGNALIZED', 120, 3, :geom)
+            """),
+            {"id": custom_id, "sa_id": sa_id, "geom": json.dumps({"type": "Point", "coordinates": [77.2, 28.6]})},
+        )
+        await session.commit()
+
+    try:
+        # Resolve both full URN and exact trailing ID on SPaT endpoint
+        res = client.get(f"/api/v1/traffic/signals/{custom_id}/spat")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["intersectionId"] == custom_id
+        assert body["intersectionName"] == "Central Ring Junction"
+        assert body["cycleLengthSec"] == 120
+
+        res_tail = client.get("/api/v1/traffic/signals/J-CITY-01/spat")
+        assert res_tail.status_code == 200
+        assert res_tail.json()["intersectionId"] == custom_id
+
+        # Phase 1 in a 3-phase 120s cycle has 35s green + 3s yellow + 2s red (40s total)
+        # Stepping 36s from elapsed=0 transitions GREEN -> YELLOW and persists history
+        tick_res = spat_adapter.generate_synthetic_tick(custom_id, elapsed_delta_sec=36.0, source_mode="SIMULATION")
+        assert tick_res is not None
+        assert tick_res.cycle_length_sec == 120
+        assert tick_res.phase_color == SignalColor.YELLOW
+
+        hist_res = client.get("/api/v1/traffic/signals/J-CITY-01/spat/history?limit=10")
+        assert hist_res.status_code == 200
+        records = hist_res.json()
+        assert len(records) >= 1
+        assert records[0]["intersectionId"] == custom_id
+        assert records[0]["color"] == "GREEN"
+    finally:
+        spat_adapter._states.pop(custom_id, None)
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("DELETE FROM signal_phase_history WHERE intersection_id = :ix"), {"ix": custom_id})
+            await session.execute(text("DELETE FROM intersections WHERE id = :ix"), {"ix": custom_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa"), {"sa": sa_id})
+            await session.commit()

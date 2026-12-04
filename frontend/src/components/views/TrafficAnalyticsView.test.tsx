@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import { TrafficAnalyticsView } from './TrafficAnalyticsView';
-import { RoadSegmentAsset, EntityCurrentState } from '../../types/twin';
+import { RoadSegmentAsset, EntityCurrentState, StudyAreaTopology } from '../../types/twin';
+import * as api from '../../services/api';
 
 vi.mock('../../services/api', () => ({
   fetchIntersections: vi.fn().mockResolvedValue([
@@ -110,5 +111,113 @@ describe('TrafficAnalyticsView BUG-70 telemetry honesty and dual-criteria gradin
     const collectorSpeed = within(table).getByText('32.0');
     expect(collectorSpeed).toHaveStyle({ color: 'var(--color-success)' });
     expect(within(table).getByText('B')).toBeInTheDocument();
+  });
+
+  it('dynamically switches intersection and segment selectors when non-Pune assets or activeStudyArea change', async () => {
+    vi.mocked(api.fetchIntersections).mockResolvedValueOnce([
+      {
+        id: 'urn:ngsi-ld:Intersection:CUSTOM:J-WEST-01',
+        name: 'Westgate Junction',
+        controlType: 'SIGNALIZED',
+        coordinates: [72.83, 19.06],
+        cycleTimeSec: 120,
+        phases: 3,
+        connectedSegments: [],
+      },
+    ]);
+
+    const { rerender } = render(
+      <TrafficAnalyticsView
+        roadSegments={SAMPLE_SEGMENTS}
+        liveStates={{}}
+        sourceMode="REPLAY"
+      />
+    );
+
+    await waitFor(() => {
+      const ixSelect = screen.getByLabelText('Selected Intersection Controller') as HTMLSelectElement;
+      expect(ixSelect.value).toBe('urn:ngsi-ld:Intersection:CUSTOM:J-WEST-01');
+      expect(api.fetchIntersectionSPaT).toHaveBeenCalledWith('urn:ngsi-ld:Intersection:CUSTOM:J-WEST-01');
+    });
+
+    const onboardedArea: StudyAreaTopology = {
+      topologyId: 'TOPO-RING-01',
+      studyAreaId: 'urn:ngsi-ld:StudyArea:TEST:RING-CORR',
+      version: '1.0.0',
+      centerLongitude: 72.85,
+      centerLatitude: 19.07,
+      timezone: 'Asia/Kolkata',
+      status: 'VERIFIED',
+      isVerified: true,
+      canPromoteToAdvisory: true,
+      verificationLayers: { network: true },
+      calibrationParams: {},
+      intersectionsCount: 1,
+      roadSegmentsCount: 1,
+      createdAt: '2026-12-04T00:00:00Z',
+      networkGeojson: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            id: 'urn:ngsi-ld:Intersection:MUM:J-RING-01',
+            geometry: { type: 'Point', coordinates: [72.85, 19.07] },
+            properties: {
+              id: 'urn:ngsi-ld:Intersection:MUM:J-RING-01',
+              entityType: 'Intersection',
+              layer: 'intersections',
+              name: 'Ring Circle Junction',
+              cycleTimeSec: 100,
+              phasesCount: 4,
+            },
+          },
+          {
+            type: 'Feature',
+            id: 'urn:ngsi-ld:RoadSegment:MUM:SEG-RING-01',
+            geometry: {
+              type: 'LineString',
+              coordinates: [[72.845, 19.07], [72.855, 19.07]],
+            },
+            properties: {
+              id: 'urn:ngsi-ld:RoadSegment:MUM:SEG-RING-01',
+              entityType: 'RoadSegment',
+              layer: 'road_segments',
+              name: 'Inner Ring Eastbound',
+              direction: 'EB',
+              lanes: 3,
+              speedLimitKmh: 60,
+              freeFlowSpeedKmh: 55,
+              capacityVehPerHour: 4200,
+            },
+          },
+        ],
+      },
+    };
+
+    rerender(
+      <TrafficAnalyticsView
+        roadSegments={SAMPLE_SEGMENTS}
+        activeStudyArea={onboardedArea}
+        liveStates={{}}
+        sourceMode="SIMULATION"
+      />
+    );
+
+    await waitFor(() => {
+      const segSelect = screen.getByLabelText('Selected Road Segment') as HTMLSelectElement;
+      const ixSelect = screen.getByLabelText('Selected Intersection Controller') as HTMLSelectElement;
+      expect(segSelect.value).toBe('urn:ngsi-ld:RoadSegment:MUM:SEG-RING-01');
+      expect(ixSelect.value).toBe('urn:ngsi-ld:Intersection:MUM:J-RING-01');
+      expect(api.fetchCorridorLOS).toHaveBeenCalledWith(
+        'INDO_HCM',
+        'SIMULATION',
+        'urn:ngsi-ld:StudyArea:TEST:RING-CORR'
+      );
+      expect(api.fetchIntersectionSPaT).toHaveBeenCalledWith('urn:ngsi-ld:Intersection:MUM:J-RING-01');
+    });
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Inner Ring Eastbound')).toBeInTheDocument();
+    expect(within(table).queryByText('Nagar Road EB Approach')).not.toBeInTheDocument();
   });
 });

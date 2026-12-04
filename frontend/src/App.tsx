@@ -746,6 +746,8 @@ export const App: React.FC = () => {
           <Suspense fallback={<ViewLoadingFallback label="Traffic Analytics" />}>
             <TrafficAnalyticsView
               roadSegments={roadSegments}
+              intersections={intersections}
+              activeStudyArea={activeStudyArea}
               liveStates={effectiveStates}
               sourceMode={effectiveMode}
             />
