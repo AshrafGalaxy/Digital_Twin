@@ -1138,15 +1138,92 @@ async def get_corridor_coordination_plan(
     progressionSpeedKmh: Optional[float] = Query(None, gt=0.0, le=120.0, description="Target design progression speed in km/h (camelCase)"),
     forward_weight: float = Query(0.5, ge=0.0, le=1.0, description="Priority weight for forward direction"),
     reverse_weight: float = Query(0.5, ge=0.0, le=1.0, description="Priority weight for reverse direction"),
+    session: AsyncSession = Depends(get_db_session),
 ):
     """
     Computes a comprehensive corridor-wide two-way green wave coordination plan.
-    Evaluates progression efficiency across all sequential links along the arterial corridor.
-    Identifies any queue spillback risk segments and flags queue flush requirements.
-    Returns standardized provenance and advisory compliance status 'REQUIRES_HUMAN_APPROVAL'.
+    Hydrates corridor topology from DB study_areas/intersections/road_segments and live
+    segment queueLengthMeters from entity_current_state (with traffic_observations fallback),
+    activating QUEUE_FLUSH_REQUIRED / QUEUE_SPILLBACK_RISK whenever Q / d > 0.65.
     """
     cycle = common_cycle_sec if common_cycle_sec is not None else (commonCycleSec if commonCycleSec is not None else 90)
     speed = progression_speed_kmh if progression_speed_kmh is not None else (progressionSpeedKmh if progressionSpeedKmh is not None else 40.0)
+
+    db_context: Optional[Dict[str, Any]] = None
+    try:
+        sa_res = await session.execute(text("SELECT id, name FROM study_areas"))
+        ix_res = await session.execute(text("SELECT id, study_area_id, name, geom FROM intersections"))
+        seg_res = await session.execute(
+            text(
+                """
+                SELECT id, study_area_id, from_intersection, to_intersection, length_meters
+                FROM road_segments
+                """
+            )
+        )
+        state_res = await session.execute(
+            text(
+                """
+                SELECT entity_id, metrics
+                FROM entity_current_state
+                WHERE entity_type = 'RoadSegment'
+                """
+            )
+        )
+        obs_res = await session.execute(
+            text(
+                """
+                SELECT segment_id, queue_length_meters
+                FROM traffic_observations
+                WHERE queue_length_meters IS NOT NULL
+                ORDER BY observed_at DESC, id DESC
+                LIMIT 200
+                """
+            )
+        )
+        study_areas = [{"id": str(r[0]), "name": str(r[1] or "")} for r in sa_res.fetchall()]
+        intersections_rows = [
+            {
+                "id": str(r[0]),
+                "study_area_id": str(r[1] or ""),
+                "name": str(r[2] or ""),
+                "coords": arterial_coordinator._extract_point_coordinates(r[3]),
+            }
+            for r in ix_res.fetchall()
+        ]
+        segment_rows = [
+            {
+                "id": str(r[0]),
+                "study_area_id": str(r[1] or ""),
+                "from_intersection": str(r[2]) if r[2] is not None else None,
+                "to_intersection": str(r[3]) if r[3] is not None else None,
+                "length_meters": float(r[4]) if r[4] is not None else None,
+            }
+            for r in seg_res.fetchall()
+        ]
+        queue_by_segment: Dict[str, float] = {}
+        for entity_id, metrics_raw in state_res.fetchall():
+            q_val = arterial_coordinator._extract_queue_meters(metrics_raw)
+            if q_val is not None:
+                eid = str(entity_id)
+                prev = queue_by_segment.get(eid)
+                queue_by_segment[eid] = q_val if prev is None else max(prev, q_val)
+        for seg_id_raw, obs_q in obs_res.fetchall():
+            sid = str(seg_id_raw)
+            if sid not in queue_by_segment and obs_q is not None:
+                q_num = float(obs_q)
+                if q_num >= 0.0:
+                    queue_by_segment[sid] = q_num
+
+        db_context = arterial_coordinator.hydrate_corridor_context_from_rows(
+            corridor_id=corridor_id,
+            study_areas=study_areas,
+            intersections_rows=intersections_rows,
+            segment_rows=segment_rows,
+            queue_by_segment=queue_by_segment,
+        )
+    except Exception as ctx_err:
+        logger.debug("Could not hydrate coordination context from async session for '%s': %s", corridor_id, ctx_err)
 
     try:
         plan = arterial_coordinator.compute_corridor_coordination_plan(
@@ -1155,6 +1232,7 @@ async def get_corridor_coordination_plan(
             progression_speed_kmh=speed,
             forward_weight=forward_weight,
             reverse_weight=reverse_weight,
+            db_context=db_context,
         )
         return plan
     except ValueError as val_err:

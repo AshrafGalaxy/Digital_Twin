@@ -539,3 +539,214 @@ def test_api_corridor_coordination_plan_get():
         assert 0.0 <= link["adjustedOffsetSec"] < 90.0
         assert link["advisoryStatus"] == "REQUIRES_HUMAN_APPROVAL"
         assert link["provenance"]["sourceMode"] == "PREDICTED"
+
+
+@pytest.mark.asyncio
+async def test_api_corridor_coordination_plan_hydrates_live_queues_and_triggers_spillback():
+    """
+    Verifies BUG-74 (#113): GET /corridor/{id}/coordination-plan hydrates live segment
+    queueLengthMeters from entity_current_state and activates QUEUE_FLUSH_REQUIRED when Q/d > 0.65.
+    """
+    import json
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+
+    seg_id = "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-02"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    previous_row = None
+
+    async with AsyncSessionLocal() as session:
+        res = await session.execute(
+            text(
+                """
+                SELECT entity_type, source_mode, observed_at, updated_at, metrics, quality_status, freshness_seconds
+                FROM entity_current_state
+                WHERE entity_id = :sid
+                """
+            ),
+            {"sid": seg_id},
+        )
+        previous_row = res.fetchone()
+        await session.execute(
+            text(
+                """
+                INSERT OR REPLACE INTO entity_current_state (
+                    entity_id, entity_type, source_mode, observed_at, updated_at,
+                    metrics, quality_status, freshness_seconds
+                ) VALUES (
+                    :sid, 'RoadSegment', 'REPLAY', :obs_ts, :obs_ts,
+                    :metrics, 'VALID', 0.0
+                )
+                """
+            ),
+            {
+                "sid": seg_id,
+                "obs_ts": now_iso,
+                "metrics": json.dumps({
+                    "averageSpeedKmh": 12.0,
+                    "vehicleFlowPerHour": 1800.0,
+                    "queueLengthMeters": 820.0,
+                }),
+            },
+        )
+        await session.commit()
+
+    try:
+        resp = client.get("/api/v1/traffic/corridor/CORRIDOR-NAGAR-ROAD/coordination-plan")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["coordinationMode"] == "QUEUE_FLUSH_REQUIRED"
+        assert data["overallSafetyStatus"] == "QUEUE_SPILLBACK_RISK"
+        assert data["networkBandwidthEfficiencyPct"] == 0.0
+        assert data["provenance"]["liveQueueHydrated"] is True
+        assert len(data["links"]) >= 1
+        lnk = data["links"][0]
+        assert lnk["downstreamQueueMeters"] == 820.0
+        assert lnk["queueStorageRatio"] > 0.65
+        assert lnk["progressionSuspended"] is True
+        assert lnk["provenance"]["downstreamQueueSource"] == "LIVE_STATE"
+    finally:
+        async with AsyncSessionLocal() as session:
+            if previous_row is not None:
+                await session.execute(
+                    text(
+                        """
+                        INSERT OR REPLACE INTO entity_current_state (
+                            entity_id, entity_type, source_mode, observed_at, updated_at,
+                            metrics, quality_status, freshness_seconds
+                        ) VALUES (
+                            :sid, :etype, :smode, :obs_ts, :upd_ts,
+                            :metrics, :qstat, :fresh
+                        )
+                        """
+                    ),
+                    {
+                        "sid": seg_id,
+                        "etype": previous_row[0],
+                        "smode": previous_row[1],
+                        "obs_ts": previous_row[2],
+                        "upd_ts": previous_row[3],
+                        "metrics": previous_row[4],
+                        "qstat": previous_row[5],
+                        "fresh": previous_row[6],
+                    },
+                )
+            else:
+                await session.execute(text("DELETE FROM entity_current_state WHERE entity_id = :sid"), {"sid": seg_id})
+            await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_custom_db_corridor_resolves_dynamically_and_avoids_nagar_hijack():
+    """
+    Verifies BUG-74 (#113): custom corridors (even with NAGAR in identifier/name) resolve
+    intersections, link distances, and live queues dynamically from DB without static fallback.
+    """
+    import json
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+
+    sa_id = "urn:ngsi-ld:StudyArea:TEST:CUSTOM-NAGAR-EXT"
+    j1 = "urn:ngsi-ld:Intersection:TEST:J1"
+    j2 = "urn:ngsi-ld:Intersection:TEST:J2"
+    j3 = "urn:ngsi-ld:Intersection:TEST:J3"
+    s12 = "urn:ngsi-ld:RoadSegment:TEST:S12"
+    s23 = "urn:ngsi-ld:RoadSegment:TEST:S23"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    line_geom = json.dumps({"type": "LineString", "coordinates": [[0.0, 0.0], [0.005, 0.0]]})
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                """
+                INSERT OR REPLACE INTO study_areas (id, name, city, state, country, boundary_version)
+                VALUES (:id, 'Custom Nagar Extension', 'TestCity', 'TestState', 'IN', '1.0')
+                """
+            ),
+            {"id": sa_id},
+        )
+        for idx, (jid, jname, lng) in enumerate([(j1, "J1 West", 72.80), (j2, "J2 Mid", 72.81), (j3, "J3 East", 72.82)]):
+            await session.execute(
+                text(
+                    """
+                    INSERT OR REPLACE INTO intersections (id, study_area_id, name, control_type, cycle_time_sec, phases_count, geom)
+                    VALUES (:id, :sa_id, :jname, 'SIGNALIZED', 90, 2, :geom)
+                    """
+                ),
+                {"id": jid, "sa_id": sa_id, "jname": jname, "geom": json.dumps({"type": "Point", "coordinates": [lng, 19.0]})},
+            )
+        for sid, name, from_ix, to_ix, length_m in [
+            (s12, "Seg 1-2", j1, j2, 600.0),
+            (s23, "Seg 2-3", j2, j3, 500.0),
+        ]:
+            await session.execute(
+                text(
+                    """
+                    INSERT OR REPLACE INTO road_segments (
+                        id, study_area_id, name, direction, from_intersection, to_intersection,
+                        length_meters, lane_count, speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom
+                    ) VALUES (
+                        :sid, :sa_id, :name, 'EASTBOUND', :from_ix, :to_ix,
+                        :len_m, 2, 50.0, 45.0, 2400, :geom
+                    )
+                    """
+                ),
+                {"sid": sid, "sa_id": sa_id, "name": name, "from_ix": from_ix, "to_ix": to_ix, "len_m": length_m, "geom": line_geom},
+            )
+        for sid, q_val in [(s12, 60.0), (s23, 360.0)]:
+            await session.execute(
+                text(
+                    """
+                    INSERT OR REPLACE INTO entity_current_state (
+                        entity_id, entity_type, source_mode, observed_at, updated_at,
+                        metrics, quality_status, freshness_seconds
+                    ) VALUES (
+                        :sid, 'RoadSegment', 'REPLAY', :obs_ts, :obs_ts,
+                        :metrics, 'VALID', 0.0
+                    )
+                    """
+                ),
+                {
+                    "sid": sid,
+                    "obs_ts": now_iso,
+                    "metrics": json.dumps({"averageSpeedKmh": 25.0, "vehicleFlowPerHour": 900.0, "queueLengthMeters": q_val}),
+                },
+            )
+        await session.commit()
+
+    try:
+        # Both API endpoint and direct coordinator call must resolve the 3 DB junctions cleanly
+        resp = client.get(f"/api/v1/traffic/corridors/{sa_id}/coordination-plan")
+        assert resp.status_code == 200
+        api_plan = resp.json()
+        assert api_plan["intersections"] == [j1, j2, j3]
+        assert api_plan["provenance"]["topologySource"] == "DATABASE"
+        assert api_plan["provenance"]["liveQueueHydrated"] is True
+        assert api_plan["totalLengthMeters"] == 1100.0
+        assert len(api_plan["links"]) == 2
+        assert api_plan["links"][0]["distanceMeters"] == 600.0
+        assert api_plan["links"][0]["downstreamQueueMeters"] == 60.0
+        assert api_plan["links"][0]["coordinationMode"] == "PROGRESSION_ACTIVE"
+        assert api_plan["links"][1]["distanceMeters"] == 500.0
+        assert api_plan["links"][1]["downstreamQueueMeters"] == 360.0
+        assert api_plan["links"][1]["queueStorageRatio"] == 0.72
+        assert api_plan["links"][1]["coordinationMode"] == "QUEUE_FLUSH_REQUIRED"
+        assert api_plan["links"][1]["progressionSuspended"] is True
+        assert api_plan["coordinationMode"] == "QUEUE_FLUSH_REQUIRED"
+        assert api_plan["overallSafetyStatus"] == "QUEUE_SPILLBACK_RISK"
+
+        direct_plan = arterial_coordinator.compute_corridor_coordination_plan(corridor_id="CUSTOM-NAGAR-EXT")
+        assert direct_plan.intersections == [j1, j2, j3]
+        assert direct_plan.links[1].downstreamQueueMeters == 360.0
+        assert direct_plan.coordinationMode == "QUEUE_FLUSH_REQUIRED"
+    finally:
+        async with AsyncSessionLocal() as session:
+            for sid in (s12, s23):
+                await session.execute(text("DELETE FROM entity_current_state WHERE entity_id = :sid"), {"sid": sid})
+                await session.execute(text("DELETE FROM road_segments WHERE id = :sid"), {"sid": sid})
+            for jid in (j1, j2, j3):
+                await session.execute(text("DELETE FROM intersections WHERE id = :ix"), {"ix": jid})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa"), {"sa": sa_id})
+            await session.commit()

@@ -7,12 +7,18 @@ and bidirectional coordination efficiency subject to queue storage safety invari
 """
 
 from datetime import datetime, timezone
+import json
 import logging
 import math
+import re
+import sqlite3
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import create_engine, text
 
+from backend.core.config import settings
+from backend.core.database import persistence_manager
 from backend.services.spatial_registry_service import spatial_service, SpatialRegistryService
 
 logger = logging.getLogger("digital_twin.arterial_coordinator")
@@ -168,12 +174,367 @@ class ArterialProgressionCoordinator:
             return ""
         cleaned = str(identifier).strip()
         if cleaned.startswith("urn:ngsi-ld:Intersection:"):
-            cleaned = cleaned.replace("urn:ngsi-ld:Intersection:", "")
-        if cleaned.startswith("PUNE:"):
-            cleaned = cleaned.replace("PUNE:", "")
-        if cleaned.startswith("INT-"):
+            parts = cleaned.split(":")
+            cleaned = parts[-1] if len(parts) >= 4 else cleaned.replace("urn:ngsi-ld:Intersection:", "")
+        if cleaned.upper().startswith("INT-"):
             cleaned = cleaned[4:]
         return cleaned.upper()
+
+    @staticmethod
+    def _extract_queue_meters(metrics_raw: Any) -> Optional[float]:
+        """Extracts finite non-negative queueLengthMeters from metrics payload."""
+        metrics: Dict[str, Any] = {}
+        if isinstance(metrics_raw, dict):
+            metrics = metrics_raw
+        elif isinstance(metrics_raw, str) and metrics_raw.strip():
+            try:
+                loaded = json.loads(metrics_raw)
+                if isinstance(loaded, dict):
+                    metrics = loaded
+            except Exception:
+                return None
+        for key in ("queueLengthMeters", "queue_length_meters"):
+            val = metrics.get(key)
+            if val is not None:
+                try:
+                    num = float(val)
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(num) and num >= 0.0:
+                    return num
+        return None
+
+    @staticmethod
+    def _extract_point_coordinates(geom_raw: Any) -> Optional[List[float]]:
+        """Extracts [lng, lat] from a GeoJSON Point geometry string or dict."""
+        geom: Dict[str, Any] = {}
+        if isinstance(geom_raw, dict):
+            geom = geom_raw
+        elif isinstance(geom_raw, str) and geom_raw.strip():
+            try:
+                loaded = json.loads(geom_raw)
+                if isinstance(loaded, dict):
+                    geom = loaded
+            except Exception:
+                return None
+        coords = geom.get("coordinates")
+        if isinstance(coords, (list, tuple)) and len(coords) >= 2:
+            try:
+                return [float(coords[0]), float(coords[1])]
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    @classmethod
+    def _order_intersections(
+        cls,
+        intersection_rows: List[Dict[str, Any]],
+        segment_rows: List[Dict[str, Any]],
+    ) -> List[str]:
+        """
+        Orders corridor intersections along directed from_intersection -> to_intersection links,
+        falling back to dominant spatial axis progression or ID order when links are incomplete.
+        """
+        if not intersection_rows:
+            return []
+
+        canon_to_id: Dict[str, str] = {}
+        coords_by_id: Dict[str, Optional[List[float]]] = {}
+        ordered_raw_ids: List[str] = []
+        for row in intersection_rows:
+            raw_id = str(row["id"])
+            ordered_raw_ids.append(raw_id)
+            canon_to_id[cls._normalize_node_id(raw_id)] = raw_id
+            coords_by_id[raw_id] = row.get("coords")
+
+        if len(ordered_raw_ids) <= 1:
+            return ordered_raw_ids
+
+        # Build directed adjacency between matched corridor nodes
+        adj: Dict[str, List[str]] = {nid: [] for nid in ordered_raw_ids}
+        indeg: Dict[str, int] = {nid: 0 for nid in ordered_raw_ids}
+        outdeg: Dict[str, int] = {nid: 0 for nid in ordered_raw_ids}
+
+        for seg in segment_rows:
+            from_id = canon_to_id.get(cls._normalize_node_id(seg.get("from_intersection")))
+            to_id = canon_to_id.get(cls._normalize_node_id(seg.get("to_intersection")))
+            if from_id and to_id and from_id != to_id and to_id not in adj[from_id]:
+                adj[from_id].append(to_id)
+                indeg[to_id] += 1
+                outdeg[from_id] += 1
+
+        has_directed_edges = any(indeg[nid] > 0 or outdeg[nid] > 0 for nid in ordered_raw_ids)
+
+        def _spatial_sort_key(nid: str) -> Tuple[float, str]:
+            coord = coords_by_id.get(nid)
+            if not coord:
+                return (0.0, nid)
+            valid_coords = [c for c in coords_by_id.values() if c is not None]
+            if len(valid_coords) >= 2:
+                lng_span = max(c[0] for c in valid_coords) - min(c[0] for c in valid_coords)
+                lat_span = max(c[1] for c in valid_coords) - min(c[1] for c in valid_coords)
+                axis_val = coord[0] if lng_span >= lat_span else coord[1]
+                return (axis_val, nid)
+            return (coord[0], nid)
+
+        if has_directed_edges:
+            # Prefer traversal from a root / net-source node along forward links
+            start_node = min(
+                ordered_raw_ids,
+                key=lambda nid: (
+                    0 if indeg[nid] == 0 else 1,
+                    -(outdeg[nid] - indeg[nid]),
+                    _spatial_sort_key(nid),
+                ),
+            )
+            visited: List[str] = []
+            seen = set()
+            queue_nodes = [start_node]
+            while queue_nodes:
+                curr = queue_nodes.pop(0)
+                if curr in seen:
+                    continue
+                seen.add(curr)
+                visited.append(curr)
+                for nxt in sorted(adj.get(curr, []), key=_spatial_sort_key):
+                    if nxt not in seen:
+                        queue_nodes.append(nxt)
+            for rem in sorted(ordered_raw_ids, key=_spatial_sort_key):
+                if rem not in seen:
+                    seen.add(rem)
+                    visited.append(rem)
+            return visited
+
+        return sorted(ordered_raw_ids, key=_spatial_sort_key)
+
+    @classmethod
+    def _match_study_area(
+        cls,
+        corridor_id: str,
+        study_areas: List[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Matches corridor_id to a configured DB study_areas row without substring hijack."""
+        if not study_areas:
+            return None
+        corr_clean = (corridor_id or "").strip()
+        corr_upper = corr_clean.upper()
+        corr_slug = re.sub(r"[^A-Z0-9]+", "-", corr_upper).strip("-")
+
+        for sa in study_areas:
+            sa_id = str(sa.get("id") or "")
+            sa_upper = sa_id.upper()
+            if sa_upper == corr_upper:
+                return sa
+
+        for sa in study_areas:
+            sa_id = str(sa.get("id") or "")
+            sa_name = str(sa.get("name") or "")
+            tail = sa_id.split(":")[-1].upper()
+            if tail == corr_upper or sa_name.upper() == corr_upper:
+                return sa
+
+        for sa in study_areas:
+            sa_id = str(sa.get("id") or "")
+            sa_name = str(sa.get("name") or "")
+            tail_slug = re.sub(r"[^A-Z0-9]+", "-", sa_id.split(":")[-1].upper()).strip("-")
+            name_slug = re.sub(r"[^A-Z0-9]+", "-", sa_name.upper()).strip("-")
+            if tail_slug == corr_slug or name_slug == corr_slug:
+                return sa
+
+        # Reference pilot alias only if no distinct custom corridor matched above
+        if corr_upper in ("CORRIDOR-NAGAR-ROAD", "VN-SN-CORRIDOR", "NAGAR-ROAD", "VN-SN"):
+            for sa in study_areas:
+                sa_id = str(sa.get("id") or "").upper()
+                if "VN-SN-CORRIDOR" in sa_id:
+                    return sa
+        return None
+
+    @classmethod
+    def hydrate_corridor_context_from_rows(
+        cls,
+        corridor_id: str,
+        study_areas: List[Dict[str, Any]],
+        intersections_rows: List[Dict[str, Any]],
+        segment_rows: List[Dict[str, Any]],
+        queue_by_segment: Dict[str, float],
+    ) -> Dict[str, Any]:
+        """
+        Builds ordered corridor intersections, link distances, and live downstream/reverse
+        queue maps from queried database rows.
+        """
+        matched_sa = cls._match_study_area(corridor_id, study_areas)
+        scoped_intersections: List[Dict[str, Any]] = []
+        scoped_segments: List[Dict[str, Any]] = []
+        corridor_name: Optional[str] = None
+
+        if matched_sa is not None:
+            sa_id = str(matched_sa["id"])
+            scoped_intersections = [r for r in intersections_rows if str(r.get("study_area_id") or "") == sa_id]
+            scoped_segments = [r for r in segment_rows if str(r.get("study_area_id") or "") == sa_id]
+            if matched_sa.get("name"):
+                corridor_name = str(matched_sa["name"])
+
+        nodes = cls._order_intersections(scoped_intersections, scoped_segments)
+        coords_by_norm: Dict[str, List[float]] = {}
+        for row in scoped_intersections:
+            c = row.get("coords")
+            if c:
+                coords_by_norm[cls._normalize_node_id(str(row["id"]))] = c
+
+        # Build link distances and directional queues from scoped_segments (or all segments if nodes match catalog)
+        active_segments = scoped_segments if scoped_segments else segment_rows
+        link_distances: Dict[Tuple[str, str], float] = {}
+        direct_queues: Dict[Tuple[str, str], float] = {}
+        incoming_queues_by_norm: Dict[str, float] = {}
+
+        for seg in active_segments:
+            seg_id = str(seg.get("id") or "")
+            from_norm = cls._normalize_node_id(seg.get("from_intersection"))
+            to_norm = cls._normalize_node_id(seg.get("to_intersection"))
+            raw_len = seg.get("length_meters")
+            q_val = queue_by_segment.get(seg_id)
+
+            if from_norm and to_norm and from_norm != to_norm:
+                if raw_len is not None and float(raw_len) > 0.0:
+                    existing_len = link_distances.get((from_norm, to_norm))
+                    if existing_len is None:
+                        link_distances[(from_norm, to_norm)] = float(raw_len)
+                if q_val is not None:
+                    prev_q = direct_queues.get((from_norm, to_norm))
+                    direct_queues[(from_norm, to_norm)] = q_val if prev_q is None else max(prev_q, q_val)
+
+            if to_norm and q_val is not None:
+                prev_in = incoming_queues_by_norm.get(to_norm)
+                incoming_queues_by_norm[to_norm] = q_val if prev_in is None else max(prev_in, q_val)
+
+        return {
+            "matched_study_area": matched_sa,
+            "corridor_name": corridor_name,
+            "intersections": nodes,
+            "coords_by_norm": coords_by_norm,
+            "link_distances": link_distances,
+            "direct_queues": direct_queues,
+            "incoming_queues_by_norm": incoming_queues_by_norm,
+        }
+
+    def _load_db_corridor_context(self, corridor_id: str) -> Dict[str, Any]:
+        """Reads study_areas, intersections, road_segments, and live queue states synchronously."""
+        try:
+            use_sqlite = (
+                persistence_manager._active_backend == "sqlite"
+                or settings.DATABASE_BACKEND.strip().lower() == "sqlite"
+            )
+            study_areas: List[Dict[str, Any]] = []
+            intersections_rows: List[Dict[str, Any]] = []
+            segment_rows: List[Dict[str, Any]] = []
+            queue_by_segment: Dict[str, float] = {}
+
+            if use_sqlite:
+                db_path = settings.resolved_sqlite_path
+                if not db_path.exists():
+                    return {}
+                with sqlite3.connect(str(db_path), timeout=5.0) as conn:
+                    sa_rows = conn.execute("SELECT id, name FROM study_areas").fetchall()
+                    ix_rows = conn.execute("SELECT id, study_area_id, name, geom FROM intersections").fetchall()
+                    seg_rows = conn.execute(
+                        """
+                        SELECT id, study_area_id, from_intersection, to_intersection, length_meters
+                        FROM road_segments
+                        """
+                    ).fetchall()
+                    state_rows = conn.execute(
+                        """
+                        SELECT entity_id, metrics
+                        FROM entity_current_state
+                        WHERE entity_type = 'RoadSegment'
+                        """
+                    ).fetchall()
+                    obs_q_rows = conn.execute(
+                        """
+                        SELECT segment_id, queue_length_meters
+                        FROM traffic_observations
+                        WHERE queue_length_meters IS NOT NULL
+                        ORDER BY observed_at DESC, id DESC
+                        LIMIT 200
+                        """
+                    ).fetchall()
+            else:
+                engine = create_engine(settings.sync_database_url, pool_pre_ping=True)
+                try:
+                    with engine.connect() as conn:
+                        sa_rows = conn.execute(text("SELECT id, name FROM study_areas")).fetchall()
+                        ix_rows = conn.execute(text("SELECT id, study_area_id, name, geom FROM intersections")).fetchall()
+                        seg_rows = conn.execute(
+                            text(
+                                """
+                                SELECT id, study_area_id, from_intersection, to_intersection, length_meters
+                                FROM road_segments
+                                """
+                            )
+                        ).fetchall()
+                        state_rows = conn.execute(
+                            text(
+                                """
+                                SELECT entity_id, metrics
+                                FROM entity_current_state
+                                WHERE entity_type = 'RoadSegment'
+                                """
+                            )
+                        ).fetchall()
+                        obs_q_rows = conn.execute(
+                            text(
+                                """
+                                SELECT segment_id, queue_length_meters
+                                FROM traffic_observations
+                                WHERE queue_length_meters IS NOT NULL
+                                ORDER BY observed_at DESC, id DESC
+                                LIMIT 200
+                                """
+                            )
+                        ).fetchall()
+                finally:
+                    engine.dispose()
+
+            for row in sa_rows:
+                study_areas.append({"id": str(row[0]), "name": str(row[1]) if row[1] is not None else ""})
+            for row in ix_rows:
+                intersections_rows.append({
+                    "id": str(row[0]),
+                    "study_area_id": str(row[1]) if row[1] is not None else "",
+                    "name": str(row[2]) if row[2] is not None else "",
+                    "coords": self._extract_point_coordinates(row[3]),
+                })
+            for row in seg_rows:
+                segment_rows.append({
+                    "id": str(row[0]),
+                    "study_area_id": str(row[1]) if row[1] is not None else "",
+                    "from_intersection": str(row[2]) if row[2] is not None else None,
+                    "to_intersection": str(row[3]) if row[3] is not None else None,
+                    "length_meters": float(row[4]) if row[4] is not None else None,
+                })
+            for entity_id, metrics_raw in state_rows:
+                q_val = self._extract_queue_meters(metrics_raw)
+                if q_val is not None:
+                    eid = str(entity_id)
+                    prev = queue_by_segment.get(eid)
+                    queue_by_segment[eid] = q_val if prev is None else max(prev, q_val)
+            for seg_id_raw, obs_q in obs_q_rows:
+                sid = str(seg_id_raw)
+                if sid not in queue_by_segment and obs_q is not None:
+                    q_num = float(obs_q)
+                    if math.isfinite(q_num) and q_num >= 0.0:
+                        queue_by_segment[sid] = q_num
+
+            return self.hydrate_corridor_context_from_rows(
+                corridor_id=corridor_id,
+                study_areas=study_areas,
+                intersections_rows=intersections_rows,
+                segment_rows=segment_rows,
+                queue_by_segment=queue_by_segment,
+            )
+        except Exception as exc:
+            logger.debug("Corridor DB context unavailable for '%s': %s", corridor_id, exc)
+            return {}
 
     def resolve_link_distance(
         self,
@@ -343,19 +704,19 @@ class ArterialProgressionCoordinator:
             rev_q = float(kwargs.get("reverse_queue_m", reverse_queue_m))
             diss_speed = float(kwargs.get("dissipation_speed_mps", dissipation_speed_mps))
 
-            req = ProgressionRequest(
-                corridor_id=corr,
-                upstream_intersection_id=up_id,
-                downstream_intersection_id=down_id,
-                common_cycle_sec=cycle,
-                downstream_queue_m=queue_m,
-                progression_speed_kmh=speed,
-                distance_meters=float(dist) if dist is not None else None,
-                reverse_queue_m=rev_q,
-                forward_weight=w_fwd,
-                reverse_weight=w_rev,
-                dissipation_speed_mps=diss_speed,
-            )
+            req = ProgressionRequest.model_validate({
+                "corridor_id": corr,
+                "upstream_intersection_id": up_id,
+                "downstream_intersection_id": down_id,
+                "common_cycle_sec": cycle,
+                "downstream_queue_m": queue_m,
+                "progression_speed_kmh": speed,
+                "distance_meters": float(dist) if dist is not None else None,
+                "reverse_queue_m": rev_q,
+                "forward_weight": w_fwd,
+                "reverse_weight": w_rev,
+                "dissipation_speed_mps": diss_speed,
+            })
 
         # 1. Distance resolution
         if req.distance_meters is not None and req.distance_meters > 0.0:
@@ -495,47 +856,131 @@ class ArterialProgressionCoordinator:
         downstream_queues: Optional[Dict[str, float]] = None,
         forward_weight: float = 0.5,
         reverse_weight: float = 0.5,
+        reverse_queues: Optional[Dict[str, float]] = None,
+        link_distances: Optional[Dict[Tuple[str, str], float]] = None,
+        corridor_name: Optional[str] = None,
+        db_context: Optional[Dict[str, Any]] = None,
     ) -> CorridorCoordinationPlan:
         """
-        Computes a comprehensive two-way progression coordination plan across all
-        coordinated intersections along an arterial corridor.
+        Computes a comprehensive two-way progression coordination plan across sequential
+        intersections along an arterial corridor using live segment queue telemetry and
+        DB/registry topology when available.
         """
+        resolved_ctx = db_context if db_context is not None else self._load_db_corridor_context(corridor_id)
+        db_nodes: List[str] = list(resolved_ctx.get("intersections") or [])
+        db_coords: Dict[str, List[float]] = dict(resolved_ctx.get("coords_by_norm") or {})
+        db_distances: Dict[Tuple[str, str], float] = dict(resolved_ctx.get("link_distances") or {})
+        db_direct_queues: Dict[Tuple[str, str], float] = dict(resolved_ctx.get("direct_queues") or {})
+        db_incoming_queues: Dict[str, float] = dict(resolved_ctx.get("incoming_queues_by_norm") or {})
+        if link_distances:
+            for (u_key, d_key), dist_val in link_distances.items():
+                db_distances[(self._normalize_node_id(u_key), self._normalize_node_id(d_key))] = float(dist_val)
+
+        topology_source = "EXPLICIT"
         # Resolve corridor intersection sequence
         if not intersections:
-            corr_upper = corridor_id.upper()
-            if "NAGAR" in corr_upper or "VN-SN" in corr_upper:
-                nodes = ["INT-VN-01", "INT-SN-01"]
-                corridor_name = "Nagar Road Arterial Reference Corridor"
+            if len(db_nodes) >= 2:
+                nodes = db_nodes
+                resolved_name = corridor_name or resolved_ctx.get("corridor_name") or f"Arterial Corridor {corridor_id}"
+                topology_source = "DATABASE"
             else:
-                # Dynamic discovery from catalog
-                try:
-                    cat = self.spatial_service.catalog
-                    nodes = [inter.sumoJunctionId for inter in cat.intersectionMappings]
-                except Exception:
+                corr_upper = corridor_id.upper()
+                if corr_upper in ("CORRIDOR-NAGAR-ROAD", "VN-SN-CORRIDOR", "NAGAR-ROAD", "VN-SN"):
                     nodes = ["INT-VN-01", "INT-SN-01"]
-                corridor_name = f"Arterial Corridor {corridor_id}"
+                    resolved_name = corridor_name or "Reference Arterial Corridor"
+                    topology_source = "REFERENCE_CATALOG"
+                else:
+                    # Dynamic discovery from spatial catalog
+                    try:
+                        cat = self.spatial_service.catalog
+                        nodes = [inter.sumoJunctionId for inter in cat.intersectionMappings]
+                        topology_source = "SPATIAL_CATALOG"
+                    except Exception:
+                        nodes = ["INT-VN-01", "INT-SN-01"]
+                        topology_source = "FALLBACK"
+                    resolved_name = corridor_name or f"Arterial Corridor {corridor_id}"
         else:
             nodes = list(intersections)
-            corridor_name = f"Coordinated Corridor {corridor_id}"
+            resolved_name = corridor_name or f"Coordinated Corridor {corridor_id}"
 
         queues = downstream_queues or {}
+        rev_queues_map = reverse_queues or {}
+        normalized_queues: Dict[str, float] = {
+            self._normalize_node_id(k): float(v)
+            for k, v in queues.items()
+            if k is not None and v is not None
+        }
+        normalized_rev_queues: Dict[str, float] = {
+            self._normalize_node_id(k): float(v)
+            for k, v in rev_queues_map.items()
+            if k is not None and v is not None
+        }
+
         links: List[ProgressionOffsetResult] = []
         total_length_m = 0.0
+        any_live_queue_hydrated = False
 
         for i in range(len(nodes) - 1):
             up = nodes[i]
             down = nodes[i + 1]
-            q_m = float(queues.get(down, 0.0))
+            up_norm = self._normalize_node_id(up)
+            down_norm = self._normalize_node_id(down)
+
+            # Resolve distance: explicit/DB segment -> reverse DB segment -> DB Haversine -> registry/fallback
+            override_dist: Optional[float] = db_distances.get((up_norm, down_norm))
+            if override_dist is None:
+                override_dist = db_distances.get((down_norm, up_norm))
+            if override_dist is None and up_norm in db_coords and down_norm in db_coords:
+                calc_haversine = _haversine_distance(db_coords[up_norm], db_coords[down_norm])
+                if calc_haversine > 10.0:
+                    override_dist = round(calc_haversine, 1)
+
+            # Resolve downstream queue: explicit caller override -> direct (up -> down) DB queue -> incoming down DB queue -> 0.0
+            if down in queues:
+                q_m = float(queues[down])
+                q_source = "EXPLICIT_OVERRIDE"
+            elif f"{up}->{down}" in queues:
+                q_m = float(queues[f"{up}->{down}"])
+                q_source = "EXPLICIT_OVERRIDE"
+            elif down_norm in normalized_queues:
+                q_m = normalized_queues[down_norm]
+                q_source = "EXPLICIT_OVERRIDE"
+            elif (up_norm, down_norm) in db_direct_queues:
+                q_m = float(db_direct_queues[(up_norm, down_norm)])
+                q_source = "LIVE_STATE"
+                any_live_queue_hydrated = True
+            elif down_norm in db_incoming_queues:
+                q_m = float(db_incoming_queues[down_norm])
+                q_source = "LIVE_STATE"
+                any_live_queue_hydrated = True
+            else:
+                q_m = 0.0
+                q_source = "DEFAULT_ZERO"
+
+            # Resolve reverse queue similarly
+            if up in rev_queues_map:
+                rev_q_m = float(rev_queues_map[up])
+            elif up_norm in normalized_rev_queues:
+                rev_q_m = normalized_rev_queues[up_norm]
+            elif (down_norm, up_norm) in db_direct_queues:
+                rev_q_m = float(db_direct_queues[(down_norm, up_norm)])
+                any_live_queue_hydrated = True
+            else:
+                rev_q_m = 0.0
+
             link_res = self.calculate_progression_offset(
                 upstream_intersection_id=up,
                 downstream_intersection_id=down,
                 common_cycle_sec=common_cycle_sec,
                 downstream_queue_m=q_m,
+                reverse_queue_m=rev_q_m,
                 progression_speed_kmh=progression_speed_kmh,
+                distance_meters=override_dist,
                 corridor_id=corridor_id,
                 forward_weight=forward_weight,
                 reverse_weight=reverse_weight,
             )
+            link_res.provenance["downstreamQueueSource"] = q_source
             links.append(link_res)
             total_length_m += link_res.distanceMeters
 
@@ -564,12 +1009,14 @@ class ArterialProgressionCoordinator:
             "qualityScore": 1.0,
             "sourceDetail": "ArterialProgressionCoordinator",
             "coordinationType": "Corridor Two-Way Arterial Green Wave",
+            "topologySource": topology_source,
+            "liveQueueHydrated": any_live_queue_hydrated,
             "advisoryCompliance": "REQUIRES_HUMAN_APPROVAL",
         }
 
         return CorridorCoordinationPlan(
             corridorId=corridor_id,
-            corridorName=corridor_name,
+            corridorName=resolved_name,
             generatedAt=datetime.now(timezone.utc).isoformat(),
             commonCycleSec=common_cycle_sec,
             progressionSpeedKmh=progression_speed_kmh,
