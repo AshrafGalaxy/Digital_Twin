@@ -25,16 +25,69 @@ import {
   fetchIntersections
 } from '../../services/api';
 
+type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+interface LosThresholdRow {
+  grade: string;
+  maxVc: number;
+  minSpeedRatio: number;
+  condition: string;
+}
+
+const INDO_HCM_FALLBACK_THRESHOLDS: LosThresholdRow[] = [
+  { grade: 'A', maxVc: 0.35, minSpeedRatio: 0.90, condition: 'Free flow: low density, maneuvers completely unhindered.' },
+  { grade: 'B', maxVc: 0.50, minSpeedRatio: 0.80, condition: 'Reasonably free flow: minor restriction on maneuvering.' },
+  { grade: 'C', maxVc: 0.70, minSpeedRatio: 0.60, condition: 'Stable flow: maneuvers noticeably restricted by traffic platoons.' },
+  { grade: 'D', maxVc: 0.85, minSpeedRatio: 0.45, condition: 'Approaching unstable flow: high density, queues form at signals.' },
+  { grade: 'E', maxVc: 1.00, minSpeedRatio: 0.30, condition: 'Unstable flow: operation at or near corridor design capacity.' },
+  { grade: 'F', maxVc: Number.POSITIVE_INFINITY, minSpeedRatio: 0.0, condition: 'Forced or breakdown flow: severe queue spillback, stop-and-go conditions.' }
+];
+
+const US_HCM_FALLBACK_THRESHOLDS: LosThresholdRow[] = [
+  { grade: 'A', maxVc: 0.30, minSpeedRatio: 0.85, condition: 'Free flow: optimal arterial travel speeds.' },
+  { grade: 'B', maxVc: 0.50, minSpeedRatio: 0.67, condition: 'Stable flow: slight delay at signalized intersections.' },
+  { grade: 'C', maxVc: 0.75, minSpeedRatio: 0.50, condition: 'Stable flow: noticeable progression delays, acceptable travel times.' },
+  { grade: 'D', maxVc: 0.90, minSpeedRatio: 0.40, condition: 'Approaching capacity: long delays at major intersections.' },
+  { grade: 'E', maxVc: 1.00, minSpeedRatio: 0.30, condition: 'At capacity: unstable flow, extensive intersection queuing.' },
+  { grade: 'F', maxVc: Number.POSITIVE_INFINITY, minSpeedRatio: 0.0, condition: 'Breakdown flow: demand exceeds capacity, extensive queue spillback.' }
+];
+
+const LOS_GRADE_ORDER: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6 };
+
+function evaluateDualCriteriaFallbackLos(
+  speedKmh: number,
+  vcRatio: number,
+  freeFlowSpeedKmh: number,
+  policyStandard: 'INDO_HCM' | 'US_HCM_6TH'
+): { grade: string; condition: string } {
+  const thresholds = policyStandard === 'US_HCM_6TH' ? US_HCM_FALLBACK_THRESHOLDS : INDO_HCM_FALLBACK_THRESHOLDS;
+  const speedRatio = Math.max(0, speedKmh) / Math.max(freeFlowSpeedKmh, 1);
+
+  const vcRow = thresholds.find((t) => vcRatio <= t.maxVc) || thresholds[thresholds.length - 1];
+  const spdRow = thresholds.find((t) => speedRatio >= t.minSpeedRatio) || thresholds[thresholds.length - 1];
+  const worseRow = (LOS_GRADE_ORDER[vcRow.grade] ?? 6) >= (LOS_GRADE_ORDER[spdRow.grade] ?? 6) ? vcRow : spdRow;
+  return { grade: worseRow.grade, condition: worseRow.condition };
+}
+
+function getSpeedRatioColor(speedKmh: number, freeFlowSpeedKmh: number): string {
+  const ratio = Math.max(0, speedKmh) / Math.max(freeFlowSpeedKmh, 1);
+  if (ratio < 0.45) return 'var(--color-danger)';
+  if (ratio < 0.70) return 'var(--color-warning)';
+  return 'var(--color-success)';
+}
+
 interface TrafficAnalyticsViewProps {
   roadSegments: RoadSegmentAsset[];
   liveStates: Record<string, EntityCurrentState>;
   sourceMode: SourceMode;
+  streamState?: ConnectionState;
 }
 
 export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
   roadSegments,
   liveStates,
-  sourceMode
+  sourceMode,
+  streamState
 }) => {
   const [intersections, setIntersections] = useState<IntersectionAsset[]>([]);
   const [selectedSegmentId, setSelectedSegmentId] = useState<string>(
@@ -122,33 +175,35 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
 
   const selectedSegment = roadSegments.find(s => s.id === selectedSegmentId) || roadSegments[0];
   const currentState = selectedSegment ? liveStates[selectedSegment.id] : null;
-  const currentSpeed = currentState?.metrics?.averageSpeedKmh ?? 24.5;
-  const currentFlow = currentState?.metrics?.vehicleFlowPerHour ?? 1250;
-
   // Find canonical segment record if available
   const canonicalRecord: SegmentLOSRecord | undefined = corridorLosData?.segments?.find(
     s => s.segmentId === selectedSegmentId || s.segmentId.endsWith(selectedSegmentId)
   );
+  const rawSpeed = canonicalRecord?.speedKmh ?? currentState?.metrics?.averageSpeedKmh ?? null;
+  const rawFlow = canonicalRecord?.flowVehHr ?? currentState?.metrics?.vehicleFlowPerHour ?? null;
+  const hasObservedTelemetry = typeof rawSpeed === 'number' || typeof rawFlow === 'number';
+  const currentSpeed = typeof rawSpeed === 'number' ? rawSpeed : 0;
+  const currentFlow = typeof rawFlow === 'number' ? rawFlow : 0;
+  const segFreeFlow = canonicalRecord?.freeFlowSpeedKmh || selectedSegment?.freeFlowSpeedKmh || selectedSegment?.speedLimitKmh || 45;
+  const segCapacity = canonicalRecord?.capacityVehHr || selectedSegment?.capacityVehPerHour || (selectedSegment?.lanes ? selectedSegment.lanes * 1200 : 3600);
 
-  const fallbackComputeLos = (spd: number): string => {
-    if (spd >= 42) return 'A';
-    if (spd >= 38) return 'B';
-    if (spd >= 32) return 'C';
-    if (spd >= 25) return 'D';
-    if (spd >= 18) return 'E';
-    return 'F';
-  };
-
-  const activeLosGrade = canonicalRecord?.levelOfService || fallbackComputeLos(currentSpeed);
-  const activeVcRatio = canonicalRecord?.volumeCapacityRatio ?? (currentFlow / 2400);
-  const activeDensity = canonicalRecord?.densityVehKm ?? (currentFlow / Math.max(currentSpeed, 1));
-  const activeCondition = canonicalRecord?.operationalCondition || (
-    currentSpeed < 20
-      ? 'Forced or breakdown flow: severe queue spillback.'
-      : currentSpeed < 32
-      ? 'Approaching capacity: long signal delays.'
-      : 'Stable flow: maneuvers unhindered.'
-  );
+  const activeVcRatio = hasObservedTelemetry
+    ? (canonicalRecord?.volumeCapacityRatio ?? (currentFlow / Math.max(segCapacity, 1)))
+    : null;
+  const activeDensity = hasObservedTelemetry
+    ? (canonicalRecord?.densityVehKm ?? (currentSpeed >= 1 ? currentFlow / currentSpeed : 0))
+    : null;
+  const fallbackEval = hasObservedTelemetry
+    ? evaluateDualCriteriaFallbackLos(currentSpeed, activeVcRatio ?? 0, segFreeFlow, policyStandard)
+    : null;
+  const activeLosGrade = hasObservedTelemetry
+    ? (canonicalRecord?.levelOfService || fallbackEval?.grade || 'F')
+    : 'N/A';
+  const activeCondition = !hasObservedTelemetry
+    ? (streamState === 'disconnected'
+      ? 'Backend telemetry offline. No active speed or flow packet.'
+      : 'Awaiting telemetry payload for selected road segment.')
+    : canonicalRecord?.operationalCondition || fallbackEval?.condition || 'Operational state nominal.';
 
   // Rank segments using canonical records if available, otherwise live telemetry
   const rankedSegments = [...roadSegments].map(seg => {
@@ -157,15 +212,37 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       r => r.segmentId === seg.id || r.segmentId.endsWith(seg.id)
     );
 
-    const spd = rec?.speedKmh ?? (s?.metrics?.averageSpeedKmh ?? seg.speedLimitKmh);
-    const flow = rec?.flowVehHr ?? (s?.metrics?.vehicleFlowPerHour ?? 1200);
-    const vc = rec?.volumeCapacityRatio ?? (flow / (seg.capacityVehPerHour || 2400));
-    const density = rec?.densityVehKm ?? (flow / Math.max(spd, 1));
-    const los = rec?.levelOfService || fallbackComputeLos(spd);
-    const condition = rec?.operationalCondition || 'Nominal operational state.';
+    const stateSpeed = typeof s?.metrics?.averageSpeedKmh === 'number' ? s.metrics.averageSpeedKmh : null;
+    const stateFlow = typeof s?.metrics?.vehicleFlowPerHour === 'number' ? s.metrics.vehicleFlowPerHour : null;
+    const segHasTelemetry = Boolean(rec || stateSpeed !== null || stateFlow !== null);
+    const freeFlow = rec?.freeFlowSpeedKmh || seg.freeFlowSpeedKmh || seg.speedLimitKmh || 45;
+    const capacity = rec?.capacityVehHr || seg.capacityVehPerHour || (seg.lanes ? seg.lanes * 1200 : 3600);
+
+    if (!segHasTelemetry) {
+      return {
+        ...seg,
+        freeFlowSpeed: freeFlow,
+        speed: null as number | null,
+        flow: null as number | null,
+        vc: null as number | null,
+        density: null as number | null,
+        los: 'N/A',
+        condition: streamState === 'disconnected' ? 'Backend telemetry offline.' : 'Awaiting telemetry.',
+        quality: s?.qualityStatus || 'UNAVAILABLE'
+      };
+    }
+
+    const spd = rec?.speedKmh ?? stateSpeed ?? 0;
+    const flow = rec?.flowVehHr ?? stateFlow ?? 0;
+    const vc = rec?.volumeCapacityRatio ?? (flow / Math.max(capacity, 1));
+    const density = rec?.densityVehKm ?? (spd >= 1 ? flow / spd : 0);
+    const fb = evaluateDualCriteriaFallbackLos(spd, vc, freeFlow, policyStandard);
+    const los = rec?.levelOfService || fb.grade;
+    const condition = rec?.operationalCondition || fb.condition;
 
     return {
       ...seg,
+      freeFlowSpeed: freeFlow,
       speed: spd,
       flow,
       vc,
@@ -174,7 +251,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       condition,
       quality: s?.qualityStatus || 'VALID'
     };
-  }).sort((a, b) => b.vc - a.vc); // Sort by highest V/C ratio (most congested first)
+  }).sort((a, b) => (b.vc ?? -1) - (a.vc ?? -1)); // Sort observed segments by highest V/C first
 
   return (
     <div className="view-container traffic-analytics-view">
@@ -480,7 +557,11 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
           </div>
         ) : (
           <div style={{ padding: '16px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '12px' }}>
-            {loadingSpat ? 'Connecting to controller SPaT feed...' : 'No active SPaT controller telemetry available.'}
+            {loadingSpat
+              ? 'Connecting to controller SPaT feed...'
+              : streamState === 'disconnected'
+              ? 'Backend offline: controller SPaT feed unavailable.'
+              : 'No active SPaT controller telemetry available.'}
           </div>
         )}
       </div>
@@ -504,35 +585,64 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
           <div className="quick-metrics-row traffic-kpi-grid">
             <div className="metric-box">
               <span className="metric-box-label">Observed Speed</span>
-              <span className="metric-box-val" style={{ color: currentSpeed < 20 ? '#EF4444' : '#10B981' }}>
-                {currentSpeed.toFixed(1)}
-                <small>km/h</small>
+              <span
+                className="metric-box-val"
+                style={{
+                  color: !hasObservedTelemetry
+                    ? 'var(--color-text-muted)'
+                    : getSpeedRatioColor(currentSpeed, segFreeFlow)
+                }}
+              >
+                {hasObservedTelemetry ? currentSpeed.toFixed(1) : '--'}
+                {hasObservedTelemetry && <small>km/h</small>}
               </span>
             </div>
             <div className="metric-box">
               <span className="metric-box-label">Flow Rate</span>
               <span className="metric-box-val">
-                {Math.round(Number(canonicalRecord?.flowVehHr ?? currentFlow))}
-                <small>vph</small>
+                {hasObservedTelemetry ? Math.round(currentFlow) : '--'}
+                {hasObservedTelemetry && <small>vph</small>}
               </span>
             </div>
             <div className="metric-box">
               <span className="metric-box-label">Density</span>
               <span className="metric-box-val">
-                {activeDensity.toFixed(1)}
-                <small>veh/km</small>
+                {activeDensity !== null ? activeDensity.toFixed(1) : '--'}
+                {activeDensity !== null && <small>veh/km</small>}
               </span>
             </div>
             <div className="metric-box">
               <span className="metric-box-label">V/C Ratio</span>
-              <span className="metric-box-val" style={{ color: activeVcRatio > 0.85 ? '#EF4444' : activeVcRatio > 0.7 ? '#F59E0B' : '#10B981' }}>
-                {activeVcRatio.toFixed(2)}
+              <span
+                className="metric-box-val"
+                style={{
+                  color: activeVcRatio === null
+                    ? 'var(--color-text-muted)'
+                    : activeVcRatio > 0.85
+                    ? 'var(--color-danger)'
+                    : activeVcRatio > 0.7
+                    ? 'var(--color-warning)'
+                    : 'var(--color-success)'
+                }}
+              >
+                {activeVcRatio !== null ? activeVcRatio.toFixed(2) : '--'}
               </span>
             </div>
             <div className="metric-box">
               <span className="metric-box-label">Level of Service</span>
-              <span className="metric-box-val" style={{ color: activeLosGrade === 'F' || activeLosGrade === 'E' ? '#EF4444' : activeLosGrade === 'D' || activeLosGrade === 'C' ? '#F59E0B' : '#10B981' }}>
-                LOS {activeLosGrade}
+              <span
+                className="metric-box-val"
+                style={{
+                  color: activeLosGrade === 'N/A'
+                    ? 'var(--color-text-muted)'
+                    : activeLosGrade === 'F' || activeLosGrade === 'E'
+                    ? 'var(--color-danger)'
+                    : activeLosGrade === 'D' || activeLosGrade === 'C'
+                    ? 'var(--color-warning)'
+                    : 'var(--color-success)'
+                }}
+              >
+                {activeLosGrade === 'N/A' ? 'N/A' : `LOS ${activeLosGrade}`}
               </span>
             </div>
           </div>
@@ -541,7 +651,13 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
           <div
             className="analytics-condition-box"
             style={{
-              borderLeftColor: activeLosGrade === 'F' || activeLosGrade === 'E' ? '#EF4444' : activeLosGrade === 'D' || activeLosGrade === 'C' ? '#F59E0B' : '#10B981'
+              borderLeftColor: activeLosGrade === 'N/A'
+                ? 'var(--color-border-strong)'
+                : activeLosGrade === 'F' || activeLosGrade === 'E'
+                ? 'var(--color-danger)'
+                : activeLosGrade === 'D' || activeLosGrade === 'C'
+                ? 'var(--color-warning)'
+                : 'var(--color-success)'
             }}
           >
             <strong style={{ color: 'var(--color-text)' }}>Operational State:</strong> {activeCondition}
@@ -553,7 +669,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
               <ForecastPanel
                 entityType="RoadSegment"
                 entityId={selectedSegment.id}
-                currentValue={currentSpeed}
+                currentValue={hasObservedTelemetry ? currentSpeed : undefined}
               />
             </ErrorBoundary>
           )}
@@ -612,28 +728,59 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
                         <span className="dir-tag">{seg.direction}</span>
                       </td>
                       <td className="num-col">
-                        <span style={{ fontWeight: 700, color: seg.speed < 20 ? '#EF4444' : seg.speed < 32 ? '#F59E0B' : '#10B981' }}>
-                          {seg.speed.toFixed(1)}
-                        </span>{' '}
-                        <span className="table-unit">km/h</span>
+                        {seg.speed !== null ? (
+                          <>
+                            <span style={{ fontWeight: 700, color: getSpeedRatioColor(seg.speed, seg.freeFlowSpeed) }}>
+                              {seg.speed.toFixed(1)}
+                            </span>{' '}
+                            <span className="table-unit">km/h</span>
+                          </>
+                        ) : (
+                          <span style={{ color: 'var(--color-text-muted)' }}>--</span>
+                        )}
                       </td>
                       <td className="num-col">
-                        <span>{Math.round(seg.flow)}</span>{' '}
-                        <span className="table-unit">vph</span>
+                        {seg.flow !== null ? (
+                          <>
+                            <span>{Math.round(seg.flow)}</span>{' '}
+                            <span className="table-unit">vph</span>
+                          </>
+                        ) : (
+                          <span style={{ color: 'var(--color-text-muted)' }}>--</span>
+                        )}
                       </td>
                       <td className="num-col">
-                        <span style={{ fontWeight: 600, color: seg.vc > 0.85 ? '#EF4444' : seg.vc > 0.70 ? '#F59E0B' : '#10B981' }}>
-                          {seg.vc.toFixed(2)}
-                        </span>
+                        {seg.vc !== null ? (
+                          <span style={{ fontWeight: 600, color: seg.vc > 0.85 ? 'var(--color-danger)' : seg.vc > 0.70 ? 'var(--color-warning)' : 'var(--color-success)' }}>
+                            {seg.vc.toFixed(2)}
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--color-text-muted)' }}>--</span>
+                        )}
                       </td>
                       <td className="num-col">
-                        <span>{seg.density.toFixed(1)}</span>{' '}
-                        <span className="table-unit">k</span>
+                        {seg.density !== null ? (
+                          <>
+                            <span>{seg.density.toFixed(1)}</span>{' '}
+                            <span className="table-unit">veh/km</span>
+                          </>
+                        ) : (
+                          <span style={{ color: 'var(--color-text-muted)' }}>--</span>
+                        )}
                       </td>
                       <td className="center-col">
-                        <span className={`los-badge los-${seg.los.toLowerCase()}`}>
-                          {seg.los}
-                        </span>
+                        {seg.los === 'N/A' ? (
+                          <span
+                            className="los-badge"
+                            style={{ background: 'rgba(100, 116, 139, 0.16)', color: 'var(--color-text-muted)' }}
+                          >
+                            N/A
+                          </span>
+                        ) : (
+                          <span className={`los-badge los-${seg.los.toLowerCase()}`}>
+                            {seg.los}
+                          </span>
+                        )}
                       </td>
                       <td className="center-col">
                         <button
