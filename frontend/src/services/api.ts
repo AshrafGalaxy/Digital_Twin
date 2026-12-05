@@ -26,7 +26,42 @@ import {
   StudyAreaTopology
 } from '../types/twin';
 
-const API_BASE = '/api/v1';
+export function resolveApiBase(rawBase?: string): string {
+  const trimmed = (rawBase || '').trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return '/api/v1';
+  }
+  if (trimmed.endsWith('/api/v1')) {
+    return trimmed;
+  }
+  return `${trimmed}/api/v1`;
+}
+
+export const API_BASE = resolveApiBase(import.meta.env?.VITE_API_BASE);
+
+export function getWsStreamUrl(rawWsBase?: string, rawApiBase?: string): string {
+  const wsExplicit = (rawWsBase ?? import.meta.env?.VITE_WS_BASE ?? '').trim().replace(/\/+$/, '');
+  if (wsExplicit) {
+    if (wsExplicit.endsWith('/api/v1/stream/state')) {
+      return wsExplicit;
+    }
+    if (wsExplicit.endsWith('/api/v1')) {
+      return `${wsExplicit}/stream/state`;
+    }
+    return `${wsExplicit}/api/v1/stream/state`;
+  }
+
+  const apiBase = resolveApiBase(rawApiBase ?? import.meta.env?.VITE_API_BASE);
+  if (/^https?:\/\//i.test(apiBase)) {
+    return `${apiBase.replace(/^http/i, 'ws')}/stream/state`;
+  }
+
+  if (typeof window !== 'undefined' && window.location?.host) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}${apiBase}/stream/state`;
+  }
+  return `${apiBase}/stream/state`;
+}
 
 export function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -361,8 +396,7 @@ export function connectStateStream(
   onConnectionChange?: (connected: boolean) => void,
   onStateChange?: (info: StreamConnectionInfo) => void
 ): () => void {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${protocol}//${window.location.host}/api/v1/stream/state`;
+  const wsUrl = getWsStreamUrl();
 
   let ws: WebSocket | null = null;
   let reconnectTimeout: any = null;

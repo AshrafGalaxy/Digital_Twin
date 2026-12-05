@@ -7059,7 +7059,8 @@ body {
   width: 100%;
   min-height: 100vh;
   background-color: #000000;
-  overflow: visible !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
 }
 
 .landing-root {
@@ -7070,7 +7071,8 @@ body {
   color: var(--color-text, #F0F6FC);
   font-family: var(--font-sans);
   position: relative;
-  overflow: visible !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
 }
 
 /* ========================================================
@@ -7621,6 +7623,7 @@ body {
   position: relative;
   width: 100%;
   max-width: 500px;
+  box-sizing: border-box;
   margin-left: auto;
   background: radial-gradient(circle at 50% 15%, rgba(14, 15, 18, 0.96) 0%, rgba(6, 6, 8, 0.99) 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -9688,6 +9691,14 @@ body {
   text-align: center;
 }
 
+.landing-bento-grid > *,
+.steps-container > *,
+.tactical-mission-room > *,
+.pipeline-stages-grid > *,
+.compare-specs-summary > * {
+  min-width: 0;
+}
+
 /* ========================================================
    13. Responsive Breakpoints
    ======================================================== */
@@ -9707,12 +9718,179 @@ body {
   }
   .footer-top-row {
     grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .stat-divider {
+    display: none;
   }
   .stats-strip-container {
-    flex-direction: column;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+    align-items: start;
   }
   .asset-specs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .landing-command-nav {
+    width: calc(100% - 24px);
+    top: 10px;
+  }
+  .landing-nav-inner {
+    height: 48px;
+    padding: 0 8px 0 12px;
+  }
+  .landing-mobile-toggle {
+    min-width: 38px;
+    min-height: 38px;
+    align-items: center;
+    justify-content: center;
+  }
+  .landing-mobile-menu {
+    max-height: calc(100dvh - 80px);
+    overflow-y: auto;
+  }
+  .landing-hero-section {
+    width: 100%;
+    padding: 82px 16px 36px;
+    gap: 28px;
+  }
+  .landing-shimmer-tag {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 8px;
+    padding: 6px 12px;
+    border-radius: 14px;
+    max-width: 100%;
+  }
+  .landing-trust-signals {
+    justify-content: center;
+    gap: 10px 16px;
+  }
+  .landing-section,
+  .compare-slider-section,
+  .landing-tagline-section,
+  .landing-final-cta-section {
+    padding: 48px 16px;
+  }
+  .section-header {
+    margin-bottom: 32px;
+  }
+  .landing-tagline-container {
+    padding: 28px 16px;
+  }
+  .tagline-verification-rail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 12px;
+  }
+  .bento-card,
+  .step-card,
+  .specs-summary-card,
+  .tactical-mission-room {
+    padding: 18px 16px;
+  }
+  .landing-hero-stats-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+    padding: 16px 14px;
+    margin-top: 8px;
+  }
+  .provenance-matrix-table th,
+  .provenance-matrix-table td {
+    padding: 12px 12px;
+    font-size: 12px;
+  }
+  .final-cta-card {
+    padding: 36px 18px;
+  }
+  .landing-footer {
+    padding: 40px 16px 24px;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero-stage-card {
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 14px 14px 16px;
+  }
+  .hero-stage-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .landing-hero-orbit-canvas {
+    max-width: 100%;
+    aspect-ratio: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 230px;
+  }
+  .orbit-vector-system {
+    top: 112px;
+    height: 220px;
+    max-height: 220px;
+    max-width: 220px;
+  }
+  .orbit-core {
+    position: absolute;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 72px;
+    height: 72px;
+  }
+  .orbit-radar-crosshair-x {
+    top: 112px;
+  }
+  .orbit-radar-crosshair-y {
+    height: 220px;
+  }
+  .orbit-metric-card {
+    position: static;
+    animation: none;
+    padding: 8px 10px;
+  }
+  .orbit-mc-3 {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .hero-stage-footer {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    justify-content: flex-start;
+  }
+  .compare-stage-container {
+    height: 280px;
+  }
+}
+
+@media (max-width: 480px) {
+  .landing-btn-signin {
+    display: none;
+  }
+  .landing-cta-group,
+  .final-cta-actions {
+    flex-direction: column;
+    width: 100%;
+    gap: 10px;
+  }
+  .landing-btn-large-primary,
+  .landing-btn-large-secondary {
+    width: 100%;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+  .tagline-verification-rail,
+  .stats-strip-container {
     grid-template-columns: 1fr;
   }
 }
@@ -12737,6 +12915,7 @@ body {
   justify-content: center;
   padding: var(--space-4);
   box-sizing: border-box;
+  overflow-y: auto;
 }
 
 @media (min-width: 640px) {
@@ -12748,9 +12927,9 @@ body {
 .viewport-guard-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(7, 11, 20, 0.90);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(7, 11, 20, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .viewport-guard-card {
@@ -12761,10 +12940,112 @@ body {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg, 12px);
-  padding: 32px 28px 24px 28px;
+  padding: 28px 22px 22px;
   box-shadow: var(--shadow-lg), 0 0 0 1px var(--color-border);
   text-align: center;
   box-sizing: border-box;
+}
+
+.viewport-guard-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-bottom: 10px;
+}
+
+.viewport-guard-url-box {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  margin-bottom: var(--space-4);
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-subtle, rgba(15, 23, 42, 0.55));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.viewport-guard-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.viewport-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  min-height: 40px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface-raised, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.viewport-secondary-btn:hover {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.viewport-guard-feedback {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--color-success, #10B981);
+  line-height: 1.4;
+}
+
+.viewport-guard-feedback.error {
+  color: var(--color-warning, #F59E0B);
+}
+
+.viewport-guard-footer-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+
+.viewport-return-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.viewport-return-btn:hover {
+  color: var(--color-text);
+  border-color: var(--color-primary);
 }
 
 .viewport-guard-icon-container {

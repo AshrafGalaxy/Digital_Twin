@@ -91,6 +91,7 @@ interface TrafficAnalyticsViewProps {
   liveStates: Record<string, EntityCurrentState>;
   sourceMode: SourceMode;
   streamState?: ConnectionState;
+  liveSpatUpdates?: Record<string, { data: SPaTState; fetchedAtMs: number }>;
 }
 
 export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
@@ -99,7 +100,8 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
   activeStudyArea = null,
   liveStates,
   sourceMode,
-  streamState
+  streamState,
+  liveSpatUpdates
 }) => {
   const [fetchedIntersections, setFetchedIntersections] = useState<IntersectionAsset[]>([]);
 
@@ -204,12 +206,44 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
     };
 
     loadSPaT();
-    const interval = setInterval(loadSPaT, 2000);
+    // Rely on WebSocket SPAT_PHASE_CHANGED when connected; fall back to 15s visible REST polling when offline.
+    const interval = streamState !== 'connected'
+      ? setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          loadSPaT();
+        }, 15000)
+      : null;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadSPaT();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (interval !== null) clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
     };
-  }, [selectedIntersectionId]);
+  }, [selectedIntersectionId, streamState]);
+
+  // Apply live WebSocket SPaT pushes to selected intersection immediately
+  useEffect(() => {
+    if (!selectedIntersectionId || !liveSpatUpdates) return;
+    const liveEntry = liveSpatUpdates[selectedIntersectionId];
+    if (!liveEntry?.data) return;
+    setSpatData((prev) => ({
+      ...(prev || {}),
+      ...liveEntry.data,
+      controllerMode: liveEntry.data.controllerMode ?? prev?.controllerMode ?? 'ACTUATED',
+      freshnessSeconds: liveEntry.data.freshnessSeconds ?? 1.0,
+    }));
+  }, [selectedIntersectionId, liveSpatUpdates]);
 
   // Fetch canonical corridor LOS from backend engine scoped to active study area
   useEffect(() => {
@@ -235,10 +269,26 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
     };
 
     loadLOS();
-    const interval = setInterval(loadLOS, 15000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      loadLOS();
+    }, 30000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadLOS();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
     return () => {
       isMounted = false;
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
     };
   }, [policyStandard, sourceMode, activeStudyArea?.studyAreaId]);
 

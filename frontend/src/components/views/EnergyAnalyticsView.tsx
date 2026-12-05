@@ -217,9 +217,9 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
     loadNetworkData();
   }, [loadNetworkData]);
 
-  // Periodic Telemetry Refresh (every 5 seconds)
+  // Periodic Telemetry Refresh (every 15 seconds while tab is visible)
   useEffect(() => {
-    const interval = setInterval(() => {
+    const pollEnergyTelemetry = () => {
       fetchLiveEnergyTelemetry().then((list) => {
         if (Array.isArray(list)) {
           const mapping: Record<string, EnergyAssetTelemetry> = {};
@@ -234,14 +234,35 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         if (Array.isArray(margins)) setFeederThermalMargins(margins);
       }).catch(() => {});
       setRefreshTick((t) => t + 1);
-    }, 5000);
-    return () => clearInterval(interval);
+    };
+
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      pollEnergyTelemetry();
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        pollEnergyTelemetry();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, []);
 
-  // Auto-advance loop when enabled (every 10 seconds steps simulation forward 60 seconds)
+  // Auto-advance loop when enabled (every 10 seconds while tab is visible steps simulation forward 60 seconds)
   useEffect(() => {
     if (!autoAdvance) return;
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         await advanceEnergyTelemetry(60);
         await loadNetworkData();

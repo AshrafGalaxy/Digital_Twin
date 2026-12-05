@@ -68,6 +68,7 @@ interface MapOperationsViewProps {
     }
   >;
   liveSpatUpdates?: Record<string, { data: SPaTState; fetchedAtMs: number }>;
+  streamState?: 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
   selectedEntity?: RoadSegmentAsset | IntersectionAsset | null;
   compareEntity?: RoadSegmentAsset | null;
   currentTheme?: 'light' | 'dark';
@@ -342,6 +343,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   liveStates,
   liveTransitUpdates,
   liveSpatUpdates,
+  streamState,
   selectedEntity,
   compareEntity,
   currentTheme = 'dark',
@@ -669,19 +671,36 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
     };
 
     void loadAllSpat();
-    const pollId = window.setInterval(() => {
-      void loadAllSpat();
-    }, 2500);
+    // WebSocket stream pushes SPAT_PHASE_CHANGED live; only poll REST as a fallback when WS is not connected.
+    const pollId = streamState !== 'connected'
+      ? window.setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          void loadAllSpat();
+        }, 10000)
+      : null;
     const tickId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setSpatTick((t) => (t + 1) % 10000);
     }, 1000);
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadAllSpat();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
     return () => {
       isMounted = false;
-      window.clearInterval(pollId);
+      if (pollId !== null) window.clearInterval(pollId);
       window.clearInterval(tickId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
     };
-  }, [activeIntersections, isCustomPreview, isTableView]);
+  }, [activeIntersections, isCustomPreview, isTableView, streamState]);
 
   // Poll Transit Stop crowd density telemetry (TASK-06 & TASK-09)
   useEffect(() => {
@@ -700,15 +719,29 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
     };
 
     void loadTransitStops();
+    const pollIntervalMs = streamState === 'connected' ? 30000 : 15000;
     const transitPollId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void loadTransitStops();
-    }, 10000);
+    }, pollIntervalMs);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadTransitStops();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
 
     return () => {
       isMounted = false;
       window.clearInterval(transitPollId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
     };
-  }, [activeStudyArea?.studyAreaId, isTableView]);
+  }, [activeStudyArea?.studyAreaId, isTableView, isCustomPreview, streamState]);
 
   // Apply live WebSocket SPaT pushes immediately without waiting for poll cycle
   useEffect(() => {

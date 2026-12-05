@@ -771,5 +771,17 @@ CREATE TABLE IF NOT EXISTS transit_dwell_forecasts (
 );
 CREATE INDEX IF NOT EXISTS idx_transit_dwell_stop_time ON transit_dwell_forecasts (stop_id, forecast_generated_at DESC);
 
+-- 45. Persistent Advisory Recommendations (survive restarts & reloads)
+CREATE TABLE IF NOT EXISTS advisory_recommendations (
+    recommendation_id VARCHAR(128) PRIMARY KEY,
+    domain VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    is_fixture INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_advisory_recs_status ON advisory_recommendations (is_fixture, domain, status, updated_at DESC);
+
 
 

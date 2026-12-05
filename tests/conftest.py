@@ -2,14 +2,23 @@ import os
 import sys
 from pathlib import Path
 
-# Enforce hermetic SQLite database backend for all automated test runs (Invariant #6)
-os.environ["DATABASE_BACKEND"] = "sqlite"
-os.environ["MUNICIPAL_JWT_SECRET"] = "hermetic-secure-municipal-jwt-token-secret-2026-key-64bytes"
-
 # Add project root to sys.path so tests can import backend and simulation modules
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+
+# Isolate hermetic test DB from developer local data/digital_twin.db
+TEST_DB_PATH = ROOT_DIR / ".pytest_cache" / "hermetic_test.db"
+TEST_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+for stale_suffix in ("", "-shm", "-wal"):
+    stale_file = Path(f"{TEST_DB_PATH}{stale_suffix}")
+    if stale_file.exists():
+        stale_file.unlink()
+
+# Enforce hermetic SQLite database backend for all automated test runs (Invariant #6)
+os.environ["DATABASE_BACKEND"] = "sqlite"
+os.environ["SQLITE_DB_PATH"] = str(TEST_DB_PATH)
+os.environ["MUNICIPAL_JWT_SECRET"] = "hermetic-secure-municipal-jwt-token-secret-2026-key-64bytes"
 
 import asyncio
 import pytest

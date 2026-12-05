@@ -58,6 +58,44 @@ def is_heavy_compute_path(path: str) -> bool:
     return False
 
 
+def is_general_api_rate_limited_path(path: str) -> bool:
+    norm = path.rstrip("/") or "/"
+    if norm in ("/api/v1/health", "/health", "/"):
+        return False
+    return norm.startswith("/api/v1/")
+
+
+def resolve_get_cache_control(path: str) -> Optional[str]:
+    """
+    Returns cost-efficient browser/edge Cache-Control headers for idempotent GET endpoints
+    so demo sessions do not stampede origin compute or Supabase on rapid view switches.
+    """
+    norm = path.rstrip("/") or "/"
+    static_prefixes = (
+        "/api/v1/assets/",
+        "/api/v1/spatial/",
+        "/api/v1/study-area",
+        "/api/v1/datasets/manifests",
+        "/api/v1/forecasts/models",
+        "/api/v1/traffic/policies",
+        "/api/v1/scenarios/templates",
+    )
+    if any(norm == p.rstrip("/") or norm.startswith(p) for p in static_prefixes):
+        return "public, max-age=30, stale-while-revalidate=60"
+
+    short_ttl_prefixes = (
+        "/api/v1/state/",
+        "/api/v1/traffic/corridor/los",
+        "/api/v1/energy/microgrid/summary",
+        "/api/v1/energy/telemetry/live",
+        "/api/v1/environment/current",
+        "/api/v1/transit/stops",
+    )
+    if any(norm == p.rstrip("/") or norm.startswith(p) for p in short_ttl_prefixes):
+        return "public, max-age=5"
+    return None
+
+
 def extract_hostname(host_header: Optional[str]) -> str:
     """
     Extracts normalized hostname from an HTTP Host header, stripping optional port
@@ -282,6 +320,12 @@ class RateLimitMiddleware:
             tier = "compute"
             limit = int(getattr(settings, "RATE_LIMIT_COMPUTE_REQUESTS", 120))
             window_sec = int(getattr(settings, "RATE_LIMIT_COMPUTE_WINDOW_SEC", 60))
+        elif is_general_api_rate_limited_path(path):
+            tier = "read"
+            limit = int(getattr(settings, "RATE_LIMIT_READ_REQUESTS", 240))
+            window_sec = int(getattr(settings, "RATE_LIMIT_READ_WINDOW_SEC", 60))
+
+        cache_control_val = resolve_get_cache_control(path) if method == "GET" else None
 
         if tier is None:
             await self.app(scope, receive, send)
@@ -317,6 +361,10 @@ class RateLimitMiddleware:
                 raw_hdrs = list(message.get("headers", []))
                 raw_hdrs.append((b"x-ratelimit-limit", str(limit).encode("latin-1")))
                 raw_hdrs.append((b"x-ratelimit-remaining", str(remaining).encode("latin-1")))
+                if cache_control_val:
+                    has_cc = any(k.lower() == b"cache-control" for k, _ in raw_hdrs)
+                    if not has_cc:
+                        raw_hdrs.append((b"cache-control", cache_control_val.encode("latin-1")))
                 message = {**message, "headers": raw_hdrs}
             await send(message)
 

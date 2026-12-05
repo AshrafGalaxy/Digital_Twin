@@ -19,6 +19,8 @@ import { SourceMode, StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
+  API_BASE,
+  getWsStreamUrl,
   fetchDatasetManifests,
   fetchDatasetManifest,
   fetchQuarantineQueue,
@@ -76,7 +78,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       setFetchError(null);
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const [healthRes, catalog, quarantine, streamer] = await Promise.all([
-        fetch('/api/v1/health').catch((e) => {
+        fetch(`${API_BASE}/health`).catch((e) => {
           console.warn('Health endpoint fetch failed', e);
           return null;
         }),
@@ -433,7 +435,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 <tr>
                   <td>WebSocket Stream Channel</td>
                   <td className="mono-cell">
-                    {typeof window !== 'undefined' ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/stream/state` : '/api/v1/stream/state'}
+                    {getWsStreamUrl()}
                   </td>
                   <td>Direct browser broadcast</td>
                   <td>

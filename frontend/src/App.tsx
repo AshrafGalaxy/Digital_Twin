@@ -96,6 +96,18 @@ export const App: React.FC = () => {
   // Municipal Authentication & Session State with localStorage persistence & cryptographic JWT validation
   const [authUser, setAuthUser] = useState<AuthUser | null>(getStoredAuthUser);
   const [hasOperationsError, setHasOperationsError] = useState<boolean>(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 640;
+  });
+
+  useEffect(() => {
+    const handleViewportResize = () => {
+      setIsMobileViewport(window.innerWidth < 640);
+    };
+    window.addEventListener('resize', handleViewportResize);
+    return () => window.removeEventListener('resize', handleViewportResize);
+  }, []);
 
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     const rawHash = window.location.hash.replace('#', '');
@@ -366,8 +378,21 @@ export const App: React.FC = () => {
   const [isOperationsTableView, setIsOperationsTableView] = useState<boolean>(false);
   const [is3DMode, setIs3DMode] = useState<boolean>(false);
 
-  // Load Initial Assets
+  const hasLoadedAssetsRef = useRef<boolean>(false);
+  const isMobileProtectedRoute = activeTab !== 'landing' && activeTab !== 'provisioning';
+  const isMobileConsoleBlocked = isMobileViewport && isMobileProtectedRoute;
+  const isConsoleSessionActive =
+    Boolean(authUser) &&
+    !isMobileConsoleBlocked &&
+    activeTab !== 'landing' &&
+    activeTab !== 'auth' &&
+    activeTab !== 'provisioning';
+
+  // Load Initial Assets only when entering an authenticated desktop console session
   useEffect(() => {
+    if (!isConsoleSessionActive || hasLoadedAssetsRef.current) return;
+    let isCancelled = false;
+
     async function loadAssets() {
       try {
         const [area, segs, inters, energyAssets, initialStates, summary] = await Promise.all([
@@ -378,13 +403,17 @@ export const App: React.FC = () => {
           fetchCurrentState(),
           fetchAdvisorySummary().catch(() => null)
         ]);
+        if (isCancelled) return;
+        hasLoadedAssetsRef.current = true;
         setStudyAreaGeoJson(area);
         setRoadSegments(segs);
         setIntersections(inters);
         if (energyAssets && energyAssets.length > 0) setEnergyEntities(energyAssets);
         if (summary) setAdvisorySummary(summary);
 
-        fetchCurrentEnvironment().then(setCurrentEnvironment).catch(() => null);
+        fetchCurrentEnvironment().then((env) => {
+          if (!isCancelled) setCurrentEnvironment(env);
+        }).catch(() => null);
 
         const stateMap: Record<string, EntityCurrentState> = {};
         initialStates.forEach(s => {
@@ -396,11 +425,19 @@ export const App: React.FC = () => {
       }
     }
     loadAssets();
-  }, []);
 
-  // Connect to Real-Time State Stream
+    return () => {
+      isCancelled = true;
+    };
+  }, [isConsoleSessionActive]);
+
+  // Connect to Real-Time State Stream only during active desktop console sessions
   useEffect(() => {
-    if (activeTab === 'auth') return;
+    if (!isConsoleSessionActive) {
+      setWsConnected(false);
+      setStreamState('disconnected');
+      return;
+    }
 
     const disconnect = connectStateStream(
       (data) => {
@@ -508,7 +545,7 @@ export const App: React.FC = () => {
     );
 
     return () => disconnect();
-  }, [activeTab, streamReconnectNonce]);
+  }, [isConsoleSessionActive, streamReconnectNonce]);
 
   const handleRetryStream = useCallback(() => {
     setStreamState('connecting');
@@ -599,7 +636,7 @@ export const App: React.FC = () => {
         {liveAnnouncement}
       </div>
 
-      {activeTab !== 'landing' && activeTab !== 'auth' && activeTab !== 'provisioning' && (
+      {!isMobileConsoleBlocked && activeTab !== 'landing' && activeTab !== 'auth' && activeTab !== 'provisioning' && (
         <Header
           wsConnected={wsConnected}
           streamState={streamState}
@@ -660,8 +697,24 @@ export const App: React.FC = () => {
           </Suspense>
         )}
 
+        {/* Mobile Phone Strict Lockout: Operational Console and Auth blocked on phones */}
+        {isMobileConsoleBlocked && (
+          <DesktopViewportGuard
+            minWidth={640}
+            strictLockout={true}
+            onReturnToLanding={() => {
+              window.location.hash = 'landing';
+              setActiveTab('landing');
+            }}
+            onOpenProvisioning={() => {
+              window.location.hash = 'provisioning';
+              setActiveTab('provisioning');
+            }}
+          />
+        )}
+
         {/* VIEW 0C: Dedicated Municipal Authentication & Role Gateway */}
-        {activeTab === 'auth' && (
+        {!isMobileConsoleBlocked && activeTab === 'auth' && (
           <Suspense fallback={<ViewLoadingFallback label="Authentication Gateway" />}>
             <AuthPageView
               onAuthSuccess={handleAuthSuccess}
@@ -678,7 +731,7 @@ export const App: React.FC = () => {
         )}
 
         {/* VIEW 1: Operations Map & Live Corridor Overview */}
-        {activeTab === 'operations' && (
+        {!isMobileConsoleBlocked && activeTab === 'operations' && (
           <div className="operations-view-layout">
             {!isOperationsTableView && !hasOperationsError && (
               <CorridorMetricsCard
@@ -708,6 +761,7 @@ export const App: React.FC = () => {
                   sourceMode={effectiveMode}
                   liveTransitUpdates={liveTransitUpdates}
                   liveSpatUpdates={liveSpatUpdates}
+                  streamState={streamState}
                   selectedEntity={selectedEntity}
                   compareEntity={compareEntity}
                   currentTheme={currentTheme}
@@ -760,7 +814,7 @@ export const App: React.FC = () => {
         )}
 
         {/* VIEW 2: Traffic Analytics & Near-Term Forecasting */}
-        {activeTab === 'traffic' && (
+        {!isMobileConsoleBlocked && activeTab === 'traffic' && (
           <Suspense fallback={<ViewLoadingFallback label="Traffic Analytics" />}>
             <TrafficAnalyticsView
               roadSegments={roadSegments}
@@ -769,12 +823,13 @@ export const App: React.FC = () => {
               liveStates={effectiveStates}
               sourceMode={effectiveMode}
               streamState={streamState}
+              liveSpatUpdates={liveSpatUpdates}
             />
           </Suspense>
         )}
 
         {/* VIEW 3: Energy Analytics & Commercial Load Forecasting */}
-        {activeTab === 'energy' && (
+        {!isMobileConsoleBlocked && activeTab === 'energy' && (
           <Suspense fallback={<ViewLoadingFallback label="Energy Analytics" />}>
             <EnergyAnalyticsView
               sourceMode={effectiveMode}
@@ -785,7 +840,7 @@ export const App: React.FC = () => {
         )}
 
         {/* VIEW 4: Environmental Context & Air Quality Monitoring */}
-        {activeTab === 'environment' && (
+        {!isMobileConsoleBlocked && activeTab === 'environment' && (
           <Suspense fallback={<ViewLoadingFallback label="Environmental Context" />}>
             <EnvironmentContextView
               sourceMode={effectiveMode}
@@ -795,14 +850,14 @@ export const App: React.FC = () => {
         )}
 
         {/* VIEW 5: Scenario Studio: Microscopic Simulation Sandbox */}
-        {activeTab === 'scenarios' && (
+        {!isMobileConsoleBlocked && activeTab === 'scenarios' && (
           <Suspense fallback={<ViewLoadingFallback label="Scenario Studio" />}>
             <ScenarioStudioView />
           </Suspense>
         )}
 
         {/* VIEW 6: Recommendations & Governance Decision Support */}
-        {activeTab === 'recommendations' && (
+        {!isMobileConsoleBlocked && activeTab === 'recommendations' && (
           <Suspense fallback={<ViewLoadingFallback label="Recommendations & Governance" />}>
             <RecommendationsView
               onNavigateToEntity={(entityId) => {
@@ -819,7 +874,7 @@ export const App: React.FC = () => {
         )}
 
         {/* VIEW 7: System & Data Health Reliability Console */}
-        {activeTab === 'health' && (
+        {!isMobileConsoleBlocked && activeTab === 'health' && (
           <Suspense fallback={<ViewLoadingFallback label="System & Data Health" />}>
             <SystemHealthView
               wsConnected={wsConnected}
@@ -844,14 +899,14 @@ export const App: React.FC = () => {
         )}
 
         {/* VIEW 8: Pilot Evaluation & Executive Decision-Support Reporting */}
-        {activeTab === 'evaluation' && (
+        {!isMobileConsoleBlocked && activeTab === 'evaluation' && (
           <Suspense fallback={<ViewLoadingFallback label="Pilot Evaluation" />}>
             <PilotEvaluationView />
           </Suspense>
         )}
 
         {/* VIEW 9: Platform Guide, Equations & White-Box Reference */}
-        {activeTab === 'about' && (
+        {!isMobileConsoleBlocked && activeTab === 'about' && (
           <Suspense fallback={<ViewLoadingFallback label="Platform Guide" />}>
             <AboutPlatformView
               userRole={authUser?.role}
@@ -863,7 +918,7 @@ export const App: React.FC = () => {
           </Suspense>
         )}
 
-        {isAdminModalOpen && (
+        {!isMobileConsoleBlocked && isAdminModalOpen && (
           <Suspense fallback={null}>
             <AdminProvisioningModal
               isOpen={isAdminModalOpen}
@@ -871,8 +926,6 @@ export const App: React.FC = () => {
             />
           </Suspense>
         )}
-
-        <DesktopViewportGuard />
       </main>
     </div>
   );

@@ -229,6 +229,25 @@ def test_production_security_rejects_wildcard_or_empty_allowed_hosts(monkeypatch
         settings.validate_production_security()
 
 
+def test_general_read_rate_limit_and_cache_control_headers(monkeypatch):
+    """General API read routes enforce configured read limits and emit Cache-Control headers."""
+    monkeypatch.setattr(settings, "RATE_LIMIT_READ_REQUESTS", 3)
+
+    with TestClient(app) as client:
+        for _ in range(3):
+            res = client.get("/api/v1/assets/intersections")
+            assert res.status_code == 200
+            assert res.headers.get("x-ratelimit-limit") == "3"
+            assert "max-age=30" in (res.headers.get("cache-control") or "")
+
+        blocked = client.get("/api/v1/assets/intersections")
+        assert blocked.status_code == 429
+
+        # Health probe remains exempt from general read rate limit
+        health = client.get("/api/v1/health")
+        assert health.status_code == 200
+
+
 def test_zero_emojis_and_zero_em_dashes_in_edge_control_files():
     """Asserts zero emojis and zero em/en dashes across Issue #56 files."""
     files = [

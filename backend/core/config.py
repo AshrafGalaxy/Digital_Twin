@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_AUTH_WINDOW_SEC: int = 60
     RATE_LIMIT_COMPUTE_REQUESTS: int = 120
     RATE_LIMIT_COMPUTE_WINDOW_SEC: int = 60
+    RATE_LIMIT_READ_REQUESTS: int = 240
+    RATE_LIMIT_READ_WINDOW_SEC: int = 60
     TRUST_PROXY_HEADERS: bool = False
 
     # Cryptographic Municipal Session Token Secret
