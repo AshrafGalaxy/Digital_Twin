@@ -3,11 +3,15 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ThermalComfortHeatmap } from './ThermalComfortHeatmap';
 import * as api from '../../services/api';
 
-vi.mock('../../services/api', () => ({
-  fetchThermalZones: vi.fn(),
-  stepZoneSimulation: vi.fn(),
-  simulateZonePrecooling: vi.fn(),
-}));
+vi.mock('../../services/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/api')>();
+  return {
+    ...actual,
+    fetchThermalZones: vi.fn(),
+    stepZoneSimulation: vi.fn(),
+    simulateZonePrecooling: vi.fn(),
+  };
+});
 
 describe('ThermalComfortHeatmap', () => {
   beforeEach(() => {
@@ -128,5 +132,44 @@ describe('ThermalComfortHeatmap', () => {
       await screen.findByText('24-Hour Diurnal Pre-Cooling Strategy Simulation')
     ).toBeInTheDocument();
     expect(screen.getByText('48.5 kW')).toBeInTheDocument();
+  });
+
+  it('merges backend ThermalState step payload cleanly without dropping baseline 2R-2C fields', async () => {
+    vi.mocked(api.stepZoneSimulation).mockResolvedValue({
+      zoneId: 'ZONE-PHOENIX-RETAIL-01',
+      observedAt: '2026-10-23T12:15:00Z',
+      tempIndoorC: 23.7,
+      tempEnvelopeC: 24.4,
+      coolingDemandKwTh: 192.5,
+      chillerElectricalKw: 45.8,
+      targetSetpointC: 24.0,
+      occupantCount: 430,
+      co2Ppm: 710,
+      ashrae55Compliant: true,
+      sourceMode: 'SIMULATION',
+    });
+
+    render(<ThermalComfortHeatmap sourceMode="SIMULATION" />);
+    await screen.findByText('Facility Thermal Comfort & Dynamic Setback Heatmap');
+
+    fireEvent.click(screen.getByRole('button', { name: /Advance \(15m\)/i }));
+
+    expect((await screen.findAllByText('23.7°C')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/1,?50,000 kJ\/°C/)).toBeInTheDocument();
+    expect(screen.getByText('0.008 °C/kW')).toBeInTheDocument();
+  });
+
+  it('displays an inline alert when stepping thermal simulation fails', async () => {
+    vi.mocked(api.stepZoneSimulation).mockRejectedValue(
+      new Error('Failed to step zone thermal simulation (HTTP 500)')
+    );
+
+    render(<ThermalComfortHeatmap sourceMode="SIMULATION" />);
+    await screen.findByText('Facility Thermal Comfort & Dynamic Setback Heatmap');
+
+    fireEvent.click(screen.getByRole('button', { name: /Advance \(15m\)/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Failed to step zone thermal simulation (HTTP 500)');
   });
 });

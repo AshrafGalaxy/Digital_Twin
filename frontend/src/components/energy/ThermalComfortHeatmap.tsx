@@ -19,7 +19,8 @@ import {
   PrecoolingSimulationResult,
   fetchThermalZones,
   stepZoneSimulation,
-  simulateZonePrecooling
+  simulateZonePrecooling,
+  normalizeZoneThermalState
 } from '../../services/api';
 import { SourceMode } from '../../types/twin';
 
@@ -107,12 +108,14 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
   const [isPrecoolingOpen, setIsPrecoolingOpen] = useState<boolean>(false);
   const [precoolResult, setPrecoolResult] = useState<PrecoolingSimulationResult | null>(null);
   const [isPrecoolLoading, setIsPrecoolLoading] = useState<boolean>(false);
+  const [zoneError, setZoneError] = useState<string | null>(null);
 
   const activeFacility = FACILITIES[selectedFacilityIdx];
 
   // Fetch thermal zone telemetry from API
   const loadZones = useCallback(async () => {
     setIsLoading(true);
+    setZoneError(null);
     try {
       const data = await fetchThermalZones();
       const map: Record<string, BuildingZoneThermalState> = {};
@@ -120,8 +123,8 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
         map[z.zoneId] = z;
       }
       setZonesStateMap(map);
-    } catch (err) {
-      console.warn('Failed to fetch thermal zones, using canonical fallback:', err);
+    } catch (err: any) {
+      setZoneError(err?.message || 'Unable to load thermal zone telemetry; displaying baseline model parameters.');
     } finally {
       setIsLoading(false);
     }
@@ -167,21 +170,26 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
     };
   }, [zonesStateMap, selectedZoneId, activeFacility, sourceMode]);
 
-  // Advance simulation step by 15m
+  // Advance simulation step by 15m (normalizes backend ThermalState into BuildingZoneThermalState)
   const handleAdvanceStep = async () => {
+    const targetZoneId = zonesStateMap[selectedZoneId] ? selectedZoneId : activeFacility.primaryZoneId;
     setIsAdvancing(true);
+    setZoneError(null);
     try {
-      const updated = await stepZoneSimulation(activeFacility.primaryZoneId, {
+      const updated = await stepZoneSimulation(targetZoneId, {
         dtSeconds: 900.0,
         tempAmbientC: 33.5,
         enableDynamicSetback: true
       });
-      setZonesStateMap(prev => ({
-        ...prev,
-        [updated.zoneId]: updated
-      }));
-    } catch (err) {
-      console.error('Failed to advance zone step:', err);
+      setZonesStateMap(prev => {
+        const baseline = prev[updated.zoneId] || prev[targetZoneId] || activeZoneState;
+        return {
+          ...prev,
+          [updated.zoneId]: normalizeZoneThermalState(baseline, updated)
+        };
+      });
+    } catch (err: any) {
+      setZoneError(err?.message || 'Failed to advance 2R-2C thermal step.');
     } finally {
       setIsAdvancing(false);
     }
@@ -189,10 +197,12 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
 
   // Run 24h pre-cooling simulation
   const handleOpenPrecooling = async () => {
+    const targetZoneId = zonesStateMap[selectedZoneId] ? selectedZoneId : activeFacility.primaryZoneId;
     setIsPrecoolingOpen(true);
     setIsPrecoolLoading(true);
+    setZoneError(null);
     try {
-      const res = await simulateZonePrecooling(activeFacility.primaryZoneId, {
+      const res = await simulateZonePrecooling(targetZoneId, {
         targetPrecoolTempC: 22.0,
         precoolStartHour: 2,
         precoolEndHour: 6,
@@ -200,8 +210,8 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
         peakEndHour: 22
       });
       setPrecoolResult(res);
-    } catch (err) {
-      console.error('Failed to simulate pre-cooling:', err);
+    } catch (err: any) {
+      setZoneError(err?.message || 'Failed to execute 24h pre-cooling simulation.');
     } finally {
       setIsPrecoolLoading(false);
     }
@@ -315,6 +325,42 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
           </button>
         </div>
       </div>
+
+      {zoneError && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            padding: '10px 14px',
+            marginBottom: '12px',
+            borderRadius: '8px',
+            background: 'rgba(248, 81, 73, 0.1)',
+            border: '1px solid rgba(248, 81, 73, 0.35)',
+            color: 'var(--color-danger, #F85149)',
+            fontSize: '12px',
+            fontWeight: 500
+          }}
+        >
+          <span>{zoneError}</span>
+          <button
+            type="button"
+            onClick={() => setZoneError(null)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: 600
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Main Grid: Left Floorplate Heatmap SVG, Right Telemetry & 2R-2C Inspection Card */}
       <div className="thermal-body-grid">

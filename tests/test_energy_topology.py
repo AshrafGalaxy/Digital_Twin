@@ -397,6 +397,30 @@ def test_api_tick_rejects_anonymous_request_with_401():
     assert res.status_code == 401
 
 
+def test_api_trigger_telemetry_tick_custom_step_seconds():
+    """
+    Verifies BUG-78 (#117): POST /api/v1/energy/telemetry/tick accepts custom
+    step_seconds (e.g. +60s manual advance), advances simulation clock offset,
+    and rejects out-of-range steps with HTTP 422.
+    """
+    before_offset = energy_topology_service._sim_clock_offset_sec
+    res = client.post(
+        "/api/v1/energy/telemetry/tick?step_seconds=60",
+        headers=_auth_header(),
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert isinstance(data, list)
+    assert len(data) == 10
+    assert energy_topology_service._sim_clock_offset_sec >= before_offset + 55.0
+
+    bad_res = client.post(
+        "/api/v1/energy/telemetry/tick?step_seconds=5000",
+        headers=_auth_header(),
+    )
+    assert bad_res.status_code == 422
+
+
 def test_calculate_3phase_unbalance_deterministic_nema_rates():
     """
     Verifies BUG-22 (#45): calculate_3phase_unbalance produces strictly deterministic

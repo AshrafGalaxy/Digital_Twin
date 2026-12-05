@@ -1013,14 +1013,27 @@ export async function fetchEnergyHistory(assetId: string, limit: number = 40): P
   }
 }
 
-export async function triggerEnergyTick(): Promise<any[]> {
-  const res = await resilientFetch(`${API_BASE}/energy/telemetry/tick`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to trigger energy telemetry tick');
+export async function triggerEnergyTick(stepSeconds: number = 5): Promise<any[]> {
+  const clampedStep = Math.max(1, Math.min(3600, Math.round(stepSeconds)));
+  const res = await resilientFetch(
+    `${API_BASE}/energy/telemetry/tick?step_seconds=${encodeURIComponent(clampedStep)}`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders()
+    }
+  );
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(errBody.detail || 'Operational officer authentication required to advance energy simulation.');
+    }
+    throw new Error(errBody.detail || `Failed to trigger energy telemetry tick (${res.status})`);
+  }
   return res.json();
 }
 
-export async function advanceEnergyTelemetry(_stepSeconds: number = 60): Promise<any[]> {
-  return triggerEnergyTick();
+export async function advanceEnergyTelemetry(stepSeconds: number = 60): Promise<any[]> {
+  return triggerEnergyTick(stepSeconds);
 }
 
 export interface FeederThermalMargin {
@@ -1323,6 +1336,85 @@ export async function fetchZoneThermalState(zoneId: string): Promise<BuildingZon
   return res.json();
 }
 
+export interface ThermalSimulationStepPayload {
+  zoneId: string;
+  zoneName?: string;
+  observedAt?: string;
+  tempIndoorC?: number;
+  tempEnvelopeC?: number;
+  tempAmbientC?: number;
+  occupantCount?: number;
+  occupancyDensityPaxSqm?: number;
+  co2Ppm?: number;
+  internalHeatGainKw?: number;
+  coolingDemandKwTh?: number;
+  chillerElectricalKw?: number;
+  hvacMode?: string;
+  targetSetpointC?: number;
+  ashrae55Compliant?: boolean;
+  comfortDeviationC?: number;
+  sourceMode?: string;
+}
+
+export function normalizeZoneThermalState(
+  baseline: BuildingZoneThermalState,
+  raw: Partial<BuildingZoneThermalState> & ThermalSimulationStepPayload
+): BuildingZoneThermalState {
+  return {
+    ...baseline,
+    zoneId: raw.zoneId || baseline.zoneId,
+    buildingId: raw.buildingId ?? baseline.buildingId,
+    zoneName: raw.zoneName ?? baseline.zoneName,
+    floorNumber: typeof raw.floorNumber === 'number' ? raw.floorNumber : baseline.floorNumber,
+    floorAreaSqm: typeof raw.floorAreaSqm === 'number' ? raw.floorAreaSqm : baseline.floorAreaSqm,
+    thermalCapacitanceCin:
+      typeof raw.thermalCapacitanceCin === 'number' ? raw.thermalCapacitanceCin : baseline.thermalCapacitanceCin,
+    thermalCapacitanceCenv:
+      typeof raw.thermalCapacitanceCenv === 'number' ? raw.thermalCapacitanceCenv : baseline.thermalCapacitanceCenv,
+    thermalResistanceR1:
+      typeof raw.thermalResistanceR1 === 'number' ? raw.thermalResistanceR1 : baseline.thermalResistanceR1,
+    thermalResistanceR2:
+      typeof raw.thermalResistanceR2 === 'number' ? raw.thermalResistanceR2 : baseline.thermalResistanceR2,
+    chillerCoolingCop:
+      typeof raw.chillerCoolingCop === 'number' ? raw.chillerCoolingCop : baseline.chillerCoolingCop,
+    nominalSetpointC:
+      typeof raw.nominalSetpointC === 'number'
+        ? raw.nominalSetpointC
+        : typeof raw.targetSetpointC === 'number'
+        ? raw.targetSetpointC
+        : baseline.nominalSetpointC,
+    observedAt: raw.observedAt ?? baseline.observedAt,
+    occupantCount: typeof raw.occupantCount === 'number' ? raw.occupantCount : baseline.occupantCount,
+    co2Ppm: typeof raw.co2Ppm === 'number' ? raw.co2Ppm : baseline.co2Ppm,
+    occupancyDensityPaxSqm:
+      typeof raw.occupancyDensityPaxSqm === 'number' ? raw.occupancyDensityPaxSqm : baseline.occupancyDensityPaxSqm,
+    hvacMode: raw.hvacMode ?? baseline.hvacMode,
+    currentTempC:
+      typeof raw.currentTempC === 'number'
+        ? raw.currentTempC
+        : typeof raw.tempIndoorC === 'number'
+        ? raw.tempIndoorC
+        : baseline.currentTempC,
+    envelopeTempC:
+      typeof raw.envelopeTempC === 'number'
+        ? raw.envelopeTempC
+        : typeof raw.tempEnvelopeC === 'number'
+        ? raw.tempEnvelopeC
+        : baseline.envelopeTempC,
+    coolingKwTh:
+      typeof raw.coolingKwTh === 'number'
+        ? raw.coolingKwTh
+        : typeof raw.coolingDemandKwTh === 'number'
+        ? raw.coolingDemandKwTh
+        : baseline.coolingKwTh,
+    chillerElectricalKw:
+      typeof raw.chillerElectricalKw === 'number' ? raw.chillerElectricalKw : baseline.chillerElectricalKw,
+    ashrae55Compliant:
+      typeof raw.ashrae55Compliant === 'boolean' ? raw.ashrae55Compliant : baseline.ashrae55Compliant,
+    sourceMode: raw.sourceMode ?? baseline.sourceMode,
+  };
+}
+
 export async function stepZoneSimulation(
   zoneId: string,
   payload: {
@@ -1333,13 +1425,16 @@ export async function stepZoneSimulation(
     plugKw?: number;
     enableDynamicSetback?: boolean;
   } = {}
-): Promise<BuildingZoneThermalState> {
+): Promise<BuildingZoneThermalState | (Partial<BuildingZoneThermalState> & ThermalSimulationStepPayload)> {
   const res = await fetch(`${API_BASE}/energy/zones/${encodeURIComponent(zoneId)}/step`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders(),
     body: JSON.stringify(payload)
   });
-  if (!res.ok) throw new Error(`Failed to advance thermal simulation for zone ${zoneId}`);
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.detail || `Failed to advance thermal simulation for zone ${zoneId}`);
+  }
   return res.json();
 }
 
@@ -1358,7 +1453,7 @@ export async function simulateZonePrecooling(
 ): Promise<PrecoolingSimulationResult> {
   const res = await fetch(`${API_BASE}/energy/zones/${encodeURIComponent(zoneId)}/simulate-precooling`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders(),
     body: JSON.stringify(payload)
   });
   if (!res.ok) throw new Error(`Failed to simulate pre-cooling strategy for zone ${zoneId}`);

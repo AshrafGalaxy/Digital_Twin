@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
   Zap,
@@ -23,7 +23,7 @@ import {
   AuthorizeEnergyAdvisoryPayload,
   EnergyAdvisoryStatus
 } from '../../types/twin';
-import { authorizeEnergyAdvisory, loginMunicipalUser } from '../../services/api';
+import { authorizeEnergyAdvisory, fetchEnergyDispatchTicket, loginMunicipalUser } from '../../services/api';
 
 interface DemandResponseDossierModalProps {
   advisory: EnergyAdvisoryDossier;
@@ -56,10 +56,34 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [issuedTicket, setIssuedTicket] = useState<EnergyDispatchWorkOrder | null>(null);
+  const [ticketLoading, setTicketLoading] = useState<boolean>(false);
+  const [ticketError, setTicketError] = useState<string | null>(null);
   const [copiedHash, setCopiedHash] = useState<boolean>(false);
   const [payloadTab, setPayloadTab] = useState<'OPENADR' | 'MODBUS'>('OPENADR');
 
-  const isAlreadyAuthorized = advisory.status === 'AUTHORIZED' || Boolean(issuedTicket);
+  const isResolvedStatus =
+    advisory.status === 'AUTHORIZED' ||
+    advisory.status === 'REJECTED' ||
+    Boolean(issuedTicket);
+
+  const loadDispatchTicket = useCallback(async () => {
+    if (!advisory.advisoryId || issuedTicket) return;
+    if (advisory.status !== 'AUTHORIZED' && !advisory.dispatchOrderId) return;
+    setTicketLoading(true);
+    setTicketError(null);
+    try {
+      const ticket = await fetchEnergyDispatchTicket(advisory.advisoryId);
+      setIssuedTicket(ticket);
+    } catch (err: any) {
+      setTicketError(err?.message || `Dispatch ticket unavailable for advisory ${advisory.advisoryId}.`);
+    } finally {
+      setTicketLoading(false);
+    }
+  }, [advisory.advisoryId, advisory.status, advisory.dispatchOrderId, issuedTicket]);
+
+  useEffect(() => {
+    void loadDispatchTicket();
+  }, [loadDispatchTicket]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,40 +169,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
     window.print();
   };
 
-  const activeTicket = issuedTicket || (advisory.dispatchOrderId && advisory.auditHash ? {
-    dispatchOrderId: advisory.dispatchOrderId,
-    advisoryId: advisory.advisoryId,
-    facilityId: advisory.facilityId,
-    facilityName: advisory.facilityName,
-    authorizedBy: advisory.authorizedBy || primaryOfficerName,
-    badgeId: advisory.badgeId || primaryBadgeId,
-    shiftId: advisory.shiftId || shiftId,
-    issuedAt: advisory.generatedAt,
-    decision: advisory.status,
-    schedule: advisory.schedule,
-    safetyChecks: advisory.safetyChecks,
-    projectedSavingsInr: advisory.projectedSavingsInr,
-    peakReductionKw: advisory.peakReductionKw,
-    avoidedCarbonKg: advisory.avoidedCarbonKg,
-    tamperEvidentHash: advisory.auditHash,
-    openAdrPayload: {
-      eiEvent: {
-        eventDescriptor: { eventID: advisory.dispatchOrderId, priority: 1 },
-        eiTarget: { targetID: advisory.facilityId, resourceID: 'BESS-PHOENIX-01' }
-      }
-    },
-    modbusRegisters: {
-      "40001_bess_power_setpoint_kw": 450,
-      "40002_bess_inverter_mode": 2,
-      "40003_hvac_temperature_offset_tenths_c": 10,
-      "40004_interlock_status_flags":
-        (advisory.safetyChecks.voltageCompliant ? 1 : 0) +
-        (advisory.safetyChecks.rampRateCompliant ? 2 : 0) +
-        (advisory.safetyChecks.socBounded ? 4 : 0) +
-        (advisory.safetyChecks.comfortPreserved ? 8 : 0)
-    },
-    governanceDisclaimer: advisory.governanceNotice
-  } as EnergyDispatchWorkOrder : null);
+  const activeTicket = issuedTicket;
 
   return (
     <div className="modal-backdrop" style={{
@@ -226,7 +217,13 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
             </div>
             <div>
               <h2 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--color-text, #F0F6FC)' }}>
-                {activeTicket ? 'Demand-Response Dispatch Ticket Issued' : 'Demand-Response Advisory Decision Dossier'}
+                {activeTicket
+                  ? activeTicket.decision === 'REJECTED'
+                    ? 'Demand-Response Proposal Rejected'
+                    : 'Demand-Response Dispatch Ticket Issued'
+                  : advisory.status === 'REJECTED'
+                  ? 'Demand-Response Proposal Rejected'
+                  : 'Demand-Response Advisory Decision Dossier'}
               </h2>
               <span style={{ fontSize: '11px', color: 'var(--color-text-secondary, #C9D1D9)', fontFamily: 'var(--font-mono)' }}>
                 {advisory.advisoryId} : {advisory.facilityName}
@@ -528,7 +525,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
           </div>
 
           {/* Dual-Key Operator Authorization Workflow */}
-          {!isAlreadyAuthorized ? (
+          {!isResolvedStatus ? (
             <form onSubmit={handleSubmit} style={{
               background: 'rgba(255, 255, 255, 0.02)',
               border: '1px solid var(--color-border, #16171B)',
@@ -822,27 +819,30 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => setDecision('REJECTED')}
+                  aria-pressed={decision === 'REJECTED'}
+                  onClick={() => setDecision(prev => prev === 'REJECTED' ? 'AUTHORIZED' : 'REJECTED')}
                   style={{
-                    background: 'transparent',
-                    border: '1px solid var(--color-border, #16171B)',
+                    background: decision === 'REJECTED' ? 'rgba(248, 81, 73, 0.16)' : 'transparent',
+                    border: '1px solid',
+                    borderColor: decision === 'REJECTED' ? 'rgba(248, 81, 73, 0.5)' : 'var(--color-border, #16171B)',
                     borderRadius: '6px',
                     padding: '8px 14px',
                     fontSize: '12px',
-                    color: 'var(--color-text-secondary, #C9D1D9)',
+                    fontWeight: decision === 'REJECTED' ? 600 : 400,
+                    color: decision === 'REJECTED' ? 'var(--color-danger, #F85149)' : 'var(--color-text-secondary, #C9D1D9)',
                     cursor: 'pointer'
                   }}
                 >
-                  Dismiss Proposal
+                  {decision === 'REJECTED' ? 'Dismissal Selected (Undo)' : 'Dismiss Proposal'}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   style={{
-                    background: 'var(--color-primary, #2F81F7)',
+                    background: decision === 'REJECTED' ? 'var(--color-danger, #DA3633)' : 'var(--color-primary, #2F81F7)',
                     border: 'none',
                     borderRadius: '6px',
                     padding: '8px 18px',
@@ -857,10 +857,56 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                   }}
                 >
                   <ShieldCheck size={16} />
-                  <span>{submitting ? 'Generating Audit Ticket...' : 'Authorize Municipal Energy Dispatch Ticket'}</span>
+                  <span>
+                    {decision === 'REJECTED'
+                      ? (submitting ? 'Recording Rejection...' : 'Record Advisory Rejection')
+                      : (submitting ? 'Generating Audit Ticket...' : 'Authorize Municipal Energy Dispatch Ticket')}
+                  </span>
                 </button>
               </div>
             </form>
+          ) : ticketLoading ? (
+            <div style={{
+              background: 'rgba(255, 255, 255, 0.02)',
+              border: '1px solid var(--color-border, #16171B)',
+              borderRadius: '8px',
+              padding: '16px',
+              fontSize: '12px',
+              color: 'var(--color-text-secondary, #C9D1D9)'
+            }}>
+              Retrieving verified OpenADR 2.0b and Modbus dispatch ticket from audit registry...
+            </div>
+          ) : ticketError ? (
+            <div role="alert" style={{
+              background: 'rgba(248, 81, 73, 0.08)',
+              border: '1px solid rgba(248, 81, 73, 0.3)',
+              borderRadius: '8px',
+              padding: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              fontSize: '12px',
+              color: 'var(--color-danger, #F85149)'
+            }}>
+              <span>{ticketError}</span>
+              <button
+                type="button"
+                onClick={() => void loadDispatchTicket()}
+                style={{
+                  background: 'transparent',
+                  border: '1px solid currentColor',
+                  borderRadius: '6px',
+                  padding: '6px 10px',
+                  color: 'inherit',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Retry
+              </button>
+            </div>
           ) : activeTicket ? (
             /* Issued Dispatch Work Order / Audit Trail Card */
             <div style={{
@@ -1009,6 +1055,21 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
               }}>
                 {JSON.stringify(payloadTab === 'OPENADR' ? activeTicket.openAdrPayload : activeTicket.modbusRegisters, null, 2)}
               </pre>
+            </div>
+          ) : advisory.status === 'REJECTED' ? (
+            <div
+              role="status"
+              style={{
+                background: 'rgba(248, 81, 73, 0.08)',
+                border: '1px solid rgba(248, 81, 73, 0.35)',
+                borderRadius: '8px',
+                padding: '14px 16px',
+                color: 'var(--color-text-secondary, #C9D1D9)',
+                fontSize: '12px',
+                lineHeight: 1.5
+              }}
+            >
+              Proposal rejected in governance audit log. No downstream OpenADR 2.0b event or Modbus dispatch ticket was generated, and grid equipment remains unactuated.
             </div>
           ) : null}
         </div>

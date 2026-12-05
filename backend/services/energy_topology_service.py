@@ -89,6 +89,7 @@ class EnergyTopologyService:
         self._bess_soc_pct: float = 78.5
         self._ev_active_plugs: int = 6
         self._last_tick_time: datetime = datetime.now(timezone.utc)
+        self._sim_clock_offset_sec: float = 0.0
 
     def get_local_civil_datetime(
         self,
@@ -708,9 +709,11 @@ class EnergyTopologyService:
         now_utc: datetime,
         grid_freq: float,
         obs_val: Any,
+        step_seconds: float = 5.0,
     ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
         """Builds physics readings and batch parameter dicts off the asyncio event loop."""
         decimal_hour = self.get_local_decimal_hour(now_utc)
+        dt_sec = max(1.0, min(3600.0, float(step_seconds)))
 
         if db_nodes:
             endpoint_readings: Dict[str, Dict[str, Any]] = {}
@@ -759,7 +762,7 @@ class EnergyTopologyService:
                         (ep["p"] for ep in endpoint_readings.values() if "irradianceWm2" in ep.get("metrics", {})),
                         600.0,
                     )
-                    bess = self.simulate_bess_dynamics(solar_p, decimal_hour, 5.0, now=now_utc)
+                    bess = self.simulate_bess_dynamics(solar_p, decimal_hour, dt_sec, now=now_utc)
                     endpoint_readings[nid] = {
                         "id": nid,
                         "p": bess["activePowerKw"],
@@ -840,7 +843,7 @@ class EnergyTopologyService:
         else:
             solar_data = self.simulate_diurnal_solar_kw(1200.0, now_utc)
             bld_phoenix = self.simulate_building_load_kw(2500.0, "COMMERCIAL_RETAIL", now_utc)
-            bess_data = self.simulate_bess_dynamics(solar_data["activePowerKw"], decimal_hour, 5.0, now=now_utc)
+            bess_data = self.simulate_bess_dynamics(solar_data["activePowerKw"], decimal_hour, dt_sec, now=now_utc)
             bld_solitaire = self.simulate_building_load_kw(3000.0, "COMMERCIAL_OFFICE", now_utc)
             ev_data = self.simulate_ev_hub_dynamics(decimal_hour, 12, 60.0, now=now_utc)
             bld_hyatt = self.simulate_building_load_kw(1600.0, "HOSPITALITY", now_utc)
@@ -941,6 +944,7 @@ class EnergyTopologyService:
         self,
         session: Optional[AsyncSession] = None,
         commit: bool = True,
+        step_seconds: float = 5.0,
     ) -> List[Dict[str, Any]]:
         """
         Generates a fresh real-time telemetry tick across all canonical microgrid assets,
@@ -951,7 +955,12 @@ class EnergyTopologyService:
             session = AsyncSessionLocal()
             close_session = True
 
+        dt_sec = max(1.0, min(3600.0, float(step_seconds)))
         now_utc = datetime.now(timezone.utc)
+        with self._lock:
+            if dt_sec > 5.0:
+                self._sim_clock_offset_sec += dt_sec
+            sim_now = now_utc + timedelta(seconds=self._sim_clock_offset_sec)
         is_pg = get_active_backend() == "postgresql"
         grid_freq = round(50.0 + random.uniform(-0.06, 0.06), 2)
         obs_val = now_utc if is_pg else now_utc.isoformat()
@@ -1002,9 +1011,10 @@ class EnergyTopologyService:
             telemetry_rows, state_rows, generated_records = await asyncio.to_thread(
                 self._compute_asset_telemetry_batch,
                 db_nodes=db_nodes,
-                now_utc=now_utc,
+                now_utc=sim_now,
                 grid_freq=grid_freq,
                 obs_val=obs_val,
+                step_seconds=dt_sec,
             )
 
             if telemetry_rows:

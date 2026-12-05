@@ -152,16 +152,20 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   // Demand Response Advisory State
   const [selectedAdvisory, setSelectedAdvisory] = useState<EnergyAdvisoryDossier | null>(null);
   const [showDossierModal, setShowDossierModal] = useState<boolean>(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handleOpenDemandResponse = useCallback(async () => {
     try {
+      setActionError(null);
       const list = await fetchEnergyAdvisories();
       if (list && list.length > 0) {
         setSelectedAdvisory(list[0]);
         setShowDossierModal(true);
+      } else {
+        setActionError('No active demand-response advisory dossiers found for this corridor.');
       }
-    } catch (err) {
-      console.error('Failed to load energy demand response advisory', err);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to load energy demand-response advisory dossiers.');
     }
   }, []);
 
@@ -264,11 +268,13 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
     const interval = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
+        setActionError(null);
         await advanceEnergyTelemetry(60);
         await loadNetworkData();
         setRefreshTick((t) => t + 1);
-      } catch {
-        // Silently handle
+      } catch (err: any) {
+        setAutoAdvance(false);
+        setActionError(err?.message || 'Auto-advance stopped due to telemetry tick error.');
       }
     }, 10000);
     return () => clearInterval(interval);
@@ -277,12 +283,13 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   // Manual Step Advance Handler
   const handleAdvanceStep = async () => {
     setIsAdvancing(true);
+    setActionError(null);
     try {
       await advanceEnergyTelemetry(60);
       await loadNetworkData();
       setRefreshTick((t) => t + 1);
-    } catch {
-      // Resilient
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to advance microgrid telemetry simulation.');
     } finally {
       setIsAdvancing(false);
     }
@@ -585,6 +592,41 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            background: 'rgba(248, 81, 73, 0.1)',
+            border: '1px solid rgba(248, 81, 73, 0.35)',
+            color: 'var(--color-danger, #F85149)',
+            fontSize: '12px',
+            fontWeight: 500
+          }}
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: 600
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Sub-Navigation Switcher */}
       <div className="energy-subnav-bar">

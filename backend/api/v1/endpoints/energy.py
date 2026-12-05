@@ -260,6 +260,7 @@ async def get_asset_telemetry_history(
 
 @router.post("/telemetry/tick", response_model=List[Dict[str, Any]])
 async def trigger_telemetry_tick(
+    step_seconds: float = Query(5.0, ge=1.0, le=3600.0, description="Simulated time step in seconds"),
     session: AsyncSession = Depends(get_db),
     _officer: Dict[str, Any] = Depends(require_operational_officer)
 ):
@@ -268,7 +269,10 @@ async def trigger_telemetry_tick(
     Requires operational officer credentials (TASK-10 / BUG-22).
     """
     try:
-        records = await energy_topology_service.generate_telemetry_tick(session=session)
+        records = await energy_topology_service.generate_telemetry_tick(
+            session=session,
+            step_seconds=step_seconds,
+        )
         return records
     except Exception as e:
         logger.error("Manual energy telemetry tick failed: %s", e)
