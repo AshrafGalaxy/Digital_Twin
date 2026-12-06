@@ -840,33 +840,7 @@ class BuildingThermalService:
             rows = res.fetchall()
 
             if not rows:
-                # Fallback to in-memory canonical defaults
-                results = []
-                for zone in self._default_zones.values():
-                    results.append({
-                        "zoneId": zone.zone_id,
-                        "buildingId": zone.building_id,
-                        "zoneName": zone.zone_name,
-                        "floorNumber": zone.floor_number,
-                        "floorAreaSqm": zone.floor_area_sqm,
-                        "thermalCapacitanceCin": zone.thermal_capacitance_cin,
-                        "thermalCapacitanceCenv": zone.thermal_capacitance_cenv,
-                        "thermalResistanceR1": zone.thermal_resistance_r1,
-                        "thermalResistanceR2": zone.thermal_resistance_r2,
-                        "chillerCoolingCop": zone.chiller_cooling_cop,
-                        "nominalSetpointC": zone.nominal_setpoint_c,
-                        "currentTempC": 24.2,
-                        "envelopeTempC": 24.5,
-                        "occupantCount": 200,
-                        "occupancyDensityPaxSqm": 0.044,
-                        "co2Ppm": 620.0,
-                        "hvacMode": "DYNAMIC_SETBACK",
-                        "coolingKwTh": 120.0,
-                        "chillerElectricalKw": 28.57,
-                        "ashrae55Compliant": True,
-                        "sourceMode": "SIMULATION",
-                    })
-                return results
+                return []
 
             results = []
             for r in rows:

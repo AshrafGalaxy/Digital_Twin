@@ -35,17 +35,6 @@ interface FacilityConfig {
   floorLabel: string;
   category: string;
   totalAreaSqm: number;
-  subZones: Array<{
-    id: string;
-    name: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    isPrimary: boolean;
-    areaSqm: number;
-    nominalOccupants: number;
-  }>;
 }
 
 const FACILITIES: FacilityConfig[] = [
@@ -55,14 +44,7 @@ const FACILITIES: FacilityConfig[] = [
     name: 'Phoenix Marketcity Concourse',
     floorLabel: 'Ground Floor Level 1',
     category: 'Commercial Retail',
-    totalAreaSqm: 12500,
-    subZones: [
-      { id: 'ZONE-PHOENIX-RETAIL-01', name: 'Retail Concourse (Main)', x: 40, y: 40, width: 340, height: 260, isPrimary: true, areaSqm: 6500, nominalOccupants: 450 },
-      { id: 'ZONE-PHOENIX-NORTH-WING', name: 'North Fashion Arcade', x: 410, y: 40, width: 230, height: 160, isPrimary: false, areaSqm: 2200, nominalOccupants: 110 },
-      { id: 'ZONE-PHOENIX-SOUTH-WING', name: 'South Department Wing', x: 410, y: 220, width: 230, height: 180, isPrimary: false, areaSqm: 2400, nominalOccupants: 140 },
-      { id: 'ZONE-PHOENIX-ATRIUM', name: 'Central Sky Atrium', x: 660, y: 40, width: 200, height: 160, isPrimary: false, areaSqm: 1400, nominalOccupants: 80 },
-      { id: 'ZONE-PHOENIX-FOOD-COURT', name: 'Gourmet Food Plaza', x: 660, y: 220, width: 200, height: 180, isPrimary: false, areaSqm: 1800, nominalOccupants: 190 }
-    ]
+    totalAreaSqm: 12500
   },
   {
     facilityId: 'urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-01',
@@ -70,14 +52,7 @@ const FACILITIES: FacilityConfig[] = [
     name: 'Solitaire Business Tech Hub',
     floorLabel: 'Corporate Office Level 4',
     category: 'Commercial Enterprise',
-    totalAreaSqm: 4500,
-    subZones: [
-      { id: 'ZONE-SOLITAIRE-OFFICE-01', name: 'Open Workspace (Main)', x: 40, y: 40, width: 360, height: 280, isPrimary: true, areaSqm: 2500, nominalOccupants: 320 },
-      { id: 'ZONE-SOLITAIRE-CONF', name: 'Conference & Boardrooms', x: 430, y: 40, width: 220, height: 170, isPrimary: false, areaSqm: 800, nominalOccupants: 45 },
-      { id: 'ZONE-SOLITAIRE-LABS', name: 'Software Engineering Lab', x: 430, y: 230, width: 220, height: 170, isPrimary: false, areaSqm: 900, nominalOccupants: 85 },
-      { id: 'ZONE-SOLITAIRE-SERVER', name: 'Telecom Server Room', x: 670, y: 40, width: 190, height: 170, isPrimary: false, areaSqm: 300, nominalOccupants: 2 },
-      { id: 'ZONE-SOLITAIRE-CAFE', name: 'Executive Lounge & Pantry', x: 670, y: 230, width: 190, height: 170, isPrimary: false, areaSqm: 500, nominalOccupants: 30 }
-    ]
+    totalAreaSqm: 4500
   },
   {
     facilityId: 'urn:ngsi-ld:Building:PUNE:BLD-HYATT-01',
@@ -85,14 +60,7 @@ const FACILITIES: FacilityConfig[] = [
     name: 'Hyatt Regency Convention Center',
     floorLabel: 'Grand Ballroom Level 2',
     category: 'Commercial Hospitality',
-    totalAreaSqm: 2800,
-    subZones: [
-      { id: 'ZONE-HYATT-BALLROOM-01', name: 'Grand Ballroom (Main)', x: 40, y: 40, width: 380, height: 280, isPrimary: true, areaSqm: 1600, nominalOccupants: 120 },
-      { id: 'ZONE-HYATT-FOYER', name: 'Prefunction Reception Foyer', x: 450, y: 40, width: 220, height: 170, isPrimary: false, areaSqm: 600, nominalOccupants: 40 },
-      { id: 'ZONE-HYATT-BANQUET', name: 'Banquet Catering Hall', x: 450, y: 230, width: 220, height: 170, isPrimary: false, areaSqm: 400, nominalOccupants: 25 },
-      { id: 'ZONE-HYATT-VIP', name: 'VIP Presidential Suite', x: 690, y: 40, width: 170, height: 170, isPrimary: false, areaSqm: 200, nominalOccupants: 8 },
-      { id: 'ZONE-HYATT-SALON', name: 'Breakout Salon Studio', x: 690, y: 230, width: 170, height: 170, isPrimary: false, areaSqm: 300, nominalOccupants: 15 }
-    ]
+    totalAreaSqm: 2800
   }
 ];
 
@@ -124,7 +92,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
       }
       setZonesStateMap(map);
     } catch (err: any) {
-      setZoneError(err?.message || 'Unable to load thermal zone telemetry; displaying baseline model parameters.');
+      setZoneError(err?.message || 'Unable to load thermal zone telemetry.');
     } finally {
       setIsLoading(false);
     }
@@ -139,40 +107,28 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
     setSelectedZoneId(activeFacility.primaryZoneId);
   }, [activeFacility]);
 
-  // Get active selected zone state (or derived fallback)
-  const activeZoneState: BuildingZoneThermalState = useMemo(() => {
+  // Real instrumented DB zones matching active facility (never fabricate synthetic sub-zones)
+  const facilityZones = useMemo(() => {
+    const matched = Object.values(zonesStateMap).filter(
+      (z) => z.buildingId === activeFacility.facilityId || z.zoneId === activeFacility.primaryZoneId
+    );
+    return matched;
+  }, [zonesStateMap, activeFacility]);
+
+  const activeZoneState: BuildingZoneThermalState | null = useMemo(() => {
     if (zonesStateMap[selectedZoneId]) {
       return zonesStateMap[selectedZoneId];
     }
-    // Fallback baseline state
-    return {
-      zoneId: selectedZoneId,
-      buildingId: activeFacility.facilityId,
-      zoneName: activeFacility.name,
-      floorNumber: 1,
-      floorAreaSqm: activeFacility.totalAreaSqm,
-      thermalCapacitanceCin: 150000.0,
-      thermalCapacitanceCenv: 850000.0,
-      thermalResistanceR1: 0.008,
-      thermalResistanceR2: 0.003,
-      chillerCoolingCop: 4.2,
-      nominalSetpointC: 24.0,
-      occupantCount: 350,
-      co2Ppm: 650.0,
-      occupancyDensityPaxSqm: 0.045,
-      hvacMode: 'DYNAMIC_SETBACK',
-      currentTempC: 24.8,
-      envelopeTempC: 25.1,
-      coolingKwTh: 180.0,
-      chillerElectricalKw: 42.86,
-      ashrae55Compliant: true,
-      sourceMode: sourceMode
-    };
-  }, [zonesStateMap, selectedZoneId, activeFacility, sourceMode]);
+    return facilityZones[0] || null;
+  }, [zonesStateMap, selectedZoneId, facilityZones]);
 
   // Advance simulation step by 15m (normalizes backend ThermalState into BuildingZoneThermalState)
   const handleAdvanceStep = async () => {
-    const targetZoneId = zonesStateMap[selectedZoneId] ? selectedZoneId : activeFacility.primaryZoneId;
+    if (!activeZoneState) {
+      setZoneError('No instrumented thermal zone state is loaded for stepping.');
+      return;
+    }
+    const targetZoneId = activeZoneState.zoneId;
     setIsAdvancing(true);
     setZoneError(null);
     try {
@@ -197,7 +153,11 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
 
   // Run 24h pre-cooling simulation
   const handleOpenPrecooling = async () => {
-    const targetZoneId = zonesStateMap[selectedZoneId] ? selectedZoneId : activeFacility.primaryZoneId;
+    if (!activeZoneState) {
+      setZoneError('No instrumented thermal zone state is loaded for pre-cooling simulation.');
+      return;
+    }
+    const targetZoneId = activeZoneState.zoneId;
     setIsPrecoolingOpen(true);
     setIsPrecoolLoading(true);
     setZoneError(null);
@@ -228,32 +188,6 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
     } else {
       return { fill: 'rgba(239, 68, 68, 0.30)', stroke: '#EF4444', label: 'Comfort Violation' };
     }
-  };
-
-  // Helper: Get state for sub-zone (either from API or simulated sub-fraction)
-  const getSubZoneMetrics = (subId: string, isPrimary: boolean, nominalOcc: number, area: number) => {
-    if (isPrimary && zonesStateMap[subId]) {
-      const s = zonesStateMap[subId];
-      return {
-        tempC: s.currentTempC,
-        occupants: s.occupantCount,
-        density: s.occupancyDensityPaxSqm,
-        co2: s.co2Ppm,
-        mode: s.hvacMode,
-        compliant: s.ashrae55Compliant
-      };
-    }
-    // Sub-zone approximation linked to primary zone state
-    const baseTemp = activeZoneState.currentTempC;
-    // slight variation across floorplate
-    const offset = (subId.charCodeAt(subId.length - 1) % 5 - 2) * 0.25;
-    const tempC = Math.round((baseTemp + offset) * 10) / 10;
-    const density = Math.round((nominalOcc / area) * 1000) / 1000;
-    const co2 = Math.round(420 + Math.min(900, nominalOcc * 2.2));
-    const mode = density < 0.10 ? 'DYNAMIC_SETBACK' : 'COMFORT';
-    const compliant = tempC >= 23.0 && tempC <= 25.0;
-
-    return { tempC, occupants: nominalOcc, density, co2, mode, compliant };
   };
 
   return (
@@ -408,132 +342,194 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
               <line x1="400" y1="20" x2="400" y2="420" stroke="var(--color-border)" strokeWidth="1" strokeDasharray="3 3" />
               <line x1="650" y1="20" x2="650" y2="420" stroke="var(--color-border)" strokeWidth="1" strokeDasharray="3 3" />
 
-              {/* Sub-Zone Polygons */}
-              {activeFacility.subZones.map((sub) => {
-                const metrics = getSubZoneMetrics(sub.id, sub.isPrimary, sub.nominalOccupants, sub.areaSqm);
-                const colorConfig = getZoneFillColor(metrics.tempC);
-                const isSelected = selectedZoneId === sub.id;
-                const isHovered = hoveredZoneId === sub.id;
-                const isSetback = metrics.mode === 'DYNAMIC_SETBACK';
-                const shortName =
-                  sub.width <= 190 && sub.name.length > 22
-                    ? `${sub.name.slice(0, 20)}...`
-                    : sub.name;
-
-                return (
-                  <g
-                    key={sub.id}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => setSelectedZoneId(sub.id)}
-                    onMouseEnter={() => setHoveredZoneId(sub.id)}
-                    onMouseLeave={() => setHoveredZoneId(null)}
+              {/* Instrumented DB Thermal Zones (zero fabricated sub-zones) */}
+              {facilityZones.length === 0 ? (
+                <g>
+                  <rect
+                    x="40"
+                    y="40"
+                    width="820"
+                    height="360"
+                    rx="10"
+                    fill="rgba(148, 163, 184, 0.06)"
+                    stroke="var(--color-border-strong)"
+                    strokeWidth="1.5"
+                    strokeDasharray="6 4"
+                  />
+                  <text
+                    x="450"
+                    y="205"
+                    textAnchor="middle"
+                    fill="var(--color-text)"
+                    fontSize="15"
+                    fontWeight="700"
                   >
-                    {/* Zone Boundary Polygon */}
-                    <rect
-                      x={sub.x}
-                      y={sub.y}
-                      width={sub.width}
-                      height={sub.height}
-                      rx="8"
-                      fill={colorConfig.fill}
-                      stroke={isSelected ? 'var(--color-primary)' : isHovered ? 'var(--color-text-muted)' : colorConfig.stroke}
-                      strokeWidth={isSelected ? 3 : 1.5}
-                    />
+                    Awaiting Instrumented Thermal Zone Telemetry
+                  </text>
+                  <text
+                    x="450"
+                    y="230"
+                    textAnchor="middle"
+                    fill="var(--color-text-muted)"
+                    fontSize="12"
+                    fontFamily="var(--font-mono)"
+                  >
+                    {isLoading
+                      ? 'Querying building_thermal_zones registry...'
+                      : `No persisted zone telemetry loaded for ${activeFacility.primaryZoneId}.`}
+                  </text>
+                </g>
+              ) : (
+                facilityZones.map((zone, zIdx) => {
+                  const cols = Math.min(2, facilityZones.length);
+                  const rowsCount = Math.ceil(facilityZones.length / cols);
+                  const padX = 40;
+                  const padY = 40;
+                  const gap = 24;
+                  const cellW = (820 - gap * (cols - 1)) / cols;
+                  const cellH = (360 - gap * (rowsCount - 1)) / rowsCount;
+                  const colIdx = zIdx % cols;
+                  const rowIdx = Math.floor(zIdx / cols);
+                  const zx = padX + colIdx * (cellW + gap);
+                  const zy = padY + rowIdx * (cellH + gap);
 
-                    {/* Row 1: Zone Name & Floor Area */}
-                    <text
-                      x={sub.x + 14}
-                      y={sub.y + 24}
-                      fill="var(--color-text)"
-                      fontSize="12.5"
-                      fontWeight="700"
+                  const colorConfig = getZoneFillColor(zone.currentTempC);
+                  const isSelected = activeZoneState?.zoneId === zone.zoneId;
+                  const isHovered = hoveredZoneId === zone.zoneId;
+                  const isSetback = zone.hvacMode === 'DYNAMIC_SETBACK';
+
+                  return (
+                    <g
+                      key={zone.zoneId}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setSelectedZoneId(zone.zoneId)}
+                      onMouseEnter={() => setHoveredZoneId(zone.zoneId)}
+                      onMouseLeave={() => setHoveredZoneId(null)}
                     >
-                      {shortName}
-                    </text>
-
-                    <text
-                      x={sub.x + 14}
-                      y={sub.y + 41}
-                      fill="var(--color-text-muted)"
-                      fontSize="11"
-                      fontFamily="var(--font-mono)"
-                    >
-                      {sub.areaSqm.toLocaleString()} m²
-                    </text>
-
-                    {/* Row 2: Indoor Temperature Readout */}
-                    <text
-                      x={sub.x + 14}
-                      y={sub.y + 76}
-                      fill={colorConfig.stroke}
-                      fontSize="24"
-                      fontWeight="700"
-                      fontFamily="var(--font-mono)"
-                    >
-                      {metrics.tempC.toFixed(1)}°C
-                    </text>
-
-                    {/* Row 3: Compact Setback / Comfort Badge */}
-                    <g>
                       <rect
-                        x={sub.x + 14}
-                        y={sub.y + 88}
-                        width={isSetback ? 116 : 102}
-                        height="20"
-                        rx="4"
-                        fill={isSetback ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)'}
-                        stroke={isSetback ? '#F59E0B' : '#10B981'}
-                        strokeWidth="1"
+                        x={zx}
+                        y={zy}
+                        width={cellW}
+                        height={cellH}
+                        rx="10"
+                        fill={colorConfig.fill}
+                        stroke={isSelected ? 'var(--color-primary)' : isHovered ? 'var(--color-text-muted)' : colorConfig.stroke}
+                        strokeWidth={isSelected ? 3 : 1.5}
                       />
+
                       <text
-                        x={sub.x + 21}
-                        y={sub.y + 102}
-                        fill={isSetback ? 'var(--color-warning)' : 'var(--color-success)'}
-                        fontSize="10"
+                        x={zx + 20}
+                        y={zy + 32}
+                        fill="var(--color-text)"
+                        fontSize="15"
+                        fontWeight="700"
+                      >
+                        {zone.zoneName}
+                      </text>
+
+                      <text
+                        x={zx + 20}
+                        y={zy + 52}
+                        fill="var(--color-text-muted)"
+                        fontSize="12"
+                        fontFamily="var(--font-mono)"
+                      >
+                        {zone.zoneId} | Floor {zone.floorNumber} | {zone.floorAreaSqm.toLocaleString()} m²
+                      </text>
+
+                      <text
+                        x={zx + 20}
+                        y={zy + 116}
+                        fill={colorConfig.stroke}
+                        fontSize="24"
                         fontWeight="700"
                         fontFamily="var(--font-mono)"
                       >
-                        {isSetback ? 'SETBACK (+2.5°C)' : 'COMFORT MODE'}
+                        {zone.currentTempC.toFixed(1)}°C
+                      </text>
+
+                      <text
+                        x={zx + 150}
+                        y={zy + 112}
+                        fill="var(--color-text-muted)"
+                        fontSize="12"
+                        fontFamily="var(--font-mono)"
+                      >
+                        Envelope: {zone.envelopeTempC.toFixed(1)}°C | Setpoint: {zone.nominalSetpointC.toFixed(1)}°C
+                      </text>
+
+                      <g>
+                        <rect
+                          x={zx + 20}
+                          y={zy + 140}
+                          width={isSetback ? 150 : 120}
+                          height="24"
+                          rx="4"
+                          fill={isSetback ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)'}
+                          stroke={isSetback ? '#F59E0B' : '#10B981'}
+                          strokeWidth="1"
+                        />
+                        <text
+                          x={zx + 30}
+                          y={zy + 156}
+                          fill={isSetback ? 'var(--color-warning)' : 'var(--color-success)'}
+                          fontSize="11"
+                          fontWeight="700"
+                          fontFamily="var(--font-mono)"
+                        >
+                          {isSetback ? 'SETBACK (+2.5°C)' : zone.hvacMode === 'COMFORT' ? 'COMFORT MODE' : zone.hvacMode}
+                        </text>
+                      </g>
+
+                      {facilityZones.length === 1 && (
+                        <text
+                          x={zx + 20}
+                          y={zy + 198}
+                          fill="var(--color-text-muted)"
+                          fontSize="11.5"
+                          fontFamily="var(--font-mono)"
+                        >
+                          Instrumented 2R-2C Zone (No synthetic sub-zones extrapolated)
+                        </text>
+                      )}
+
+                      <rect
+                        x={zx + 20}
+                        y={zy + cellH - 44}
+                        width="110"
+                        height="26"
+                        rx="4"
+                        fill="var(--color-surface)"
+                        stroke="var(--color-border-strong)"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={zx + 75}
+                        y={zy + cellH - 27}
+                        textAnchor="middle"
+                        fill="var(--color-text)"
+                        fontSize="11.5"
+                        fontWeight="600"
+                        fontFamily="var(--font-mono)"
+                      >
+                        {zone.occupantCount} pax
+                      </text>
+
+                      <text
+                        x={zx + cellW - 20}
+                        y={zy + cellH - 27}
+                        textAnchor="end"
+                        fill={zone.co2Ppm > 1000 ? 'var(--color-danger)' : 'var(--color-text-secondary)'}
+                        fontSize="12"
+                        fontWeight="600"
+                        fontFamily="var(--font-mono)"
+                      >
+                        {zone.co2Ppm.toFixed(0)} ppm CO2
                       </text>
                     </g>
-
-                    {/* Row 4: Occupancy Pill & Right-Aligned CO2 Tag */}
-                    <rect
-                      x={sub.x + 14}
-                      y={sub.y + sub.height - 34}
-                      width="78"
-                      height="22"
-                      rx="4"
-                      fill="var(--color-surface)"
-                      stroke="var(--color-border-strong)"
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={sub.x + 53}
-                      y={sub.y + sub.height - 19}
-                      textAnchor="middle"
-                      fill="var(--color-text)"
-                      fontSize="10.5"
-                      fontWeight="600"
-                      fontFamily="var(--font-mono)"
-                    >
-                      {metrics.occupants} pax
-                    </text>
-
-                    <text
-                      x={sub.x + sub.width - 14}
-                      y={sub.y + sub.height - 19}
-                      textAnchor="end"
-                      fill={metrics.co2 > 1000 ? 'var(--color-danger)' : 'var(--color-text-secondary)'}
-                      fontSize="10.5"
-                      fontWeight="600"
-                      fontFamily="var(--font-mono)"
-                    >
-                      {metrics.co2} ppm
-                    </text>
-                  </g>
-                );
-              })}
+                  );
+                })
+              )}
             </svg>
           </div>
 
@@ -576,10 +572,18 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
               </div>
               <span
                 className={`provenance-badge ${
-                  activeZoneState.ashrae55Compliant ? 'badge-live' : 'badge-invalid'
+                  activeZoneState === null
+                    ? 'badge-invalid'
+                    : activeZoneState.ashrae55Compliant
+                      ? 'badge-live'
+                      : 'badge-invalid'
                 }`}
               >
-                {activeZoneState.ashrae55Compliant ? 'ASHRAE 55 COMPLIANT' : 'COMFORT VIOLATION'}
+                {activeZoneState === null
+                  ? 'AWAITING TELEMETRY'
+                  : activeZoneState.ashrae55Compliant
+                    ? 'ASHRAE 55 COMPLIANT'
+                    : 'COMFORT VIOLATION'}
               </span>
             </div>
 
@@ -591,7 +595,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   <span>Indoor Air (T_in)</span>
                 </div>
                 <div className="thermal-stat-value">
-                  {activeZoneState.currentTempC.toFixed(1)}°C
+                  {activeZoneState ? `${activeZoneState.currentTempC.toFixed(1)}°C` : '--°C'}
                 </div>
                 <div className="thermal-stat-sub">Air Node State</div>
               </div>
@@ -602,7 +606,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   <span>Envelope (T_env)</span>
                 </div>
                 <div className="thermal-stat-value">
-                  {activeZoneState.envelopeTempC.toFixed(1)}°C
+                  {activeZoneState ? `${activeZoneState.envelopeTempC.toFixed(1)}°C` : '--°C'}
                 </div>
                 <div className="thermal-stat-sub">Concrete Thermal Mass</div>
               </div>
@@ -616,14 +620,14 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   Occupants Count:
                 </span>
                 <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                  {activeZoneState.occupantCount} pax
+                  {activeZoneState ? `${activeZoneState.occupantCount} pax` : '-- pax'}
                 </span>
               </div>
 
               <div className="thermal-detail-row">
                 <span>Occupancy Density:</span>
                 <span className="font-mono" style={{ color: 'var(--color-text)' }}>
-                  {activeZoneState.occupancyDensityPaxSqm.toFixed(3)} pax/m²
+                  {activeZoneState ? `${activeZoneState.occupancyDensityPaxSqm.toFixed(3)} pax/m²` : '-- pax/m²'}
                 </span>
               </div>
 
@@ -636,10 +640,15 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   className="font-mono"
                   style={{
                     fontWeight: 700,
-                    color: activeZoneState.co2Ppm > 1000 ? 'var(--color-danger)' : 'var(--color-success)'
+                    color:
+                      activeZoneState === null
+                        ? 'var(--color-text-muted)'
+                        : activeZoneState.co2Ppm > 1000
+                          ? 'var(--color-danger)'
+                          : 'var(--color-success)'
                   }}
                 >
-                  {activeZoneState.co2Ppm.toFixed(0)} ppm
+                  {activeZoneState ? `${activeZoneState.co2Ppm.toFixed(0)} ppm` : '-- ppm'}
                 </span>
               </div>
             </div>
@@ -660,18 +669,18 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                     color: 'var(--color-warning)'
                   }}
                 >
-                  {activeZoneState.hvacMode}
+                  {activeZoneState ? activeZoneState.hvacMode : 'AWAITING'}
                 </span>
               </div>
 
               <div className="thermal-detail-row">
                 <span>Target Comfort Setpoint:</span>
                 <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                  {activeZoneState.nominalSetpointC.toFixed(1)}°C
+                  {activeZoneState ? `${activeZoneState.nominalSetpointC.toFixed(1)}°C` : '--°C'}
                 </span>
               </div>
 
-              {activeZoneState.hvacMode === 'DYNAMIC_SETBACK' && (
+              {activeZoneState?.hvacMode === 'DYNAMIC_SETBACK' && (
                 <div className="thermal-setback-callout">
                   <Leaf size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
                   <div>
@@ -689,7 +698,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
               <div className="thermal-detail-row">
                 <span>Thermal Cooling Demand:</span>
                 <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                  {activeZoneState.coolingKwTh.toFixed(1)} kW_th
+                  {activeZoneState ? `${activeZoneState.coolingKwTh.toFixed(1)} kW_th` : '-- kW_th'}
                 </span>
               </div>
 
@@ -699,14 +708,14 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   Chiller Electrical Power:
                 </span>
                 <span className="font-mono" style={{ fontWeight: 700, color: 'var(--color-warning)' }}>
-                  {activeZoneState.chillerElectricalKw.toFixed(1)} kW
+                  {activeZoneState ? `${activeZoneState.chillerElectricalKw.toFixed(1)} kW` : '-- kW'}
                 </span>
               </div>
 
               <div className="thermal-detail-row">
                 <span>Chiller COP:</span>
                 <span className="font-mono" style={{ color: 'var(--color-text)' }}>
-                  {activeZoneState.chillerCoolingCop}
+                  {activeZoneState ? activeZoneState.chillerCoolingCop : '--'}
                 </span>
               </div>
             </div>
@@ -725,28 +734,28 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
               <div className="thermal-param-cell">
                 <div className="thermal-param-name">C_in (Air Vol)</div>
                 <div className="thermal-param-val">
-                  {activeZoneState.thermalCapacitanceCin.toLocaleString()} kJ/°C
+                  {activeZoneState ? `${activeZoneState.thermalCapacitanceCin.toLocaleString()} kJ/°C` : '-- kJ/°C'}
                 </div>
               </div>
 
               <div className="thermal-param-cell">
                 <div className="thermal-param-name">C_env (Envelope)</div>
                 <div className="thermal-param-val">
-                  {activeZoneState.thermalCapacitanceCenv.toLocaleString()} kJ/°C
+                  {activeZoneState ? `${activeZoneState.thermalCapacitanceCenv.toLocaleString()} kJ/°C` : '-- kJ/°C'}
                 </div>
               </div>
 
               <div className="thermal-param-cell">
                 <div className="thermal-param-name">R1 (Infiltration)</div>
                 <div className="thermal-param-val">
-                  {activeZoneState.thermalResistanceR1} °C/kW
+                  {activeZoneState ? `${activeZoneState.thermalResistanceR1} °C/kW` : '-- °C/kW'}
                 </div>
               </div>
 
               <div className="thermal-param-cell">
                 <div className="thermal-param-name">R2 (Envelope)</div>
                 <div className="thermal-param-val">
-                  {activeZoneState.thermalResistanceR2} °C/kW
+                  {activeZoneState ? `${activeZoneState.thermalResistanceR2} °C/kW` : '-- °C/kW'}
                 </div>
               </div>
             </div>

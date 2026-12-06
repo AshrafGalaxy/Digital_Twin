@@ -53,6 +53,9 @@ describe('ThermalComfortHeatmap', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Solitaire' }));
     expect(screen.getByText('Solitaire Business Tech Hub')).toBeInTheDocument();
+    expect(screen.getByText('Awaiting Instrumented Thermal Zone Telemetry')).toBeInTheDocument();
+    expect(screen.queryByText('North Fashion Arcade')).not.toBeInTheDocument();
+    expect(screen.queryByText('24.8°C')).not.toBeInTheDocument();
   });
 
   it('triggers 15m step and renders 24h pre-cooling dialog', async () => {

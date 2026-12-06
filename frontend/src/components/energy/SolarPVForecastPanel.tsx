@@ -7,9 +7,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   ShieldAlert,
-  RefreshCw,
-  Activity
+  RefreshCw
 } from 'lucide-react';
+import { EnergyAssetTelemetry } from '../../types/twin';
 import {
   SolarPVArrayInfo,
   SolarPVForecastResponse,
@@ -21,18 +21,19 @@ import {
 
 interface SolarPVForecastPanelProps {
   activeFacilityId?: string;
+  liveTelemetryMap?: Record<string, EnergyAssetTelemetry>;
 }
 
 export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
-  activeFacilityId
+  activeFacilityId,
+  liveTelemetryMap
 }) => {
   const [arrays, setArrays] = useState<SolarPVArrayInfo[]>([]);
-  const [selectedArrayId, setSelectedArrayId] = useState<string>('AST-PV-PHOENIX-01');
+  const [selectedArrayId, setSelectedArrayId] = useState<string>('');
   const [cloudCoverPct, setCloudCoverPct] = useState<number>(10);
   const [windSpeedMs, setWindSpeedMs] = useState<number>(2.5);
   const [forecast, setForecast] = useState<SolarPVForecastResponse | null>(null);
   const [perfEval, setPerfEval] = useState<SolarPerformanceEvaluationResponse | null>(null);
-  const [measuredSampleRatio, setMeasuredSampleRatio] = useState<number>(0.92);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -41,8 +42,14 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
     let mounted = true;
     fetchSolarArrays()
       .then((list) => {
-        if (!mounted || list.length === 0) return;
+        if (!mounted) return;
         setArrays(list);
+        if (list.length === 0) {
+          setSelectedArrayId('');
+          setForecast(null);
+          setLoading(false);
+          return;
+        }
         if (activeFacilityId) {
           const matched = list.find((a) => a.facilityId === activeFacilityId);
           if (matched) {
@@ -52,15 +59,40 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
         }
         setSelectedArrayId(list[0].arrayId);
       })
-      .catch(() => {
-        // Fallback array ID remains usable when initial catalog query fails
+      .catch((err) => {
+        if (!mounted) return;
+        setError(err instanceof Error ? err.message : 'Failed loading solar PV array registry');
+        setLoading(false);
       });
     return () => {
       mounted = false;
     };
   }, [activeFacilityId]);
 
+  const observedPvSample = useMemo(() => {
+    if (!selectedArrayId || !liveTelemetryMap) return null;
+    const direct = liveTelemetryMap[selectedArrayId];
+    if (direct && direct.nodeType === 'SOLAR_PV') return direct;
+    const activeCfg = arrays.find((a) => a.arrayId === selectedArrayId);
+    if (activeCfg?.inverterId && liveTelemetryMap[activeCfg.inverterId]) {
+      return liveTelemetryMap[activeCfg.inverterId];
+    }
+    return direct || null;
+  }, [selectedArrayId, liveTelemetryMap, arrays]);
+
+  const observedPowerKw = typeof observedPvSample?.activePowerKw === 'number' ? observedPvSample.activePowerKw : null;
+  const observedIrradianceWm2 =
+    typeof observedPvSample?.deviceMetrics?.irradianceWm2 === 'number'
+      ? observedPvSample.deviceMetrics.irradianceWm2
+      : null;
+
   useEffect(() => {
+    if (!selectedArrayId) {
+      setForecast(null);
+      setPerfEval(null);
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(null);
@@ -74,13 +106,12 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
         .then((res) => {
           if (!active) return;
           setForecast(res);
-          const daytimeSample = res.curve24h.find((pt) => pt.ghiWPerSqm >= 250) || res.curve24h[0];
-          if (daytimeSample && daytimeSample.ghiWPerSqm >= 25) {
-            const simMeasured = Number((daytimeSample.expectedPowerKw * measuredSampleRatio).toFixed(2));
+          const daytimeAmbient = res.curve24h.find((pt) => pt.ghiWPerSqm >= 25)?.ambientTemperatureC ?? 28.0;
+          if (observedPowerKw !== null && observedIrradianceWm2 !== null && observedIrradianceWm2 >= 25) {
             evaluateSolarPerformance(selectedArrayId, {
-              measuredKw: simMeasured,
-              ghiWPerSqm: daytimeSample.ghiWPerSqm,
-              ambientTempC: daytimeSample.ambientTemperatureC,
+              measuredKw: observedPowerKw,
+              ghiWPerSqm: observedIrradianceWm2,
+              ambientTempC: daytimeAmbient,
               windSpeedMs
             })
               .then((evalRes) => {
@@ -105,7 +136,7 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
       active = false;
       clearTimeout(timer);
     };
-  }, [selectedArrayId, cloudCoverPct, windSpeedMs, measuredSampleRatio]);
+  }, [selectedArrayId, cloudCoverPct, windSpeedMs, observedPowerKw, observedIrradianceWm2]);
 
   const svgGeometry = useMemo(() => {
     if (!forecast || forecast.curve24h.length === 0) return null;
@@ -187,6 +218,7 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
           <select
             id="solar-array-select"
             value={selectedArrayId}
+            disabled={arrays.length === 0}
             onChange={(e) => setSelectedArrayId(e.target.value)}
             style={{
               background: 'var(--color-surface, #0D1117)',
@@ -197,18 +229,15 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
               fontSize: '12px'
             }}
           >
-            {(arrays.length > 0
-              ? arrays
-              : [
-                  { arrayId: 'AST-PV-PHOENIX-01', ratedPeakPowerKw: 1200 },
-                  { arrayId: 'AST-PV-SOLITAIRE-01', ratedPeakPowerKw: 800 },
-                  { arrayId: 'AST-PV-HYATT-01', ratedPeakPowerKw: 450 }
-                ]
-            ).map((a) => (
-              <option key={a.arrayId} value={a.arrayId}>
-                {a.arrayId} ({a.ratedPeakPowerKw} kWp)
-              </option>
-            ))}
+            {arrays.length === 0 ? (
+              <option value="">No registered PV arrays</option>
+            ) : (
+              arrays.map((a) => (
+                <option key={a.arrayId} value={a.arrayId}>
+                  {a.arrayId} ({a.ratedPeakPowerKw} kWp)
+                </option>
+              ))
+            )}
           </select>
         </div>
 
@@ -235,18 +264,6 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
               step={0.5}
               value={windSpeedMs}
               onChange={(e) => setWindSpeedMs(Number(e.target.value))}
-            />
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Activity size={13} />
-            <span>PR Stress: {Math.round(measuredSampleRatio * 100)}%</span>
-            <input
-              type="range"
-              min={0.45}
-              max={1.0}
-              step={0.05}
-              value={measuredSampleRatio}
-              onChange={(e) => setMeasuredSampleRatio(Number(e.target.value))}
             />
           </label>
         </div>
@@ -437,7 +454,9 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
                 </div>
               ) : (
                 <div style={{ fontSize: '12px' }} className="text-muted">
-                  Irradiance sample below daytime PR evaluation threshold.
+                  {observedPowerKw === null || observedIrradianceWm2 === null
+                    ? 'Awaiting observed inverter active power and irradiance sensor sample for Performance Ratio evaluation.'
+                    : 'Observed irradiance is below the 25 W/m2 daytime Performance Ratio evaluation threshold.'}
                 </div>
               )}
             </div>

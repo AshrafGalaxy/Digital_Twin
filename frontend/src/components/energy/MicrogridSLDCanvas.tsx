@@ -194,12 +194,12 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
   const bessTelem = bessNode ? (liveTelemetryMap[bessNode.nodeId] || bessNode.telemetry) : null;
   const evTelem = evNode ? (liveTelemetryMap[evNode.nodeId] || evNode.telemetry) : null;
 
-  // Active power values
-  const gridImportKw = microgridSummary?.gridImportKw ?? subTelem?.activePowerKw ?? 3120.0;
-  const solarGenKw = microgridSummary?.solarGenerationKw ?? solarTelem?.activePowerKw ?? 740.0;
-  const bessKw = microgridSummary?.bessPowerKw ?? bessTelem?.activePowerKw ?? -350.0;
-  const bessSoCPct = microgridSummary?.bessStateOfChargePct ?? (bessTelem?.deviceMetrics?.stateOfChargePct ?? 72.0);
-  const evLoadKw = microgridSummary?.evChargingLoadKw ?? evTelem?.activePowerKw ?? 410.0;
+  // Active power values strictly from telemetry / summary (null when awaiting telemetry)
+  const gridImportKw = microgridSummary?.gridImportKw ?? subTelem?.activePowerKw ?? null;
+  const solarGenKw = microgridSummary?.solarGenerationKw ?? solarTelem?.activePowerKw ?? null;
+  const bessKw = microgridSummary?.bessPowerKw ?? bessTelem?.activePowerKw ?? null;
+  const bessSoCPct = microgridSummary?.bessStateOfChargePct ?? bessTelem?.deviceMetrics?.stateOfChargePct ?? null;
+  const evLoadKw = microgridSummary?.evChargingLoadKw ?? evTelem?.activePowerKw ?? null;
 
   // Feeder thermal loading map
   const feederMarginMap = useMemo(() => {
@@ -212,23 +212,36 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
     return map;
   }, [feederThermalMargins]);
 
-  // Compute thermal loading ratio for branch lines
-  const getFeederLoading = (feederId?: string, fallbackLoadingPct?: number) => {
-    if (feederId && feederMarginMap.has(feederId)) {
-      const margin = feederMarginMap.get(feederId)!;
+  // Compute thermal loading ratio for branch lines strictly from verified margin or telemetry
+  const getFeederLoading = (feederNode: EnergyNodeAsset | null) => {
+    if (feederNode?.nodeId && feederMarginMap.has(feederNode.nodeId)) {
+      const margin = feederMarginMap.get(feederNode.nodeId)!;
       return {
+        available: true,
         ratio: margin.thermalLoadingRatio,
         pct: margin.thermalLoadingPct,
         currentA: margin.currentAmps,
         status: margin.status
       };
     }
-    const ratio = (fallbackLoadingPct ?? 65.0) / 100.0;
+    const fTelem = feederNode ? (liveTelemetryMap[feederNode.nodeId] || feederNode.telemetry) : null;
+    if (feederNode && fTelem) {
+      const pct = feederNode.loadingPct;
+      const ratio = pct / 100.0;
+      return {
+        available: true,
+        ratio,
+        pct,
+        currentA: fTelem.currentA,
+        status: ratio >= 0.85 ? 'CRITICAL_OVERLOAD_RISK' : ratio >= 0.70 ? 'WARNING' : 'NOMINAL'
+      };
+    }
     return {
-      ratio,
-      pct: fallbackLoadingPct ?? 65.0,
-      currentA: 260.0,
-      status: ratio >= 0.85 ? 'CRITICAL_OVERLOAD_RISK' : ratio >= 0.70 ? 'WARNING' : 'NOMINAL'
+      available: false,
+      ratio: 0,
+      pct: null as number | null,
+      currentA: null as number | null,
+      status: 'AWAITING_TELEMETRY'
     };
   };
 
@@ -236,14 +249,15 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
   const feeder2 = feederNodes[1] || null;
   const feeder3 = feederNodes[2] || null;
 
-  const f1Load = getFeederLoading(feeder1?.nodeId, feeder1?.loadingPct ?? 62.0);
-  const f2Load = getFeederLoading(feeder2?.nodeId, feeder2?.loadingPct ?? 74.0);
-  const f3Load = getFeederLoading(feeder3?.nodeId, feeder3?.loadingPct ?? 58.0);
+  const f1Load = getFeederLoading(feeder1);
+  const f2Load = getFeederLoading(feeder2);
+  const f3Load = getFeederLoading(feeder3);
 
-  // Flow animation speeds (shorter duration = faster flow)
-  const calculateSpeed = (kw: number, maxKw: number = 4000) => {
+  // Flow animation speeds (shorter duration = faster flow; stopped when telemetry unavailable)
+  const calculateSpeed = (kw: number | null, maxKw: number = 4000) => {
+    if (kw === null) return 0;
     const absKw = Math.abs(kw);
-    if (absKw <= 5) return 0; // Stopped
+    if (absKw <= 5) return 0;
     return Math.max(0.6, Math.min(3.5, 3.5 - (absKw / maxKw) * 2.5));
   };
 
@@ -253,7 +267,32 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
   const evSpeed = calculateSpeed(evLoadKw, 720);
 
   // BESS operational mode
-  const bessMode = bessKw > 15 ? 'DISCHARGING' : bessKw < -15 ? 'CHARGING' : 'STANDBY';
+  const bessMode = bessKw === null ? 'AWAITING' : bessKw > 15 ? 'DISCHARGING' : bessKw < -15 ? 'CHARGING' : 'STANDBY';
+
+  // Authentic building load helper (never invent fixed ratios of total corridor load)
+  const getBuildingMetrics = (node?: EnergyNodeAsset | null) => {
+    const telem = node ? (liveTelemetryMap[node.nodeId] || node.telemetry || null) : null;
+    const contractKw = node?.properties?.contractDemandKW ?? (node?.ratedCapacityKva || null);
+    return {
+      activeKw: typeof telem?.activePowerKw === 'number' ? telem.activePowerKw : null,
+      contractKw: typeof contractKw === 'number' ? contractKw : null,
+      pf: typeof telem?.powerFactor === 'number' ? telem.powerFactor : null
+    };
+  };
+
+  const b1Metrics = getBuildingMetrics(buildingNodes[0]);
+  const b2Metrics = getBuildingMetrics(buildingNodes[1]);
+  const b3Metrics = getBuildingMetrics(buildingNodes[2]);
+
+  const solarRatedKw = solarNode?.ratedCapacityKva ?? null;
+  const solarIrradianceWm2 =
+    solarTelem?.deviceMetrics?.irradianceWm2 ?? microgridSummary?.solarIrradianceWm2 ?? null;
+  const evActivePlugs = evTelem?.deviceMetrics?.activePlugs ?? microgridSummary?.evActivePlugs ?? null;
+  const evTotalPlugs =
+    evTelem?.deviceMetrics?.totalPlugs ?? evNode?.properties?.totalPlugs ?? microgridSummary?.evTotalPlugs ?? null;
+  const pccVoltageV = subTelem?.voltageV ?? null;
+  const pccFreqHz = subTelem?.frequencyHz ?? microgridSummary?.frequencyHz ?? null;
+  const bessUsableKwh = bessNode?.properties?.usableCapacityKwh ?? bessTelem?.deviceMetrics?.usableCapacityKwh ?? null;
 
   // Helper for thermal color
   const getThermalColor = (ratio: number) => {
@@ -423,7 +462,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   animation: sldFlowDown ${solarSpeed > 0 ? solarSpeed : 0}s linear infinite;
                 }
                 .sld-flow-bess {
-                  animation: ${bessKw > 0 ? 'sldFlowUp' : 'sldFlowDown'} ${bessSpeed > 0 ? bessSpeed : 0}s linear infinite;
+                  animation: ${(bessKw ?? 0) > 0 ? 'sldFlowUp' : 'sldFlowDown'} ${bessSpeed > 0 ? bessSpeed : 0}s linear infinite;
                 }
                 .sld-flow-load {
                   animation: sldFlowDown 2.2s linear infinite;
@@ -538,14 +577,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Grid Import
                 </text>
                 <text x="736" y="88" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-                  {gridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} kW
+                  {gridImportKw !== null ? `${gridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} kW` : '-- kW'}
                 </text>
 
                 <text x="424" y="105" fill={sldPalette.textMuted} fontSize="9.5">
                   Bus Voltage
                 </text>
                 <text x="736" y="105" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-                  415.0 V AC | 50.00 Hz
+                  {pccVoltageV !== null ? `${pccVoltageV.toLocaleString(undefined, { maximumFractionDigits: 1 })} V AC` : '-- V AC'} | {pccFreqHz !== null ? `${pccFreqHz.toFixed(2)} Hz` : '-- Hz'}
                 </text>
               </g>
             );
@@ -618,23 +657,23 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y1="194"
             x2="296"
             y2="220"
-            stroke={getThermalColor(f1Load.ratio)}
+            stroke={f1Load.available ? getThermalColor(f1Load.ratio) : sldPalette.wireSub}
             strokeWidth="3"
             strokeLinecap="round"
-            style={f1Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
+            style={f1Load.available && f1Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           <line
             x1="296"
             y1="256"
             x2="296"
             y2="286"
-            stroke={getThermalColor(f1Load.ratio)}
+            stroke={f1Load.available ? getThermalColor(f1Load.ratio) : sldPalette.wireSub}
             strokeWidth="3"
             strokeLinecap="round"
-            style={f1Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
+            style={f1Load.available && f1Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           {(() => {
-            const f1Color = getThermalColor(f1Load.ratio);
+            const f1Color = f1Load.available ? getThermalColor(f1Load.ratio) : sldPalette.textMuted;
             const f1Hovered = hoveredNode?.id === (feeder1?.nodeId || 'FEEDER-1');
             const f1Selected = Boolean(selectedNodeId && feeder1?.nodeId === selectedNodeId);
             return (
@@ -658,7 +697,9 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Feeder 1 (Retail)
                 </text>
                 <text x="296" y="248.5" fill={f1Color} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
-                  {f1Load.pct.toFixed(0)}% Thermal ({f1Load.currentA.toFixed(0)}A)
+                  {f1Load.pct !== null && f1Load.currentA !== null
+                    ? `${f1Load.pct.toFixed(0)}% Thermal (${f1Load.currentA.toFixed(0)}A)`
+                    : '--% (Awaiting)'}
                 </text>
               </g>
             );
@@ -673,7 +714,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {solarGenKw > 10 && (
+          {(solarGenKw ?? 0) > 10 && (
             <path
               d="M 138 304 L 138 286 L 296 286 L 296 256"
               fill="none"
@@ -695,18 +736,20 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path
-            d="M 296 286 L 296 456 L 152 456 L 152 486"
-            fill="none"
-            stroke={sldPalette.blue}
-            strokeWidth="2.2"
-            strokeDasharray="6 6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="sld-flow-load"
-          />
-          {renderTerminalPin(296, 220, getThermalColor(f1Load.ratio))}
-          {renderTerminalPin(296, 256, getThermalColor(f1Load.ratio))}
+          {gridSpeed > 0 && (
+            <path
+              d="M 296 286 L 296 456 L 152 456 L 152 486"
+              fill="none"
+              stroke={sldPalette.blue}
+              strokeWidth="2.2"
+              strokeDasharray="6 6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="sld-flow-load"
+            />
+          )}
+          {renderTerminalPin(296, 220, f1Load.available ? getThermalColor(f1Load.ratio) : sldPalette.textMuted)}
+          {renderTerminalPin(296, 256, f1Load.available ? getThermalColor(f1Load.ratio) : sldPalette.textMuted)}
           {renderTerminalPin(296, 286, sldPalette.wireSub)}
           {renderTerminalPin(138, 304, sldPalette.green)}
           {renderTerminalPin(152, 486, sldPalette.blue)}
@@ -717,22 +760,22 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y1="205"
             x2="580"
             y2="220"
-            stroke={getThermalColor(f2Load.ratio)}
+            stroke={f2Load.available ? getThermalColor(f2Load.ratio) : sldPalette.wireSub}
             strokeWidth="3"
             strokeLinecap="round"
-            style={f2Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
+            style={f2Load.available && f2Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           <line
             x1="580"
             y1="256"
             x2="580"
             y2="304"
-            stroke={getThermalColor(f2Load.ratio)}
+            stroke={f2Load.available ? getThermalColor(f2Load.ratio) : sldPalette.wireSub}
             strokeWidth="3"
             strokeLinecap="round"
-            style={f2Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
+            style={f2Load.available && f2Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
-          {bessSpeed > 0 && (
+          {bessSpeed > 0 && bessKw !== null && (
             <line
               x1="580"
               y1="256"
@@ -746,7 +789,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             />
           )}
           {(() => {
-            const f2Color = getThermalColor(f2Load.ratio);
+            const f2Color = f2Load.available ? getThermalColor(f2Load.ratio) : sldPalette.textMuted;
             const f2Hovered = hoveredNode?.id === (feeder2?.nodeId || 'FEEDER-2');
             const f2Selected = Boolean(selectedNodeId && feeder2?.nodeId === selectedNodeId);
             return (
@@ -770,7 +813,9 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Feeder 2 (Enterprise)
                 </text>
                 <text x="580" y="248.5" fill={f2Color} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
-                  {f2Load.pct.toFixed(0)}% Thermal ({f2Load.currentA.toFixed(0)}A)
+                  {f2Load.pct !== null && f2Load.currentA !== null
+                    ? `${f2Load.pct.toFixed(0)}% Thermal (${f2Load.currentA.toFixed(0)}A)`
+                    : '--% (Awaiting)'}
                 </text>
               </g>
             );
@@ -785,20 +830,22 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path
-            d="M 580 284 L 408 284 L 408 456 L 436 456 L 436 486"
-            fill="none"
-            stroke={sldPalette.blue}
-            strokeWidth="2.2"
-            strokeDasharray="6 6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="sld-flow-load"
-          />
-          {renderTerminalPin(580, 220, getThermalColor(f2Load.ratio))}
-          {renderTerminalPin(580, 256, getThermalColor(f2Load.ratio))}
+          {gridSpeed > 0 && (
+            <path
+              d="M 580 284 L 408 284 L 408 456 L 436 456 L 436 486"
+              fill="none"
+              stroke={sldPalette.blue}
+              strokeWidth="2.2"
+              strokeDasharray="6 6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="sld-flow-load"
+            />
+          )}
+          {renderTerminalPin(580, 220, f2Load.available ? getThermalColor(f2Load.ratio) : sldPalette.textMuted)}
+          {renderTerminalPin(580, 256, f2Load.available ? getThermalColor(f2Load.ratio) : sldPalette.textMuted)}
           {renderTerminalPin(580, 284, sldPalette.wireSub)}
-          {renderTerminalPin(580, 304, bessKw > 0 ? sldPalette.amberFlow : sldPalette.cyan)}
+          {renderTerminalPin(580, 304, bessKw !== null && bessKw > 0 ? sldPalette.amberFlow : sldPalette.cyan)}
           {renderTerminalPin(436, 486, sldPalette.blue)}
 
           {/* --- FEEDER 3: EV HUB & HOSPITALITY (x=864) --- */}
@@ -807,23 +854,23 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             y1="194"
             x2="864"
             y2="220"
-            stroke={getThermalColor(f3Load.ratio)}
+            stroke={f3Load.available ? getThermalColor(f3Load.ratio) : sldPalette.wireSub}
             strokeWidth="3"
             strokeLinecap="round"
-            style={f3Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
+            style={f3Load.available && f3Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           <line
             x1="864"
             y1="256"
             x2="864"
             y2="456"
-            stroke={getThermalColor(f3Load.ratio)}
+            stroke={f3Load.available ? getThermalColor(f3Load.ratio) : sldPalette.wireSub}
             strokeWidth="3"
             strokeLinecap="round"
-            style={f3Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
+            style={f3Load.available && f3Load.ratio >= 0.85 ? { animation: 'sldPulseAlarm 1.5s infinite' } : undefined}
           />
           {(() => {
-            const f3Color = getThermalColor(f3Load.ratio);
+            const f3Color = f3Load.available ? getThermalColor(f3Load.ratio) : sldPalette.textMuted;
             const f3Hovered = hoveredNode?.id === (feeder3?.nodeId || 'FEEDER-3');
             const f3Selected = Boolean(selectedNodeId && feeder3?.nodeId === selectedNodeId);
             return (
@@ -847,7 +894,9 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Feeder 3 (Transit)
                 </text>
                 <text x="864" y="248.5" fill={f3Color} fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle">
-                  {f3Load.pct.toFixed(0)}% Thermal ({f3Load.currentA.toFixed(0)}A)
+                  {f3Load.pct !== null && f3Load.currentA !== null
+                    ? `${f3Load.pct.toFixed(0)}% Thermal (${f3Load.currentA.toFixed(0)}A)`
+                    : '--% (Awaiting)'}
                 </text>
               </g>
             );
@@ -862,7 +911,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          {evLoadKw > 10 && (
+          {(evLoadKw ?? 0) > 10 && (
             <path
               d="M 864 256 L 864 456 L 720 456 L 720 486"
               fill="none"
@@ -884,18 +933,20 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path
-            d="M 864 256 L 864 456 L 1006 456 L 1006 486"
-            fill="none"
-            stroke={sldPalette.blue}
-            strokeWidth="2.2"
-            strokeDasharray="6 6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="sld-flow-load"
-          />
-          {renderTerminalPin(864, 220, getThermalColor(f3Load.ratio))}
-          {renderTerminalPin(864, 256, getThermalColor(f3Load.ratio))}
+          {gridSpeed > 0 && (
+            <path
+              d="M 864 256 L 864 456 L 1006 456 L 1006 486"
+              fill="none"
+              stroke={sldPalette.blue}
+              strokeWidth="2.2"
+              strokeDasharray="6 6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="sld-flow-load"
+            />
+          )}
+          {renderTerminalPin(864, 220, f3Load.available ? getThermalColor(f3Load.ratio) : sldPalette.textMuted)}
+          {renderTerminalPin(864, 256, f3Load.available ? getThermalColor(f3Load.ratio) : sldPalette.textMuted)}
           {renderTerminalPin(864, 456, sldPalette.wireSub)}
           {renderTerminalPin(720, 486, sldPalette.purple)}
           {renderTerminalPin(1006, 486, sldPalette.blue)}
@@ -941,7 +992,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Rooftop Solar PV
                 </text>
                 <text x="68" y="336" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-                  1.2 MWp Smart Inverter
+                  {solarRatedKw ? `${(solarRatedKw / 1000).toFixed(2)} MWp Smart Inverter` : 'Smart PV Inverter'}
                 </text>
 
                 <line x1="38" y1="346" x2="238" y2="346" stroke={sldPalette.nodeDivider} strokeWidth="1" />
@@ -950,14 +1001,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Generation
                 </text>
                 <text x="238" y="364" fill={sldPalette.green} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-                  {solarGenKw.toFixed(0)} kW
+                  {solarGenKw !== null ? `${solarGenKw.toFixed(0)} kW` : '-- kW'}
                 </text>
 
                 <text x="38" y="382" fill={sldPalette.textMuted} fontSize="9.5">
                   Irradiance
                 </text>
                 <text x="238" y="382" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-                  {solarTelem?.deviceMetrics?.solarIrradianceWm2 ?? (solarGenKw > 50 ? 820 : 0)} W/m²
+                  {solarIrradianceWm2 !== null ? `${Number(solarIrradianceWm2).toFixed(0)} W/m²` : '-- W/m²'}
                 </text>
 
                 <text x="38" y="400" fill={sldPalette.textMuted} fontSize="9.5">
@@ -1012,14 +1063,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   width="72"
                   height="17"
                   rx="4"
-                  fill={bessKw > 15 ? 'rgba(245, 158, 11, 0.14)' : bessKw < -15 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(148, 163, 184, 0.14)'}
-                  stroke={bessKw > 15 ? sldPalette.amberFlow : bessKw < -15 ? sldPalette.cyan : sldPalette.textMuted}
+                  fill={bessKw !== null && bessKw > 15 ? 'rgba(245, 158, 11, 0.14)' : bessKw !== null && bessKw < -15 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(148, 163, 184, 0.14)'}
+                  stroke={bessKw !== null && bessKw > 15 ? sldPalette.amberFlow : bessKw !== null && bessKw < -15 ? sldPalette.cyan : sldPalette.textMuted}
                   strokeWidth="0.8"
                 />
                 <text
                   x="670"
                   y="327.5"
-                  fill={bessKw > 15 ? sldPalette.amber : bessKw < -15 ? sldPalette.cyan : sldPalette.textSecondary}
+                  fill={bessKw !== null && bessKw > 15 ? sldPalette.amber : bessKw !== null && bessKw < -15 ? sldPalette.cyan : sldPalette.textSecondary}
                   fontSize="8"
                   fontFamily="var(--font-mono)"
                   fontWeight="700"
@@ -1036,36 +1087,44 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                 <text
                   x="706"
                   y="357"
-                  fill={bessKw > 0 ? sldPalette.amber : bessKw < 0 ? sldPalette.cyan : sldPalette.textSecondary}
+                  fill={bessKw !== null && bessKw > 0 ? sldPalette.amber : bessKw !== null && bessKw < 0 ? sldPalette.cyan : sldPalette.textSecondary}
                   fontSize="10.5"
                   fontFamily="var(--font-mono)"
                   fontWeight="700"
                   textAnchor="end"
                 >
-                  {Math.abs(bessKw).toFixed(0)} kW {bessKw > 0 ? '(Peak Shave)' : bessKw < 0 ? '(Charging)' : ''}
+                  {bessKw !== null
+                    ? `${Math.abs(bessKw).toFixed(0)} kW ${bessKw > 0 ? '(Peak Shave)' : bessKw < 0 ? '(Charging)' : ''}`
+                    : '-- kW'}
                 </text>
 
                 <text x="454" y="375" fill={sldPalette.textMuted} fontSize="9.5">
                   State of Charge
                 </text>
                 <text x="706" y="375" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" fontWeight="600" textAnchor="end">
-                  {bessSoCPct.toFixed(1)}% ({(bessSoCPct * 20).toFixed(0)} kWh)
+                  {bessSoCPct !== null
+                    ? `${bessSoCPct.toFixed(1)}%${typeof bessUsableKwh === 'number' ? ` (${((bessSoCPct / 100) * bessUsableKwh).toFixed(0)} kWh)` : ''}`
+                    : '--%'}
                 </text>
                 <rect x="454" y="382" width="252" height="6" rx="3" fill={sldPalette.socTrack} />
-                <rect
-                  x="454"
-                  y="382"
-                  width={Math.max(4, Math.min(252, 252 * (bessSoCPct / 100)))}
-                  height="6"
-                  rx="3"
-                  fill={bessSoCPct < 20 ? '#F43F5E' : bessSoCPct > 85 ? sldPalette.green : sldPalette.blue}
-                />
+                {bessSoCPct !== null && (
+                  <rect
+                    x="454"
+                    y="382"
+                    width={Math.max(4, Math.min(252, 252 * (bessSoCPct / 100)))}
+                    height="6"
+                    rx="3"
+                    fill={bessSoCPct < 20 ? '#F43F5E' : bessSoCPct > 85 ? sldPalette.green : sldPalette.blue}
+                  />
+                )}
 
                 <text x="454" y="405" fill={sldPalette.textMuted} fontSize="9.5">
                   Interlocks
                 </text>
-                <text x="706" y="405" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-                  Voltage/Slew OK (OpenADR 2.0b)
+                <text x="706" y="405" fill={bessTelem ? sldPalette.green : sldPalette.textMuted} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
+                  {bessTelem
+                    ? `${bessTelem.qualityStatus} (${bessTelem.sourceMode})`
+                    : 'Awaiting telemetry'}
                 </text>
               </g>
             );
@@ -1121,21 +1180,21 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Active Demand
                 </text>
                 <text x="266" y="545" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-                  {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.45 : 2450).toFixed(0)} kW
+                  {b1Metrics.activeKw !== null ? `${b1Metrics.activeKw.toFixed(0)} kW` : '-- kW'}
                 </text>
 
                 <text x="38" y="563" fill={sldPalette.textMuted} fontSize="9.5">
                   Contract Demand
                 </text>
                 <text x="266" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-                  2,500 kW Limit
+                  {b1Metrics.contractKw !== null ? `${b1Metrics.contractKw.toLocaleString()} kW Limit` : '-- kW Limit'}
                 </text>
 
                 <text x="38" y="581" fill={sldPalette.textMuted} fontSize="9.5">
                   Power Factor
                 </text>
                 <text x="266" y="581" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-                  0.98 Lag
+                  {b1Metrics.pf !== null ? `${b1Metrics.pf.toFixed(2)} Lag` : '--'}
                 </text>
               </g>
             );
@@ -1187,21 +1246,21 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Active Demand
                 </text>
                 <text x="550" y="545" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-                  {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.35 : 1820).toFixed(0)} kW
+                  {b2Metrics.activeKw !== null ? `${b2Metrics.activeKw.toFixed(0)} kW` : '-- kW'}
                 </text>
 
                 <text x="322" y="563" fill={sldPalette.textMuted} fontSize="9.5">
                   Contract Demand
                 </text>
                 <text x="550" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-                  3,000 kW Limit
+                  {b2Metrics.contractKw !== null ? `${b2Metrics.contractKw.toLocaleString()} kW Limit` : '-- kW Limit'}
                 </text>
 
                 <text x="322" y="581" fill={sldPalette.textMuted} fontSize="9.5">
                   Power Factor
                 </text>
                 <text x="550" y="581" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-                  0.99 Lag
+                  {b2Metrics.pf !== null ? `${b2Metrics.pf.toFixed(2)} Lag` : '--'}
                 </text>
               </g>
             );
@@ -1244,7 +1303,7 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   EV DC Fast Plaza
                 </text>
                 <text x="636" y="518" fill={sldPalette.textMuted} fontSize="8.5" fontFamily="var(--font-mono)">
-                  12 Plugs (60 kW DC Fast)
+                  {evTotalPlugs !== null ? `${evTotalPlugs} Plugs (DC Fast)` : 'DC Fast Charging Plaza'}
                 </text>
 
                 <line x1="606" y1="528" x2="834" y2="528" stroke={sldPalette.nodeDivider} strokeWidth="1" />
@@ -1253,14 +1312,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Charging Load
                 </text>
                 <text x="834" y="545" fill={sldPalette.purple} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-                  {evLoadKw.toFixed(0)} kW
+                  {evLoadKw !== null ? `${evLoadKw.toFixed(0)} kW` : '-- kW'}
                 </text>
 
                 <text x="606" y="563" fill={sldPalette.textMuted} fontSize="9.5">
                   Active Plugs
                 </text>
                 <text x="834" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-                  {Math.min(12, Math.max(1, Math.round(evLoadKw / 50.0)))} / 12 Vehicles
+                  {evActivePlugs !== null && evTotalPlugs !== null ? `${evActivePlugs} / ${evTotalPlugs} Vehicles` : '-- / -- Vehicles'}
                 </text>
 
                 <text x="606" y="581" fill={sldPalette.textMuted} fontSize="9.5">
@@ -1319,21 +1378,21 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   Active Demand
                 </text>
                 <text x="1122" y="545" fill={sldPalette.blue} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700" textAnchor="end">
-                  {(microgridSummary?.buildingLoadKw ? microgridSummary.buildingLoadKw * 0.20 : 1380).toFixed(0)} kW
+                  {b3Metrics.activeKw !== null ? `${b3Metrics.activeKw.toFixed(0)} kW` : '-- kW'}
                 </text>
 
                 <text x="890" y="563" fill={sldPalette.textMuted} fontSize="9.5">
                   Contract Demand
                 </text>
                 <text x="1122" y="563" fill={sldPalette.textPrimary} fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-                  1,600 kW Limit
+                  {b3Metrics.contractKw !== null ? `${b3Metrics.contractKw.toLocaleString()} kW Limit` : '-- kW Limit'}
                 </text>
 
                 <text x="890" y="581" fill={sldPalette.textMuted} fontSize="9.5">
                   Power Factor
                 </text>
                 <text x="1122" y="581" fill={sldPalette.green} fontSize="9.5" fontFamily="var(--font-mono)" textAnchor="end">
-                  0.97 Lag
+                  {b3Metrics.pf !== null ? `${b3Metrics.pf.toFixed(2)} Lag` : '--'}
                 </text>
               </g>
             );

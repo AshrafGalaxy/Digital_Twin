@@ -511,25 +511,11 @@ class EnergyTopologyService:
                 props_raw = r[8]
                 props = json.loads(props_raw) if isinstance(props_raw, str) else (props_raw or {})
 
-                telem = telem_map.get(nid, {
-                    "activePowerKw": 0.0,
-                    "reactivePowerKvar": 0.0,
-                    "apparentPowerKva": 0.0,
-                    "powerFactor": 1.0,
-                    "voltageV": float(r[4]) * 1000.0,
-                    "currentA": 0.0,
-                    "frequencyHz": 50.00,
-                    "voltageUnbalancePct": 0.40,
-                    "currentUnbalancePct": 1.10,
-                    "deviceMetrics": {},
-                    "observedAt": datetime.now(timezone.utc).isoformat(),
-                    "sourceMode": "SIMULATION",
-                    "qualityStatus": "VALID"
-                })
+                telem = telem_map.get(nid)
 
                 rated_current = float(r[6])
-                actual_current = telem.get("currentA", 0.0)
-                loading_pct = round((actual_current / rated_current) * 100.0, 1) if rated_current > 0 else 0.0
+                actual_current = float(telem.get("currentA", 0.0)) if telem else 0.0
+                loading_pct = round((actual_current / rated_current) * 100.0, 1) if (telem and rated_current > 0) else 0.0
 
                 node_obj = {
                     "nodeId": nid,
@@ -655,29 +641,46 @@ class EnergyTopologyService:
         building_kw = 0.0
         substation_kw = 0.0
         substation_kvar = 0.0
-        bess_soc = self._bess_soc_pct
+        bess_soc = self._bess_soc_pct if telemetry else 0.0
+        freq_hz: Optional[float] = None
+        ev_active_plugs: Optional[int] = None
+        ev_total_plugs: Optional[int] = None
+        solar_irradiance_wm2: Optional[float] = None
 
         for item in telemetry:
             nt = item["nodeType"]
             p = item["activePowerKw"]
             q = item["reactivePowerKvar"]
+            dev = item.get("deviceMetrics") or {}
+
+            if freq_hz is None and item.get("frequencyHz") is not None:
+                freq_hz = round(float(item["frequencyHz"]), 3)
 
             if nt == "SUBSTATION":
                 substation_kw += p
                 substation_kvar += q
+                if item.get("frequencyHz") is not None:
+                    freq_hz = round(float(item["frequencyHz"]), 3)
             elif nt == "SOLAR_PV":
                 solar_kw += max(0.0, p)
+                if dev.get("irradianceWm2") is not None:
+                    solar_irradiance_wm2 = float(dev["irradianceWm2"])
             elif nt == "BESS":
                 bess_kw += p
-                bess_soc = item.get("deviceMetrics", {}).get("stateOfChargePct", self._bess_soc_pct)
+                if dev.get("stateOfChargePct") is not None:
+                    bess_soc = float(dev["stateOfChargePct"])
             elif nt == "EV_HUB":
                 ev_kw += p
+                if dev.get("activePlugs") is not None:
+                    ev_active_plugs = (ev_active_plugs or 0) + int(dev["activePlugs"])
+                if dev.get("totalPlugs") is not None:
+                    ev_total_plugs = (ev_total_plugs or 0) + int(dev["totalPlugs"])
             elif nt == "BUILDING_LOAD":
                 building_kw += p
 
         # Net power factor at Substation Point of Common Coupling (PCC)
         s_net = math.sqrt(substation_kw * substation_kw + substation_kvar * substation_kvar)
-        net_pf = round(abs(substation_kw / s_net), 3) if s_net > 0 else 0.98
+        net_pf = round(abs(substation_kw / s_net), 3) if s_net > 0 else 0.0
 
         # Renewable self consumption
         total_generation = solar_kw + max(0.0, bess_kw)
@@ -687,6 +690,8 @@ class EnergyTopologyService:
         # Carbon offset: ~0.82 kg CO2 / kWh from solar generation
         carbon_offset_kg_hr = round(solar_kw * 0.82, 1)
 
+        observed_at = telemetry[0]["observedAt"] if telemetry else datetime.now(timezone.utc).isoformat()
+
         return {
             "gridImportKw": round(substation_kw, 2),
             "solarGenerationKw": round(solar_kw, 2),
@@ -695,11 +700,15 @@ class EnergyTopologyService:
             "evChargingLoadKw": round(ev_kw, 2),
             "buildingLoadKw": round(building_kw, 2),
             "netPowerFactor": net_pf,
+            "frequencyHz": freq_hz,
+            "evActivePlugs": ev_active_plugs,
+            "evTotalPlugs": ev_total_plugs,
+            "solarIrradianceWm2": solar_irradiance_wm2,
             "renewableSelfConsumptionPct": self_consumption_pct,
             "carbonOffsetKgPerHour": carbon_offset_kg_hr,
             "sourceMode": "SIMULATION",
-            "qualityStatus": "VALID",
-            "observedAt": datetime.now(timezone.utc).isoformat()
+            "qualityStatus": "VALID" if telemetry else "AWAITING_TELEMETRY",
+            "observedAt": observed_at
         }
 
     def _compute_asset_telemetry_batch(
@@ -784,7 +793,9 @@ class EnergyTopologyService:
                         "v": v_nom,
                         "metrics": {
                             "activePlugs": ev["activePlugs"],
+                            "totalPlugs": ev["totalPlugs"],
                             "utilizationRatePct": ev["utilizationRatePct"],
+                            "smartThrottlingActive": ev.get("smartThrottlingActive", False),
                         },
                     }
 
@@ -869,7 +880,7 @@ class EnergyTopologyService:
                 {"id": "AST-BLD-PHOENIX-01", "p": bld_phoenix["activePowerKw"], "q": bld_phoenix["reactivePowerKvar"], "v": 415.0, "metrics": {"hvacLoadKw": bld_phoenix["hvacLoadKw"], "lightingLoadKw": bld_phoenix["lightingLoadKw"]}},
                 {"id": "AST-BESS-SOLITAIRE-01", "p": bess_data["activePowerKw"], "q": bess_data["reactivePowerKvar"], "v": 415.0, "metrics": {"operatingMode": bess_data["operatingMode"], "stateOfChargePct": bess_data["stateOfChargePct"]}},
                 {"id": "AST-BLD-SOLITAIRE-01", "p": bld_solitaire["activePowerKw"], "q": bld_solitaire["reactivePowerKvar"], "v": 415.0, "metrics": {"officeTenantsLoadKw": bld_solitaire["hvacLoadKw"]}},
-                {"id": "AST-EV-HUB-01", "p": ev_data["activePowerKw"], "q": ev_data["reactivePowerKvar"], "v": 415.0, "metrics": {"activePlugs": ev_data["activePlugs"], "utilizationRatePct": ev_data["utilizationRatePct"]}},
+                {"id": "AST-EV-HUB-01", "p": ev_data["activePowerKw"], "q": ev_data["reactivePowerKvar"], "v": 415.0, "metrics": {"activePlugs": ev_data["activePlugs"], "totalPlugs": ev_data["totalPlugs"], "utilizationRatePct": ev_data["utilizationRatePct"], "smartThrottlingActive": ev_data.get("smartThrottlingActive", False)}},
                 {"id": "AST-BLD-HYATT-01", "p": bld_hyatt["activePowerKw"], "q": bld_hyatt["reactivePowerKvar"], "v": 415.0, "metrics": {"hospitalityLoadKw": bld_hyatt["hvacLoadKw"]}},
             ]
 

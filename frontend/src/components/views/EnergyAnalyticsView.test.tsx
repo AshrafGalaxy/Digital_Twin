@@ -1,0 +1,120 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { EnergyAnalyticsView } from './EnergyAnalyticsView';
+import * as api from '../../services/api';
+import { BuildingAsset } from '../../types/twin';
+
+vi.mock('../../services/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/api')>();
+  return {
+    ...actual,
+    fetchEnergyTopology: vi.fn(),
+    fetchLiveEnergyTelemetry: vi.fn(),
+    fetchMicrogridSummary: vi.fn(),
+    fetchFeederThermalMargins: vi.fn(),
+    fetchEnergyForecast: vi.fn(),
+    fetchMultiHorizonLoadForecast: vi.fn(),
+    fetchSolarArrays: vi.fn(),
+  };
+});
+
+const SAMPLE_BUILDING: BuildingAsset = {
+  id: 'urn:ngsi-ld:Building:TEST:BLD-01',
+  name: 'Corridor Commercial Complex',
+  category: 'COMMERCIAL_RETAIL',
+  grossFloorAreaSqMeters: 50000,
+  electricalConnection: {
+    substation: '22kV Test Feeder',
+    sanctionedLoadKVA: 4000,
+    contractDemandKW: 3200,
+  },
+  baselineMetrics: {
+    averageDaytimeDemandKW: 2100,
+    peakEveningDemandKW: 2800,
+    nightBaseDemandKW: 650,
+    powerFactor: 0.97,
+  },
+  provenanceNotice: 'Registered facility metadata',
+};
+
+describe('EnergyAnalyticsView non-fabrication and honest telemetry state', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.fetchEnergyTopology).mockResolvedValue({
+      studyAreaId: 'SA-TEST',
+      totalNodes: 0,
+      generatedAt: '2026-10-23T12:00:00Z',
+      substation: null,
+    });
+    vi.mocked(api.fetchLiveEnergyTelemetry).mockResolvedValue([]);
+    vi.mocked(api.fetchMicrogridSummary).mockResolvedValue({
+      gridImportKw: 1850,
+      solarGenerationKw: 420,
+      bessPowerKw: -120,
+      bessStateOfChargePct: 68,
+      evChargingLoadKw: 180,
+      buildingLoadKw: 1490,
+      netPowerFactor: 0.985,
+      frequencyHz: null,
+      evActivePlugs: null,
+      evTotalPlugs: null,
+      solarIrradianceWm2: null,
+      renewableSelfConsumptionPct: 100,
+      carbonOffsetKgPerHour: 344.4,
+      sourceMode: 'SIMULATION',
+      qualityStatus: 'VALID',
+      observedAt: '2026-10-23T12:00:00Z',
+    });
+    vi.mocked(api.fetchFeederThermalMargins).mockResolvedValue([]);
+    vi.mocked(api.fetchEnergyForecast).mockResolvedValue({
+      entityId: SAMPLE_BUILDING.id,
+      entityType: 'Building',
+      predictedValue: 2050,
+      unit: 'kW',
+      confidenceLower: 1900,
+      confidenceUpper: 2200,
+      modelVersion: 'energy-xgb-test',
+      generatedAt: '2026-10-23T12:00:00Z',
+      sourceMode: 'PREDICTED',
+      topFeatures: [],
+    });
+    vi.mocked(api.fetchMultiHorizonLoadForecast).mockResolvedValue({
+      buildingId: SAMPLE_BUILDING.id,
+      forecastGeneratedAt: '2026-10-23T12:00:00Z',
+      capacityKw: 3200,
+      horizons: [],
+      topFeatures: [],
+      provenance: {
+        sourceMode: 'PREDICTED',
+        qualityStatus: 'VALID',
+        modelVersion: 'xgb-v2',
+      },
+      advisoryNotice: 'Advisory only',
+    });
+    vi.mocked(api.fetchSolarArrays).mockResolvedValue([]);
+  });
+
+  it('does not fabricate frequency 50.02 Hz, plug count guesses, or clock-hour currentKw when telemetry is missing', async () => {
+    render(
+      <EnergyAnalyticsView
+        sourceMode="SIMULATION"
+        energyEntities={[SAMPLE_BUILDING]}
+        liveStates={{}}
+      />
+    );
+
+    expect(
+      await screen.findByText('Plug telemetry awaiting sensor update')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('50.02 Hz')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Demand Forecasting/i }));
+
+    expect(await screen.findByText('Corridor Commercial Complex (50,000 m² GFA)')).toBeInTheDocument();
+    expect(screen.getAllByText('Awaiting telemetry').length).toBeGreaterThanOrEqual(2);
+
+    await waitFor(() => {
+      expect(api.fetchEnergyForecast).toHaveBeenCalledWith(SAMPLE_BUILDING.id, undefined);
+    });
+  });
+});

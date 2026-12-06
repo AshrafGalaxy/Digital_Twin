@@ -38,17 +38,18 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
     );
   }
 
-  const telem = telemetry || selectedNode.telemetry;
-  const p = telem?.activePowerKw ?? 0;
-  const q = telem?.reactivePowerKvar ?? 0;
-  const s = telem?.apparentPowerKva ?? 0;
-  const pf = telem?.powerFactor ?? 1.0;
-  const v = telem?.voltageV ?? selectedNode.nominalVoltageKv * 1000;
-  const i = telem?.currentA ?? 0;
-  const freq = telem?.frequencyHz ?? 50.00;
-  const vUnbalance = telem?.voltageUnbalancePct ?? 0.45;
-  const iUnbalance = telem?.currentUnbalancePct ?? 1.15;
+  const telem = telemetry || selectedNode.telemetry || null;
+  const p = typeof telem?.activePowerKw === 'number' ? telem.activePowerKw : null;
+  const q = typeof telem?.reactivePowerKvar === 'number' ? telem.reactivePowerKvar : null;
+  const s = typeof telem?.apparentPowerKva === 'number' ? telem.apparentPowerKva : null;
+  const pf = typeof telem?.powerFactor === 'number' ? telem.powerFactor : null;
+  const v = typeof telem?.voltageV === 'number' ? telem.voltageV : null;
+  const i = typeof telem?.currentA === 'number' ? telem.currentA : null;
+  const freq = typeof telem?.frequencyHz === 'number' ? telem.frequencyHz : null;
+  const vUnbalance = typeof telem?.voltageUnbalancePct === 'number' ? telem.voltageUnbalancePct : null;
+  const iUnbalance = typeof telem?.currentUnbalancePct === 'number' ? telem.currentUnbalancePct : null;
   const devMetrics = telem?.deviceMetrics || selectedNode.properties || {};
+  const nodeProps = selectedNode.properties || {};
 
   const isSolar = selectedNode.nodeType === 'SOLAR_PV';
   const isBess = selectedNode.nodeType === 'BESS';
@@ -57,8 +58,10 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
   const isFeeder = selectedNode.nodeType === 'FEEDER';
   const isSubstation = selectedNode.nodeType === 'SUBSTATION';
 
-  const pfLabel = pf >= 0.99 ? 'Unity' : p >= 0 ? 'Lagging' : 'Leading';
-  const freqStatus = Math.abs(freq - 50.0) <= 0.1 ? 'Normal' : 'Perturbed';
+  const pfLabel = pf === null ? '--' : pf >= 0.99 ? 'Unity' : p !== null && p >= 0 ? 'Lagging' : 'Leading';
+  const freqStatus = freq === null ? 'Awaiting' : Math.abs(freq - 50.0) <= 0.1 ? 'Normal' : 'Perturbed';
+  const effectiveSourceMode = telem?.sourceMode || 'SIMULATION';
+  const showLiveBadge = Boolean(telem && isLive && effectiveSourceMode === 'LIVE');
 
   return (
     <div className="analytics-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -83,10 +86,14 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          {isLive && (
+          {showLiveBadge ? (
             <span className="feeder-status-chip chip-success">
               <span className="dot dot-live" style={{ width: '6px', height: '6px' }} />
               LIVE TELEMETRY
+            </span>
+          ) : (
+            <span className={`provenance-badge ${telem ? 'badge-simulation' : 'badge-invalid'}`}>
+              {telem ? `${effectiveSourceMode} TELEMETRY` : 'AWAITING TELEMETRY'}
             </span>
           )}
           <span className="analytics-meta-pill" style={{ fontFamily: 'var(--font-mono)' }}>
@@ -105,13 +112,19 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
           <span
             className="metric-box-val font-mono"
             style={{
-              color: p < 0 ? 'var(--color-accent-violet)' : isSolar ? 'var(--color-success)' : 'var(--color-text)'
+              color: p === null ? 'var(--color-text-muted)' : p < 0 ? 'var(--color-accent-violet)' : isSolar ? 'var(--color-success)' : 'var(--color-text)'
             }}
           >
-            {p.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kW</small>
+            {p !== null ? (
+              <>
+                {p.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kW</small>
+              </>
+            ) : (
+              '-- kW'
+            )}
           </span>
           <span className="metric-box-sub">
-            {isSolar ? 'Renewable Generation' : isBess && p < 0 ? 'Charging Grid Energy' : 'Physical Active Draw'}
+            {isSolar ? 'Renewable Generation' : isBess && p !== null && p < 0 ? 'Charging Grid Energy' : 'Physical Active Draw'}
           </span>
         </div>
 
@@ -120,8 +133,14 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
             <span>Reactive Power (Q)</span>
             <Activity size={13} color="var(--color-warning)" />
           </span>
-          <span className="metric-box-val font-mono" style={{ color: 'var(--color-warning)' }}>
-            {q.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kVAR</small>
+          <span className="metric-box-val font-mono" style={{ color: q !== null ? 'var(--color-warning)' : 'var(--color-text-muted)' }}>
+            {q !== null ? (
+              <>
+                {q.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kVAR</small>
+              </>
+            ) : (
+              '-- kVAR'
+            )}
           </span>
           <span className="metric-box-sub">
             Magnetizing / Inverter VARs
@@ -133,8 +152,14 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
             <span>Apparent Power (S)</span>
             <Gauge size={13} color="var(--color-accent-violet)" />
           </span>
-          <span className="metric-box-val font-mono" style={{ color: 'var(--color-accent-violet)' }}>
-            {s.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kVA</small>
+          <span className="metric-box-val font-mono" style={{ color: s !== null ? 'var(--color-accent-violet)' : 'var(--color-text-muted)' }}>
+            {s !== null ? (
+              <>
+                {s.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small>kVA</small>
+              </>
+            ) : (
+              '-- kVA'
+            )}
           </span>
           <span className="metric-box-sub">
             Vector Sum: sqrt(P^2 + Q^2)
@@ -150,10 +175,17 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
             <span
               className="metric-box-val font-mono"
               style={{
-                color: pf >= 0.95 ? 'var(--color-success)' : pf >= 0.90 ? 'var(--color-warning)' : 'var(--color-danger)'
+                color:
+                  pf === null
+                    ? 'var(--color-text-muted)'
+                    : pf >= 0.95
+                      ? 'var(--color-success)'
+                      : pf >= 0.90
+                        ? 'var(--color-warning)'
+                        : 'var(--color-danger)'
               }}
             >
-              {pf.toFixed(3)}
+              {pf !== null ? pf.toFixed(3) : '--'}
             </span>
             <span className="analytics-meta-pill" style={{ height: '20px', fontSize: '10.5px', padding: '0 6px' }}>
               {pfLabel}
@@ -195,22 +227,22 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Line Voltage (V_L)</span>
             <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-              {v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} V
+              {v !== null ? `${v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} V` : '-- V'}
             </span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Phase Current (I_L)</span>
             <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-              {i.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} A
+              {i !== null ? `${i.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} A` : '-- A'}
             </span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Grid Frequency (f)</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-success, #3FB950)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              {freq.toFixed(2)} Hz
-              <span style={{ fontSize: '10px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(63, 185, 80, 0.15)', color: '#3FB950' }}>
+            <span className="font-mono" style={{ fontWeight: 600, color: freq !== null ? 'var(--color-success, #3FB950)' : 'var(--color-text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {freq !== null ? `${freq.toFixed(2)} Hz` : '-- Hz'}
+              <span style={{ fontSize: '10px', padding: '1px 5px', borderRadius: '4px', background: 'rgba(63, 185, 80, 0.15)', color: freq !== null ? '#3FB950' : 'var(--color-text-muted)' }}>
                 {freqStatus}
               </span>
             </span>
@@ -219,14 +251,14 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Voltage Unbalance</span>
             <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-              {vUnbalance.toFixed(2)}%
+              {vUnbalance !== null ? `${vUnbalance.toFixed(2)}%` : '--'}
             </span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Current Unbalance</span>
             <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-              {iUnbalance.toFixed(2)}%
+              {iUnbalance !== null ? `${iUnbalance.toFixed(2)}%` : '--'}
             </span>
           </div>
         </div>
@@ -268,25 +300,25 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Global Solar Irradiance</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: '#3FB950', marginTop: '2px' }}>
-                  {devMetrics.irradianceWm2 ?? 720.0} W/m²
+                  {typeof devMetrics.irradianceWm2 === 'number' ? `${devMetrics.irradianceWm2.toFixed(1)} W/m²` : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Smart Inverter Efficiency</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.inverterEfficiencyPct ?? 98.2}%
+                  {typeof devMetrics.inverterEfficiencyPct === 'number' ? `${devMetrics.inverterEfficiencyPct.toFixed(1)}%` : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Panel Orientation</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.orientation || 'SOUTH_FACING (18.5° Tilt)'}
+                  {devMetrics.orientation || nodeProps.orientation || '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Grid Code Standard</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  IEEE 1547-2018 Compliant
+                  {devMetrics.gridCode || nodeProps.gridCode || 'IEEE 1547-2018 Compliant'}
                 </span>
               </div>
             </>
@@ -297,25 +329,29 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>State of Charge (SOC)</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: '#BC8CFF', marginTop: '2px' }}>
-                  {devMetrics.stateOfChargePct ?? 78.5}%
+                  {typeof devMetrics.stateOfChargePct === 'number' ? `${devMetrics.stateOfChargePct.toFixed(1)}%` : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Operational Mode</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.operatingMode || 'SOLAR_ABSORPTION'}
+                  {devMetrics.operatingMode || '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Usable Energy Capacity</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  2,000 kWh (LFP Chemistry)
+                  {typeof (devMetrics.usableCapacityKwh ?? nodeProps.usableCapacityKwh) === 'number'
+                    ? `${Number(devMetrics.usableCapacityKwh ?? nodeProps.usableCapacityKwh).toLocaleString()} kWh`
+                    : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Round-Trip Efficiency</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  88.5%
+                  {typeof (devMetrics.roundTripEfficiencyPct ?? nodeProps.roundTripEfficiencyPct) === 'number'
+                    ? `${Number(devMetrics.roundTripEfficiencyPct ?? nodeProps.roundTripEfficiencyPct).toFixed(1)}%`
+                    : '--'}
                 </span>
               </div>
             </>
@@ -326,25 +362,29 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Active Charging Plugs</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: '#E879F9', marginTop: '2px' }}>
-                  {devMetrics.activePlugs ?? 6} / {devMetrics.totalPlugs ?? 12} Plugs
+                  {typeof devMetrics.activePlugs === 'number'
+                    ? `${devMetrics.activePlugs} / ${typeof (devMetrics.totalPlugs ?? nodeProps.totalPlugs) === 'number' ? (devMetrics.totalPlugs ?? nodeProps.totalPlugs) : '--'} Plugs`
+                    : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Plaza Utilization</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.utilizationRatePct ?? 50.0}%
+                  {typeof devMetrics.utilizationRatePct === 'number' ? `${devMetrics.utilizationRatePct.toFixed(1)}%` : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Charger Protocol</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  OCPP 2.0.1 Smart Charging
+                  {devMetrics.chargerProtocol || nodeProps.chargerProtocol || 'OCPP 2.0.1 Smart Charging'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Smart Curtailment Flag</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.smartThrottlingActive ? 'ACTIVE (THROTTLED)' : 'INACTIVE (FULL CHARGE)'}
+                  {typeof devMetrics.smartThrottlingActive === 'boolean'
+                    ? (devMetrics.smartThrottlingActive ? 'ACTIVE (THROTTLED)' : 'INACTIVE (FULL CHARGE)')
+                    : '--'}
                 </span>
               </div>
             </>
@@ -355,25 +395,27 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>HVAC Chiller Load</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {(devMetrics.hvacLoadKw ?? (p * 0.52)).toFixed(1)} kW
+                  {typeof devMetrics.hvacLoadKw === 'number' ? `${devMetrics.hvacLoadKw.toFixed(1)} kW` : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Lighting & Ventilation</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {(devMetrics.lightingLoadKw ?? (p * 0.23)).toFixed(1)} kW
+                  {typeof devMetrics.lightingLoadKw === 'number' ? `${devMetrics.lightingLoadKw.toFixed(1)} kW` : '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Building Category</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.category || 'COMMERCIAL'}
+                  {devMetrics.category || nodeProps.category || '--'}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>Contract Demand</span>
                 <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text, #F0F6FC)', marginTop: '2px' }}>
-                  {devMetrics.contractDemandKW ?? 2500.0} kW
+                  {typeof (devMetrics.contractDemandKW ?? nodeProps.contractDemandKW) === 'number'
+                    ? `${Number(devMetrics.contractDemandKW ?? nodeProps.contractDemandKW).toLocaleString()} kW`
+                    : '--'}
                 </span>
               </div>
             </>
@@ -400,46 +442,46 @@ export const ThreePhaseTelemetryCard: React.FC<ThreePhaseTelemetryCardProps> = (
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ color: 'var(--color-text-muted)', fontSize: '11px' }}>SCADA Telemetry Status</span>
-                <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-success, #3FB950)', marginTop: '2px' }}>
-                  ONLINE (IEC 60870-5-104)
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+            <span>SCADA Telemetry Status</span>
+            <span className="font-mono" style={{ fontWeight: 600, color: telem ? 'var(--color-success, #3FB950)' : 'var(--color-text-muted)', marginTop: '2px' }}>
+              {telem ? `${telem.qualityStatus} (IEC 60870-5-104)` : 'AWAITING TELEMETRY'}
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  </div>
 
-      {/* Provenance & Data Honesty Footer */}
-      <div
-        style={{
-          marginTop: 'auto',
-          paddingTop: '10px',
-          borderTop: '1px solid var(--color-border)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '8px',
-          fontSize: '11px',
-          color: 'var(--color-text-muted)',
-          fontFamily: 'var(--font-mono)'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <ShieldCheck size={13} color="var(--color-primary, #2F81F7)" />
-            Mode: {telem?.sourceMode || 'SIMULATION'}
-          </span>
-          <span>•</span>
-          <span>Status: {telem?.qualityStatus || 'VALID'}</span>
-        </div>
+  {/* Provenance & Data Honesty Footer */}
+  <div
+    style={{
+      marginTop: 'auto',
+      paddingTop: '10px',
+      borderTop: '1px solid var(--color-border)',
+      display: 'flex',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: '8px',
+      fontSize: '11px',
+      color: 'var(--color-text-muted)',
+      fontFamily: 'var(--font-mono)'
+    }}
+  >
+    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <ShieldCheck size={13} color="var(--color-primary, #2F81F7)" />
+        Mode: {telem ? effectiveSourceMode : 'AWAITING'}
+      </span>
+      <span>•</span>
+      <span>Status: {telem?.qualityStatus || 'UNAVAILABLE'}</span>
+    </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Clock size={12} color="var(--color-text-muted)" />
-          <span>Observed: {telem?.observedAt ? new Date(telem.observedAt).toLocaleTimeString() : 'Just now'}</span>
-        </div>
-      </div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+      <Clock size={12} color="var(--color-text-muted)" />
+      <span>Observed: {telem?.observedAt ? new Date(telem.observedAt).toLocaleTimeString() : 'Awaiting telemetry'}</span>
+    </div>
+  </div>
     </div>
   );
 };

@@ -568,7 +568,7 @@ export interface EnergyNodeAsset {
   loadingPct: number;
   coordinates?: [number, number];
   properties?: Record<string, any>;
-  telemetry: EnergyAssetTelemetry;
+  telemetry?: EnergyAssetTelemetry | null;
   children?: EnergyNodeAsset[];
 }
 
@@ -587,6 +587,10 @@ export interface MicrogridSummary {
   evChargingLoadKw: number;
   buildingLoadKw: number;
   netPowerFactor: number;
+  frequencyHz?: number | null;
+  evActivePlugs?: number | null;
+  evTotalPlugs?: number | null;
+  solarIrradianceWm2?: number | null;
   renewableSelfConsumptionPct: number;
   carbonOffsetKgPerHour: number;
   sourceMode: SourceMode;

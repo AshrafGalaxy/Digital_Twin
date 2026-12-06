@@ -421,6 +421,28 @@ def test_api_trigger_telemetry_tick_custom_step_seconds():
     assert bad_res.status_code == 422
 
 
+def test_api_summary_exposes_authentic_frequency_plugs_and_irradiance():
+    """
+    Verifies BUG-79 (#118): GET /api/v1/energy/summary returns observed frequencyHz,
+    EV activePlugs/totalPlugs, and rooftop solarIrradianceWm2 from persisted telemetry.
+    """
+    tick_res = client.post(
+        "/api/v1/energy/telemetry/tick?step_seconds=5",
+        headers=_auth_header(),
+    )
+    assert tick_res.status_code == 200
+
+    res = client.get("/api/v1/energy/summary")
+    assert res.status_code == 200
+    summary = res.json()
+    assert summary["frequencyHz"] is not None
+    assert 49.5 <= summary["frequencyHz"] <= 50.5
+    assert isinstance(summary["evActivePlugs"], int)
+    assert summary["evTotalPlugs"] == 12
+    assert summary["solarIrradianceWm2"] is not None
+    assert summary["solarIrradianceWm2"] >= 0.0
+
+
 def test_calculate_3phase_unbalance_deterministic_nema_rates():
     """
     Verifies BUG-22 (#45): calculate_3phase_unbalance produces strictly deterministic
