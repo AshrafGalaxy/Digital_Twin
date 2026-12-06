@@ -7,6 +7,8 @@ import { EnergyAdvisoryDossier, EnergyDispatchWorkOrder } from '../../types/twin
 vi.mock('../../services/api', () => ({
   authorizeEnergyAdvisory: vi.fn(),
   fetchEnergyDispatchTicket: vi.fn(),
+  fetchGridGatewayStatus: vi.fn().mockRejectedValue(new Error('optional telemetry')),
+  fetchBessSchedule: vi.fn().mockRejectedValue(new Error('optional schedule')),
   loginMunicipalUser: vi.fn(),
 }));
 
@@ -141,5 +143,61 @@ describe('DemandResponseDossierModal', () => {
     expect(
       screen.getByRole('button', { name: /Record Advisory Rejection/i })
     ).toBeInTheDocument();
+  });
+
+  it('hydrates live grid gateway safety and BESS optimizer banners when backend endpoints respond', async () => {
+    vi.mocked(api.fetchGridGatewayStatus).mockResolvedValue({
+      gatewayOperational: true,
+      currentSetpointKw: 420,
+      currentControlMode: 2,
+      currentControlModeLabel: 'DISCHARGE',
+      failsafeActive: false,
+      lastHeartbeatTimestamp: '2026-10-23T11:30:00Z',
+      lastHeartbeatSender: 'SCADA-RTU-01',
+      heartbeatAgeSeconds: 2.4,
+      heartbeatTimeoutLimitSeconds: 60.0,
+      watchdogCounter: 12,
+      nominalVoltageV: 415.0,
+      voltageOperatingEnvelopeV: [390.0, 440.0],
+      rampRateSlewLimitPctPerMin: 10.0,
+      deadbandThresholdKw: 5.0,
+      statistics: { approvedCount: 4 },
+      governanceNotice: 'Advisory only.',
+    });
+    vi.mocked(api.fetchBessSchedule).mockResolvedValue({
+      recommendationId: 'REC-BESS-20261023-TEST01',
+      facilityId: 'FAC-TEST-01',
+      generatedAt: '2026-10-23T11:30:00Z',
+      targetScheduleDate: '2026-10-23',
+      projectedCostSavingsInr: 22100,
+      costSavingsPct: 18.4,
+      peakShavingReductionKw: 910,
+      batteryCycleWearEquivalent: 0.12,
+      unmanagedPeakKw: 3260,
+      optimizedPeakKw: 2350,
+      unmanagedCostInr: 120100,
+      optimizedCostInr: 98000,
+      hourlySchedule: [],
+      governanceNotice: 'Advisory only.',
+      provenance: {
+        sourceMode: 'PREDICTED',
+        solver: 'scipy.optimize.linprog(method=highs)',
+      },
+    });
+
+    render(
+      <DemandResponseDossierModal
+        advisory={BASE_ADVISORY}
+        onClose={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(api.fetchGridGatewayStatus).toHaveBeenCalledTimes(1);
+      expect(api.fetchBessSchedule).toHaveBeenCalledWith('FAC-TEST-01');
+    });
+
+    expect(await screen.findByText(/OPERATIONAL \| Mode: DISCHARGE \(WD #12\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Peak Shave: -910 kW/i)).toBeInTheDocument();
   });
 });

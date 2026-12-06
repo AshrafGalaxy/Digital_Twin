@@ -23,7 +23,15 @@ import {
   AuthorizeEnergyAdvisoryPayload,
   EnergyAdvisoryStatus
 } from '../../types/twin';
-import { authorizeEnergyAdvisory, fetchEnergyDispatchTicket, loginMunicipalUser } from '../../services/api';
+import {
+  authorizeEnergyAdvisory,
+  fetchBessSchedule,
+  fetchEnergyDispatchTicket,
+  fetchGridGatewayStatus,
+  BessOptimizationResult,
+  GridSafetyGatewayStatus,
+  loginMunicipalUser
+} from '../../services/api';
 
 interface DemandResponseDossierModalProps {
   advisory: EnergyAdvisoryDossier;
@@ -58,6 +66,8 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
   const [issuedTicket, setIssuedTicket] = useState<EnergyDispatchWorkOrder | null>(null);
   const [ticketLoading, setTicketLoading] = useState<boolean>(false);
   const [ticketError, setTicketError] = useState<string | null>(null);
+  const [gatewayStatus, setGatewayStatus] = useState<GridSafetyGatewayStatus | null>(null);
+  const [bessSchedule, setBessSchedule] = useState<BessOptimizationResult | null>(null);
   const [copiedHash, setCopiedHash] = useState<boolean>(false);
   const [payloadTab, setPayloadTab] = useState<'OPENADR' | 'MODBUS'>('OPENADR');
 
@@ -84,6 +94,21 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
   useEffect(() => {
     void loadDispatchTicket();
   }, [loadDispatchTicket]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([
+      fetchGridGatewayStatus(),
+      advisory.facilityId ? fetchBessSchedule(advisory.facilityId) : Promise.reject(new Error('No facilityId'))
+    ]).then(([gwRes, bessRes]) => {
+      if (!active) return;
+      if (gwRes.status === 'fulfilled' && gwRes.value) setGatewayStatus(gwRes.value);
+      if (bessRes.status === 'fulfilled' && bessRes.value) setBessSchedule(bessRes.value);
+    });
+    return () => {
+      active = false;
+    };
+  }, [advisory.facilityId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -523,6 +548,48 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
               </table>
             </div>
           </div>
+
+          {(gatewayStatus || bessSchedule) && (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: '10px',
+              marginBottom: '16px'
+            }}>
+              {gatewayStatus && (
+                <div style={{
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: '1px solid var(--color-border, #16171B)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  fontSize: '11.5px'
+                }}>
+                  <div style={{ fontWeight: 700, color: 'var(--color-text, #F0F6FC)', marginBottom: '4px' }}>
+                    Grid Safety Gateway Interlocks
+                  </div>
+                  <div className="font-mono" style={{ color: gatewayStatus.failsafeActive ? '#F85149' : '#3FB950' }}>
+                    {gatewayStatus.failsafeActive ? 'FAILSAFE_ACTIVE' : 'OPERATIONAL'} | Mode: {gatewayStatus.currentControlModeLabel ?? 'STANDBY'} (WD #{gatewayStatus.watchdogCounter ?? 0})
+                  </div>
+                </div>
+              )}
+              {bessSchedule && (
+                <div style={{
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: '1px solid var(--color-border, #16171B)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  fontSize: '11.5px'
+                }}>
+                  <div style={{ fontWeight: 700, color: 'var(--color-text, #F0F6FC)', marginBottom: '4px' }}>
+                    24h BESS Peak-Shaving LP Optimizer
+                  </div>
+                  <div className="font-mono" style={{ color: 'var(--color-primary, #2F81F7)' }}>
+                    Peak Shave: -{(bessSchedule.peakShavingReductionKw ?? 0).toFixed(0)} kW | Savings: INR {(bessSchedule.projectedCostSavingsInr ?? 0).toLocaleString()} ({(bessSchedule.costSavingsPct ?? 0).toFixed(1)}%)
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Dual-Key Operator Authorization Workflow */}
           {!isResolvedStatus ? (

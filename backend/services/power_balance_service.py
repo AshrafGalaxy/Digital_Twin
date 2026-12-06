@@ -181,38 +181,55 @@ class PowerBalanceService:
 
             # 3. Evaluate feeder thermal loading and branch losses
             feeders_data: List[Dict[str, Any]] = []
-            total_losses_kw = 0.0
+            feeder_losses_kw = 0.0
             max_loading_ratio = 0.0
             critical_feeder_id: Optional[str] = None
+            any_feeder_missing = False
 
             for nid, node in nodes_by_id.items():
                 if nid not in selected_ids or node["nodeType"] != "FEEDER":
                     continue
-                telem = telem_by_id.get(nid, {})
-                actual_current = float(telem.get("currentA", 0.0))
+                telem = telem_by_id.get(nid)
+                feeder_missing = telem is None
+                if feeder_missing:
+                    any_feeder_missing = True
+                telem_dict = telem or {}
+
+                actual_current = float(telem_dict.get("currentA", 0.0))
                 rated_current = max(1.0, float(node["ratedCurrentAmps"]))
                 loading_ratio = round(actual_current / rated_current, 3)
                 loading_pct = round(loading_ratio * 100.0, 1)
 
-                if loading_ratio > max_loading_ratio:
+                if not feeder_missing and loading_ratio > max_loading_ratio:
                     max_loading_ratio = loading_ratio
                     critical_feeder_id = nid
 
-                status = self.evaluate_feeder_thermal_status(loading_ratio)
-                v_line = float(telem.get("voltageV") or (node["nominalVoltageKv"] * 1000.0))
-                pf = max(0.1, float(telem.get("powerFactor") or 0.95))
+                status = "TELEMETRY_UNAVAILABLE" if feeder_missing else self.evaluate_feeder_thermal_status(loading_ratio)
+                v_line = float(telem_dict.get("voltageV") or (node["nominalVoltageKv"] * 1000.0))
+                pf = max(0.1, float(telem_dict.get("powerFactor") or 0.95))
 
-                cable_length_m = float(node["properties"].get("cableLengthMeters", 750.0))
-                resistance_ohm = round((cable_length_m / 1000.0) * self.DEFAULT_FEEDER_RESISTANCE_OHM, 4)
-                branch_loss_kw = self.calculate_branch_loss_kw(actual_current, resistance_ohm)
-                total_losses_kw += branch_loss_kw
+                node_props = node.get("properties") or {}
+                if "cableLengthMeters" in node_props and node_props["cableLengthMeters"] is not None:
+                    cable_length_m = float(node_props["cableLengthMeters"])
+                elif "feederLengthKm" in node_props and node_props["feederLengthKm"] is not None:
+                    cable_length_m = float(node_props["feederLengthKm"]) * 1000.0
+                else:
+                    cable_length_m = 750.0
+                r_per_km = float(node_props.get("resistanceOhmPerKm", self.DEFAULT_FEEDER_RESISTANCE_OHM))
+                resistance_ohm = round((cable_length_m / 1000.0) * r_per_km, 4)
+                branch_loss_kw = self.calculate_branch_loss_kw(actual_current, resistance_ohm) if not feeder_missing else 0.0
+                feeder_losses_kw += branch_loss_kw
 
-                headroom_kw = self.calculate_headroom_kw(
-                    rated_current,
-                    actual_current,
-                    line_voltage_v=v_line,
-                    power_factor=pf,
-                    nominal_voltage_kv=node["nominalVoltageKv"],
+                headroom_kw = (
+                    0.0
+                    if feeder_missing
+                    else self.calculate_headroom_kw(
+                        rated_current,
+                        actual_current,
+                        line_voltage_v=v_line,
+                        power_factor=pf,
+                        nominal_voltage_kv=node["nominalVoltageKv"],
+                    )
                 )
 
                 feeders_data.append({
@@ -224,15 +241,24 @@ class PowerBalanceService:
                     "thermalLoadingRatio": loading_ratio,
                     "thermalLoadingPct": loading_pct,
                     "status": status,
+                    "meterStatus": "MISSING" if feeder_missing else "MEASURED",
                     "availableHeadroomKw": headroom_kw,
-                    "activePowerKw": float(telem.get("activePowerKw", 0.0)),
-                    "reactivePowerKvar": float(telem.get("reactivePowerKvar", 0.0)),
-                    "apparentPowerKva": float(telem.get("apparentPowerKva", 0.0)),
+                    "activePowerKw": float(telem_dict.get("activePowerKw", 0.0)),
+                    "reactivePowerKvar": float(telem_dict.get("reactivePowerKvar", 0.0)),
+                    "apparentPowerKva": float(telem_dict.get("apparentPowerKva", 0.0)),
                     "powerFactor": pf,
                     "cableLengthMeters": cable_length_m,
                     "conductorResistanceOhm": resistance_ohm,
                     "branchLossKw": branch_loss_kw
                 })
+
+            # Reconcile transformer step-down core/copper loss with feeder line losses
+            transformer_loss_kw = 0.0
+            if not grid_meter_missing and grid_telem is not None:
+                raw_trafo_loss = (grid_telem.get("deviceMetrics") or {}).get("transformerLossKw")
+                if raw_trafo_loss is not None:
+                    transformer_loss_kw = float(raw_trafo_loss)
+            total_losses_kw = feeder_losses_kw + transformer_loss_kw
 
             # Signed residual: positive means supply exceeds load.
             bess_discharge_kw = p_bess_net if p_bess_net > 0 else 0.0
@@ -247,20 +273,44 @@ class PowerBalanceService:
             throughput_kw = max(total_sources_kw, total_sinks_kw)
             residual_share = 0.0 if throughput_kw <= 0 else abs(residual_kw) / throughput_kw
             share_threshold = float(settings.POWER_BALANCE_RESIDUAL_SHARE_THRESHOLD)
-            if grid_meter_missing or residual_share > share_threshold:
+            if grid_meter_missing or any_feeder_missing or residual_share > share_threshold:
                 quality_status = QualityStatus.DEGRADED.value
             else:
                 quality_status = QualityStatus.VALID.value
 
-            overall_thermal_status = self.evaluate_feeder_thermal_status(max_loading_ratio)
+            overall_thermal_status = (
+                "TELEMETRY_UNAVAILABLE"
+                if (any_feeder_missing and not any(f["meterStatus"] == "MEASURED" for f in feeders_data))
+                else self.evaluate_feeder_thermal_status(max_loading_ratio)
+            )
+
+            # Determine oldest contributing observation timestamp rather than current wall clock
+            contributing_timestamps: List[datetime] = []
+            for nid in selected_ids:
+                obs_raw = (telem_by_id.get(nid) or {}).get("observedAt")
+                if obs_raw:
+                    try:
+                        parsed_dt = datetime.fromisoformat(str(obs_raw).replace("Z", "+00:00"))
+                        if parsed_dt.tzinfo is None:
+                            parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
+                        contributing_timestamps.append(parsed_dt)
+                    except ValueError:
+                        pass
+            oldest_ts = (
+                min(contributing_timestamps).isoformat()
+                if contributing_timestamps
+                else datetime.now(timezone.utc).isoformat()
+            )
 
             return {
                 "substationId": active_substation_id,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": oldest_ts,
                 "pccGridImportKw": None if grid_meter_missing else round(p_grid_import, 2),
                 "solarGenerationKw": round(p_solar, 2),
                 "bessNetPowerKw": round(p_bess_net, 2),
                 "facilityTotalLoadKw": round(p_loads_total, 2),
+                "feederLossesKw": round(feeder_losses_kw, 2),
+                "transformerLossKw": round(transformer_loss_kw, 2),
                 "technicalLossesKw": round(total_losses_kw, 2),
                 "powerBalanceResidualKw": residual_kw,
                 "residualShare": round(residual_share, 4),

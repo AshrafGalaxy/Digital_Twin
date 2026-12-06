@@ -274,6 +274,51 @@ def test_solar_forecasts_persist_segregated_from_observations():
     asyncio.run(_run())
 
 
+def test_poa_irradiance_drives_cell_temp_and_pv_output():
+    """Verifies BUG-80: POA irradiance (not raw GHI) drives NOCT cell temp and PV power."""
+    async def _run():
+        await init_db_schema()
+        async with persistence_manager.session_factory() as session:
+            cfg = await solar_forecast_service.get_solar_array_config("AST-PV-PHOENIX-01", session)
+            assert cfg is not None
+
+            flat_cfg = cfg.model_copy(update={
+                "tiltDegrees": 0.0,
+                "ratedPeakPowerKw": 10000.0,  # avoid inverter clipping
+            })
+            tilted_cfg = cfg.model_copy(update={
+                "tiltDegrees": 25.0,
+                "azimuthDegrees": 180.0,
+                "ratedPeakPowerKw": 10000.0,
+            })
+
+            fc_flat = solar_forecast_service.generate_multi_horizon_forecast(flat_cfg)
+            fc_tilted = solar_forecast_service.generate_multi_horizon_forecast(tilted_cfg)
+
+            assert fc_tilted.dailyExpectedEnergyKwh != fc_flat.dailyExpectedEnergyKwh
+
+            eval_flat = solar_forecast_service.evaluate_performance_ratio(
+                flat_cfg,
+                measured_kw=320.0,
+                ghi_wm2=650.0,
+                ambient_temp_c=30.0,
+                wind_speed_ms=2.0,
+                observed_at="2026-01-15T12:00:00+05:30",
+            )
+            eval_tilted = solar_forecast_service.evaluate_performance_ratio(
+                tilted_cfg,
+                measured_kw=320.0,
+                ghi_wm2=650.0,
+                ambient_temp_c=30.0,
+                wind_speed_ms=2.0,
+                observed_at="2026-01-15T12:00:00+05:30",
+            )
+            assert eval_tilted.expectedPhysicalPowerKw > eval_flat.expectedPhysicalPowerKw
+            assert eval_tilted.cellTemperatureC > eval_flat.cellTemperatureC
+
+    asyncio.run(_run())
+
+
 def test_zero_emojis_and_zero_em_dashes_in_solar_files():
     """Enforces zero emojis and zero em/en dashes across all Issue #16 files."""
     files = [

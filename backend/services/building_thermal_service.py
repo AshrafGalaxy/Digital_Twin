@@ -701,20 +701,18 @@ class BuildingThermalService:
             # 2. Pre-cooling Simulation Step
             # -----------------------------------------------------------------
             if req.precool_start_hour <= h <= req.precool_end_hour:
-                # Active pre-cooling off-peak window: pull mass down to 22.0 C
+                # Active pre-cooling off-peak window: pull mass down to target precool temp
                 prec_mode = "PRE_COOLING"
                 prec_target_sp = req.target_precool_temp_c
             elif req.peak_start_hour <= h <= req.peak_end_hour:
-                # Peak tariff window: coast on envelope inertia, float setpoint to 25.0 C
+                # Peak tariff window: coast on envelope inertia, float setpoint +1.0 C (ASHRAE 55 max)
                 prec_mode = "PEAK_SHEDDING"
-                prec_target_sp = zone.nominal_setpoint_c + 1.0  # 25.0 deg C (max comfort bound)
+                prec_target_sp = zone.nominal_setpoint_c + 1.0
             elif occ_count == 0:
                 prec_mode = "UNOCCUPIED"
                 prec_target_sp = 28.0
-            elif density < 0.10:
-                prec_mode = "DYNAMIC_SETBACK"
-                prec_target_sp = zone.nominal_setpoint_c + 2.5  # 26.5 deg C
             else:
+                # Isolate pure pre-cooling thermal arbitrage by matching baseline comfort setpoint outside windows
                 prec_mode = "COMFORT"
                 prec_target_sp = zone.nominal_setpoint_c
 

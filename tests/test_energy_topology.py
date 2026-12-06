@@ -603,3 +603,42 @@ async def test_substation_transformer_loss_identity():
     synthetic_sub_p = synthetic_feeder_sum * 1.025  # 1025.0 kW
     synthetic_loss = round(synthetic_sub_p - synthetic_feeder_sum, 1)
     assert synthetic_loss == 25.0
+
+
+@pytest.mark.asyncio
+async def test_dawn_solar_pf_feeder_loss_and_building_device_metrics():
+    """Verifies BUG-80 dawn solar PF scaling, feederLossKw emission, and unified building metrics."""
+    service = EnergyTopologyService()
+
+    # Low dawn irradiance should still yield near-unity PF (not fixed 5 kVAR floor distortion)
+    dawn_q = round(2.5 * 0.04, 2)
+    dawn_ac = service.calculate_ac_physics(
+        active_power_kw=2.5,
+        reactive_power_kvar=dawn_q,
+        nominal_voltage_v=415.0,
+        phase_count=3,
+    )
+    assert dawn_ac["powerFactor"] >= 0.99
+
+    async with AsyncSessionLocal() as session:
+        records = await service.generate_telemetry_tick(session=session)
+
+    feeders = [r for r in records if r["assetId"].startswith("FDR-")]
+    assert len(feeders) == 3
+    for fdr in feeders:
+        dm = fdr["deviceMetrics"]
+        assert "feederLossKw" in dm
+        assert dm["feederLossKw"] >= 0.0
+        # Feeder loading must use apparent power S = hypot(P, Q), not P alone
+        apparent_kva = math.hypot(fdr["activePowerKw"], fdr["reactivePowerKvar"])
+        assert dm["feederLoadingPct"] >= round((fdr["activePowerKw"] / 5000.0) * 100.0, 2)
+        assert apparent_kva >= fdr["activePowerKw"]
+
+    buildings = [r for r in records if r["assetId"].startswith("AST-BLD-")]
+    assert len(buildings) >= 3
+    for bld in buildings:
+        dm = bld["deviceMetrics"]
+        assert "hvacLoadKw" in dm
+        assert "lightingLoadKw" in dm
+        assert "category" in dm
+

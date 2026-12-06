@@ -713,6 +713,49 @@ class GridSafetyGateway:
             watchdogCounter=wd_counter & 0xFFFF,
         )
 
+    def serialize_advisory_modbus(
+        self,
+        *,
+        bess_kw: float,
+        bess_action: str,
+        setback_delta_c: float,
+        interlock_bitmask: int,
+        line_voltage_v: float = 415.0,
+    ) -> Dict[str, int]:
+        """
+        Produces a unified Modbus TCP holding register payload (40001..40006)
+        combining canonical IEEE 32-bit safety packing with advisory dispatch fields.
+        """
+        action_norm = (bess_action or "DISCHARGE").upper()
+        if action_norm == "CHARGE":
+            ctrl_mode = self.CONTROL_MODE_CHARGE
+        elif action_norm == "IDLE" or abs(float(bess_kw)) < 1e-6:
+            ctrl_mode = self.CONTROL_MODE_STANDBY
+        else:
+            ctrl_mode = self.CONTROL_MODE_DISCHARGE
+
+        power_mag = int(round(abs(float(bess_kw))))
+        with self._lock:
+            wd_counter = self._watchdog_counter
+            failsafe = self._failsafe_active
+
+        setpoint_high = (power_mag >> 16) & 0xFFFF
+        setpoint_low = power_mag & 0xFFFF
+
+        return {
+            "40001_setpoint_high": setpoint_high,
+            "40002_setpoint_low": setpoint_low,
+            "40003_control_mode": ctrl_mode,
+            "40004_interlock_bitmask": int(interlock_bitmask),
+            "40005_watchdog_counter": wd_counter & 0xFFFF,
+            "40001_bess_power_setpoint_kw": int(abs(float(bess_kw))),
+            "40002_bess_inverter_mode": ctrl_mode,
+            "40003_hvac_temperature_offset_tenths_c": int(round(float(setback_delta_c) * 10)),
+            "40004_interlock_status_flags": int(interlock_bitmask),
+            "40005_watchdog_timeout_sec": int(self.HEARTBEAT_TIMEOUT_SECONDS),
+            "40006_dispatch_heartbeat_status": 0 if failsafe else 1,
+        }
+
     def serialize_openadr(
         self,
         interlock_result: Union[GridSafetyInterlockResult, Dict[str, Any]],

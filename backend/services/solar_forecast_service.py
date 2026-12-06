@@ -282,7 +282,7 @@ class SolarForecastService:
             )
             cell_temp_c = self.compute_cell_temperature_c(
                 ambient_temp_c=step_amb_c,
-                ghi_wm2=ghi_wm2,
+                ghi_wm2=poa_wm2,
                 wind_speed_ms=wind_speed_ms,
             )
             pv_calc = self.compute_pv_output_kw(
@@ -290,7 +290,7 @@ class SolarForecastService:
                 nominal_efficiency=array_cfg.nominalEfficiency,
                 thermal_derating_coeff=array_cfg.thermalDeratingCoeff,
                 rated_peak_power_kw=array_cfg.ratedPeakPowerKw,
-                ghi_wm2=ghi_wm2,
+                ghi_wm2=poa_wm2,
                 cell_temperature_c=cell_temp_c,
             )
 
@@ -360,9 +360,14 @@ class SolarForecastService:
           - PR < 0.65: INVERTER_OR_STRING_FAULT
         """
         eval_ts = observed_at or datetime.now(timezone.utc).isoformat()
+        poa_wm2 = self.compute_poa_irradiance_wm2(
+            ghi_wm2,
+            tilt_degrees=array_cfg.tiltDegrees,
+            azimuth_degrees=array_cfg.azimuthDegrees,
+        )
         cell_temp_c = self.compute_cell_temperature_c(
             ambient_temp_c=ambient_temp_c,
-            ghi_wm2=ghi_wm2,
+            ghi_wm2=poa_wm2,
             wind_speed_ms=wind_speed_ms,
         )
         pv_calc = self.compute_pv_output_kw(
@@ -370,7 +375,7 @@ class SolarForecastService:
             nominal_efficiency=array_cfg.nominalEfficiency,
             thermal_derating_coeff=array_cfg.thermalDeratingCoeff,
             rated_peak_power_kw=array_cfg.ratedPeakPowerKw,
-            ghi_wm2=ghi_wm2,
+            ghi_wm2=poa_wm2,
             cell_temperature_c=cell_temp_c,
         )
         expected_kw = pv_calc["expectedPowerKw"]

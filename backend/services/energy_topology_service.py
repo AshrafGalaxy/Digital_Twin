@@ -257,8 +257,8 @@ class EnergyTopologyService:
         efficiency_pct = 98.2 if irradiance_wm2 > 200.0 else (85.0 + 13.0 * (irradiance_wm2 / 200.0))
         active_kw = (irradiance_wm2 / 1000.0) * rated_capacity_kwp * (efficiency_pct / 100.0)
 
-        # Smart inverters operate at near unity PF (slight inductive VAR for grid code)
-        reactive_kvar = max(5.0, active_kw * 0.04)
+        # Smart inverters operate at near unity PF without low-power reactive distortion at dawn/dusk
+        reactive_kvar = active_kw * 0.04 if active_kw > 0.0 else 0.0
 
         return {
             "activePowerKw": round(active_kw, 2),
@@ -764,6 +764,7 @@ class EnergyTopologyService:
                         "metrics": {
                             "hvacLoadKw": bld["hvacLoadKw"],
                             "lightingLoadKw": bld["lightingLoadKw"],
+                            "category": cat,
                         },
                     }
                 elif ntype == "BESS":
@@ -801,8 +802,11 @@ class EnergyTopologyService:
 
             feeder_readings: Dict[str, Dict[str, Any]] = {}
             for r in db_nodes:
-                nid, name, ntype, _pid, v_kv, cap_kva = r[0], r[1], r[2], r[3], float(r[4]), float(r[5])
+                nid, name, ntype, _pid, v_kv, cap_kva, props_raw = (
+                    r[0], r[1], r[2], r[3], float(r[4]), float(r[5]), r[6]
+                )
                 if ntype == "FEEDER":
+                    fprops = json.loads(props_raw) if isinstance(props_raw, str) else (props_raw or {})
                     v_nom = v_kv * 1000.0 if v_kv > 0 else 11000.0
                     fdr_p = 0.0
                     fdr_q = 0.0
@@ -817,13 +821,27 @@ class EnergyTopologyService:
                             fdr_q += cq
 
                     cap_val = cap_kva if cap_kva > 0 else 5000.0
-                    loading_pct = round(((abs(fdr_p) / cap_val) * 100.0), 1)
+                    fdr_s = math.hypot(fdr_p, fdr_q)
+                    loading_pct = round((fdr_s / cap_val) * 100.0, 1)
+                    i_est = (fdr_s * 1000.0) / (math.sqrt(3.0) * v_nom) if v_nom > 0 else 0.0
+                    if "cableLengthMeters" in fprops and fprops["cableLengthMeters"] is not None:
+                        len_m = float(fprops["cableLengthMeters"])
+                    elif "feederLengthKm" in fprops and fprops["feederLengthKm"] is not None:
+                        len_m = float(fprops["feederLengthKm"]) * 1000.0
+                    else:
+                        len_m = 750.0
+                    r_ohm = (len_m / 1000.0) * 0.12
+                    feeder_loss_kw = round((3.0 * (i_est ** 2) * r_ohm) / 1000.0, 2)
                     feeder_readings[nid] = {
                         "id": nid,
                         "p": fdr_p,
                         "q": fdr_q,
                         "v": v_nom,
-                        "metrics": {"feederName": name, "feederLoadingPct": loading_pct},
+                        "metrics": {
+                            "feederName": name,
+                            "feederLoadingPct": loading_pct,
+                            "feederLossKw": feeder_loss_kw,
+                        },
                     }
 
             substation_readings: Dict[str, Dict[str, Any]] = {}
@@ -873,15 +891,15 @@ class EnergyTopologyService:
 
             asset_readings = [
                 {"id": "SUB-NR-22KV", "p": sub_p, "q": sub_q, "v": 22000.0, "metrics": {"powerDirection": "IMPORT", "transformerLossKw": transformer_loss_kw}},
-                {"id": "FDR-NR-RETAIL-11KV", "p": fdr_a_p, "q": fdr_a_q, "v": 11000.0, "metrics": {"feederName": "Feeder A - Retail", "feederLoadingPct": round(((fdr_a_p / 5000.0) * 100.0), 1)}},
-                {"id": "FDR-NR-ENTERPRISE-11KV", "p": fdr_b_p, "q": fdr_b_q, "v": 11000.0, "metrics": {"feederName": "Feeder B - Enterprise", "feederLoadingPct": round(((fdr_b_p / 5000.0) * 100.0), 1)}},
-                {"id": "FDR-NR-HOSPITALITY-11KV", "p": fdr_c_p, "q": fdr_c_q, "v": 11000.0, "metrics": {"feederName": "Feeder C - Hospitality", "feederLoadingPct": round(((fdr_c_p / 5000.0) * 100.0), 1)}},
+                {"id": "FDR-NR-RETAIL-11KV", "p": fdr_a_p, "q": fdr_a_q, "v": 11000.0, "metrics": {"feederName": "Feeder A - Retail", "feederLoadingPct": round(((math.hypot(fdr_a_p, fdr_a_q) / 5000.0) * 100.0), 1)}},
+                {"id": "FDR-NR-ENTERPRISE-11KV", "p": fdr_b_p, "q": fdr_b_q, "v": 11000.0, "metrics": {"feederName": "Feeder B - Enterprise", "feederLoadingPct": round(((math.hypot(fdr_b_p, fdr_b_q) / 5000.0) * 100.0), 1)}},
+                {"id": "FDR-NR-HOSPITALITY-11KV", "p": fdr_c_p, "q": fdr_c_q, "v": 11000.0, "metrics": {"feederName": "Feeder C - Hospitality", "feederLoadingPct": round(((math.hypot(fdr_c_p, fdr_c_q) / 5000.0) * 100.0), 1)}},
                 {"id": "AST-PV-PHOENIX-01", "p": solar_data["activePowerKw"], "q": solar_data["reactivePowerKvar"], "v": 415.0, "metrics": {"irradianceWm2": solar_data["irradianceWm2"], "inverterEfficiencyPct": solar_data["inverterEfficiencyPct"]}},
-                {"id": "AST-BLD-PHOENIX-01", "p": bld_phoenix["activePowerKw"], "q": bld_phoenix["reactivePowerKvar"], "v": 415.0, "metrics": {"hvacLoadKw": bld_phoenix["hvacLoadKw"], "lightingLoadKw": bld_phoenix["lightingLoadKw"]}},
+                {"id": "AST-BLD-PHOENIX-01", "p": bld_phoenix["activePowerKw"], "q": bld_phoenix["reactivePowerKvar"], "v": 415.0, "metrics": {"hvacLoadKw": bld_phoenix["hvacLoadKw"], "lightingLoadKw": bld_phoenix["lightingLoadKw"], "category": "COMMERCIAL_RETAIL"}},
                 {"id": "AST-BESS-SOLITAIRE-01", "p": bess_data["activePowerKw"], "q": bess_data["reactivePowerKvar"], "v": 415.0, "metrics": {"operatingMode": bess_data["operatingMode"], "stateOfChargePct": bess_data["stateOfChargePct"]}},
-                {"id": "AST-BLD-SOLITAIRE-01", "p": bld_solitaire["activePowerKw"], "q": bld_solitaire["reactivePowerKvar"], "v": 415.0, "metrics": {"officeTenantsLoadKw": bld_solitaire["hvacLoadKw"]}},
+                {"id": "AST-BLD-SOLITAIRE-01", "p": bld_solitaire["activePowerKw"], "q": bld_solitaire["reactivePowerKvar"], "v": 415.0, "metrics": {"hvacLoadKw": bld_solitaire["hvacLoadKw"], "lightingLoadKw": bld_solitaire["lightingLoadKw"], "category": "COMMERCIAL_OFFICE"}},
                 {"id": "AST-EV-HUB-01", "p": ev_data["activePowerKw"], "q": ev_data["reactivePowerKvar"], "v": 415.0, "metrics": {"activePlugs": ev_data["activePlugs"], "totalPlugs": ev_data["totalPlugs"], "utilizationRatePct": ev_data["utilizationRatePct"], "smartThrottlingActive": ev_data.get("smartThrottlingActive", False)}},
-                {"id": "AST-BLD-HYATT-01", "p": bld_hyatt["activePowerKw"], "q": bld_hyatt["reactivePowerKvar"], "v": 415.0, "metrics": {"hospitalityLoadKw": bld_hyatt["hvacLoadKw"]}},
+                {"id": "AST-BLD-HYATT-01", "p": bld_hyatt["activePowerKw"], "q": bld_hyatt["reactivePowerKvar"], "v": 415.0, "metrics": {"hvacLoadKw": bld_hyatt["hvacLoadKw"], "lightingLoadKw": bld_hyatt["lightingLoadKw"], "category": "HOSPITALITY"}},
             ]
 
         telemetry_rows: List[Dict[str, Any]] = []

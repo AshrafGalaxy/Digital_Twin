@@ -523,3 +523,43 @@ def test_source_code_contains_zero_emojis_and_no_em_dashes():
             )
             assert not is_emoji, f"Emoji character '{char}' (U+{code:04X}) found in {path}"
 
+
+def test_initial_soc_pct_strict_percentage_and_contract_exceedance_slack():
+    """
+    Verifies BUG-80:
+    1. initial_soc_pct is strictly a 0..100 percentage (0.5 means 0.5%, clamped to SoC floor).
+    2. Extreme load spikes above P_contract + P_dis_max solve cleanly with contract exceedance slack.
+    """
+    opt = BessOptimizer()
+
+    # 0.5% is below 20% SoC floor, so initial energy clamps to min SoC (same as 20.0%, distinct from 50.0%)
+    res_low_soc = opt.optimize_24h_schedule(
+        facility_id="urn:ngsi-ld:Building:TEST-SOC-STRICT-LOW",
+        initial_soc_pct=0.5,
+    )
+    res_floor_soc = opt.optimize_24h_schedule(
+        facility_id="urn:ngsi-ld:Building:TEST-SOC-STRICT-FLOOR",
+        initial_soc_pct=20.0,
+    )
+    res_mid_soc = opt.optimize_24h_schedule(
+        facility_id="urn:ngsi-ld:Building:TEST-SOC-STRICT-MID",
+        initial_soc_pct=50.0,
+    )
+    assert res_low_soc["hourlySchedule"][0]["storedEnergyKwh"] == pytest.approx(
+        res_floor_soc["hourlySchedule"][0]["storedEnergyKwh"], abs=0.1
+    )
+    assert res_low_soc["projectedCostSavingsInr"] != pytest.approx(
+        res_mid_soc["projectedCostSavingsInr"], abs=1.0
+    )
+
+    # Impossible hard contract ceiling (100 kW against >2500 kW base load + 500 kW BESS)
+    # must still solve cleanly via penalized P_excess(t) slack instead of failing infeasible.
+    res_slack = opt.optimize_24h_schedule(
+        facility_id="urn:ngsi-ld:Building:TEST-SLACK",
+        initial_soc_pct=50.0,
+        contract_demand_ceiling_kw=100.0,
+    )
+    assert res_slack["provenance"]["contractExceedanceKw"] > 0.0
+    assert res_slack["provenance"]["qualityStatus"] == "CONTRACT_SLACK_APPLIED"
+
+

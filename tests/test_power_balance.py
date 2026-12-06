@@ -358,3 +358,66 @@ def test_headroom_registry_fallback_matches_explicit_voltage():
     assert h_explicit == h_registry, (
         f"Registry fallback headroom {h_registry} kW must equal explicit {h_explicit} kW"
     )
+
+
+@pytest.mark.asyncio
+async def test_seeded_bus_reconciles_feeder_lengths_transformer_loss_and_oldest_timestamp():
+    """Verifies BUG-80 feederLengthKm propagation, Kirchhoff transformer loss, and oldest timestamp."""
+    from backend.core.database import persistence_manager
+    from backend.core.schema_migrator import init_db_schema
+    from backend.services.energy_topology_service import energy_topology_service
+
+    await init_db_schema()
+    async with persistence_manager.session_factory() as session:
+        await energy_topology_service.generate_telemetry_tick(session=session)
+        balance = await power_balance_service.calculate_power_balance("SUB-NR-22KV", session)
+        feeders = await power_balance_service.get_feeder_thermal_margins("SUB-NR-22KV", session)
+
+    assert len(feeders) == 3
+    lengths_by_id = {f["feederId"]: f["cableLengthMeters"] for f in feeders}
+    assert lengths_by_id["FDR-NR-RETAIL-11KV"] == 1450.0
+    assert sorted(lengths_by_id.values()) == [1450.0, 1600.0, 1800.0]
+
+    assert balance["transformerLossKw"] is not None
+    assert balance["transformerLossKw"] > 0.0
+    assert balance["feederLossesKw"] is not None
+    assert balance["technicalLossesKw"] == pytest.approx(
+        balance["feederLossesKw"] + balance["transformerLossKw"], abs=0.05
+    )
+    assert balance["timestamp"]
+
+
+@pytest.mark.asyncio
+async def test_missing_feeder_meter_reports_telemetry_unavailable():
+    """Verifies missing feeder telemetry returns TELEMETRY_UNAVAILABLE and DEGRADED provenance."""
+    substation_id = "SUB-PROOF-FEEDER-MISS"
+    feeder_id = "FDR-PROOF-MISS-01"
+    node_ids = [substation_id, feeder_id]
+    nodes = [
+        {"node_id": substation_id, "name": "Missing feeder substation", "node_type": "SUBSTATION", "parent_node_id": None, "nominal_voltage_kv": 22.0, "rated_capacity_kva": 15000.0, "rated_current_amps": 400.0},
+        {"node_id": feeder_id, "name": "Unmetered feeder", "node_type": "FEEDER", "parent_node_id": substation_id, "nominal_voltage_kv": 11.0, "rated_capacity_kva": 5000.0, "rated_current_amps": 262.43},
+    ]
+    readings = [
+        {"asset_id": substation_id, "p": 500.0, "voltage_v": 22000.0, "current_a": 14.0},
+    ]
+    try:
+        await _insert_bus(nodes, readings)
+        resp = client.get(f"/api/v1/energy/feeders/thermal-margins?substation_id={substation_id}")
+        assert resp.status_code == 200
+        feeders = resp.json()
+        assert len(feeders) == 1
+        fdr = feeders[0]
+        assert fdr["feederId"] == feeder_id
+        assert fdr["status"] == "TELEMETRY_UNAVAILABLE"
+        assert fdr["meterStatus"] == "MISSING"
+        assert fdr["availableHeadroomKw"] == 0.0
+        assert fdr["thermalLoadingRatio"] == 0.0
+
+        pb_resp = client.get(f"/api/v1/energy/power-balance?substation_id={substation_id}")
+        assert pb_resp.status_code == 200
+        pb = pb_resp.json()
+        assert pb["thermalAlertStatus"] == "TELEMETRY_UNAVAILABLE"
+        assert pb["provenance"]["qualityStatus"] == "DEGRADED"
+    finally:
+        await _delete_bus(node_ids)
+

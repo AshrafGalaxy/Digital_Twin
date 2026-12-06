@@ -247,12 +247,8 @@ class BessOptimizer:
             else self.DEFAULT_DEMAND_PENALTY_RATE_INR
         )
 
-        # Normalize SoC input: if provided as percentage (e.g. 50.0), scale to fraction (0.50)
-        soc_init_val = float(initial_soc_pct)
-        if soc_init_val > 1.0:
-            soc_init = soc_init_val / 100.0
-        else:
-            soc_init = soc_init_val
+        # Scale percentage input strictly from [0, 100] % into fraction [0.0, 1.0]
+        soc_init = float(initial_soc_pct) / 100.0
         soc_init = min(self.DEFAULT_SOC_MAX, max(self.DEFAULT_SOC_MIN, soc_init))
 
         # 2. Ingest 24-hour profiles
@@ -273,13 +269,14 @@ class BessOptimizer:
 
         # 3. Formulate Linear Program (LP)
         # Decision variables layout:
-        # Index 0..23:   P_grid(t)   [24 vars]  (Grid import in kW)
-        # Index 24..47:  P_feedin(t) [24 vars]  (Grid export/curtailment in kW)
-        # Index 48..71:  P_ch(t)     [24 vars]  (Battery charging power in kW)
-        # Index 72..95:  P_dis(t)    [24 vars]  (Battery discharging power in kW)
-        # Index 96..119: E(t)        [24 vars]  (Stored energy at end of hour t in kWh)
-        # Index 120:     P_peak_max  [1 var]    (Auxiliary peak grid import scalar in kW)
-        num_vars = 121
+        # Index 0..23:    P_grid(t)    [24 vars]  (Contracted grid import in kW <= P_contract)
+        # Index 24..47:   P_feedin(t)  [24 vars]  (Grid export/curtailment in kW)
+        # Index 48..71:   P_ch(t)      [24 vars]  (Battery charging power in kW)
+        # Index 72..95:   P_dis(t)     [24 vars]  (Battery discharging power in kW)
+        # Index 96..119:  E(t)         [24 vars]  (Stored energy at end of hour t in kWh)
+        # Index 120:      P_peak_max   [1 var]    (Auxiliary peak total grid import scalar in kW)
+        # Index 121..144: P_excess(t)  [24 vars]  (Contract-exceedance slack kW if net load > P_contract + P_dis_max)
+        num_vars = 145
         dt = 1.0
         eta_ch = self.ONE_WAY_EFFICIENCY
         eta_dis = self.ONE_WAY_EFFICIENCY
@@ -288,9 +285,11 @@ class BessOptimizer:
         e_min = self.DEFAULT_SOC_MIN * e_cap
         e_max = self.DEFAULT_SOC_MAX * e_cap
         eps = self.REGULARIZATION_EPSILON
+        c_excess = max(c_peak * 2.0, float(np.max(c_tou)) * 10.0, 2500.0)
 
         # Objective vector c:
-        # c = sum(C_tou(t) * P_grid(t) * dt) + C_peak * P_peak_max + eps * sum(P_ch(t) + P_dis(t))
+        # c = sum(C_tou(t) * (P_grid(t) + P_excess(t)) * dt) + C_peak * P_peak_max
+        #     + sum(c_excess * P_excess(t)) + eps * sum(P_ch(t) + P_dis(t))
         c_obj = np.zeros(num_vars, dtype=np.float64)
         c_obj[0:24] = c_tou * dt
         c_obj[24:48] = 0.0
@@ -298,6 +297,7 @@ class BessOptimizer:
         c_obj[72:96] = eps
         c_obj[96:120] = 0.0
         c_obj[120] = c_peak
+        c_obj[121:145] = (c_tou * dt) + c_excess
 
         # Variable Bounds
         var_bounds: List[Tuple[Optional[float], Optional[float]]] = []
@@ -311,12 +311,14 @@ class BessOptimizer:
         var_bounds.extend([(0.0, p_dis_max)] * 24)
         # E: e_min <= E(t) <= e_max (20% to 90% SoC)
         var_bounds.extend([(e_min, e_max)] * 24)
-        # P_peak_max: 0 <= P_peak_max <= P_contract
-        var_bounds.append((0.0, p_contract))
+        # P_peak_max: 0 <= P_peak_max (tracks total grid draw including any slack exceedance)
+        var_bounds.append((0.0, None))
+        # P_excess: 0 <= P_excess(t) <= None
+        var_bounds.extend([(0.0, None)] * 24)
 
         # Equality Constraints: A_eq * x = b_eq
         # 1) Power Balance (24 equations):
-        #    P_grid(t) - P_feedin(t) - P_ch(t) + P_dis(t) = P_load(t) - P_solar(t)
+        #    P_grid(t) + P_excess(t) - P_feedin(t) - P_ch(t) + P_dis(t) = P_load(t) - P_solar(t)
         # 2) Energy Recursion (24 equations):
         #    For t=0: E(0) - eta_ch * dt * P_ch(0) + (dt / eta_dis) * P_dis(0) = E_init
         #    For t>0: E(t) - E(t-1) - eta_ch * dt * P_ch(t) + (dt / eta_dis) * P_dis(t) = 0
@@ -326,6 +328,7 @@ class BessOptimizer:
         for t in range(24):
             # Power balance
             a_eq[t, t] = 1.0
+            a_eq[t, 121 + t] = 1.0
             a_eq[t, 24 + t] = -1.0
             a_eq[t, 48 + t] = -1.0
             a_eq[t, 72 + t] = 1.0
@@ -343,7 +346,7 @@ class BessOptimizer:
 
         # Inequality Constraints: A_ub * x <= b_ub
         # 1) Peak envelope (24 inequalities):
-        #    P_grid(t) - P_peak_max <= 0
+        #    P_grid(t) + P_excess(t) - P_peak_max <= 0
         # 2) End-of-horizon replenishment (1 inequality):
         #    SoC(23) >= SoC_init - 0.05  =>  -E(23) <= -max(SoC_min, SoC_init - 0.05) * E_cap
         a_ub = np.zeros((25, num_vars), dtype=np.float64)
@@ -351,6 +354,7 @@ class BessOptimizer:
 
         for t in range(24):
             a_ub[t, t] = 1.0
+            a_ub[t, 121 + t] = 1.0
             a_ub[t, 120] = -1.0
             b_ub[t] = 0.0
 
@@ -374,12 +378,13 @@ class BessOptimizer:
             raise RuntimeError(f"BESS optimization failed: {res.message}")
 
         sol = res.x
-        opt_p_grid = sol[0:24]
+        opt_p_grid = sol[0:24] + sol[121:145]
         opt_p_feedin = sol[24:48]
         opt_p_ch = sol[48:72]
         opt_p_dis = sol[72:96]
         opt_energy = sol[96:120]
         opt_p_peak = float(sol[120])
+        max_contract_exceedance_kw = float(np.max(sol[121:145]))
 
         # 5. Compute unmanaged baseline and financial impact
         # In unmanaged baseline, battery does not operate (P_ch = 0, P_dis = 0)
@@ -453,7 +458,8 @@ class BessOptimizer:
             "sourceMode": "PREDICTED",
             "generatedAt": now_iso,
             "qualityScore": 1.0,
-            "qualityStatus": "VERIFIED",
+            "qualityStatus": "CONTRACT_SLACK_APPLIED" if max_contract_exceedance_kw > 0.05 else "VERIFIED",
+            "contractExceedanceKw": round(max_contract_exceedance_kw, 2),
             "solver": "scipy.optimize.linprog(method='highs')",
             "planningHorizonHours": 24,
             "timeStepHours": 1.0,

@@ -26,6 +26,7 @@ from backend.schemas.energy_advisory import (
     EnergyDispatchWorkOrder,
     SafetyInterlocks
 )
+from backend.services.grid_safety_gateway import grid_safety_gateway
 
 logger = logging.getLogger(__name__)
 
@@ -230,17 +231,18 @@ class EnergyAdvisoryService:
                 }
             }
 
-            # Standard Modbus Register Map for BMS / SCADA field controllers
-            primary_bess_kw = dossier.schedule[0].bessKw if dossier.schedule else 450.0
-            primary_setback_delta = dossier.schedule[0].hvacSetbackDeltaC if dossier.schedule else 1.0
-            modbus_registers = {
-                "40001_bess_power_setpoint_kw": int(primary_bess_kw),
-                "40002_bess_inverter_mode": 2,  # 1=Charge, 2=Discharge, 0=Idle
-                "40003_hvac_temperature_offset_tenths_c": int(primary_setback_delta * 10),
-                "40004_interlock_status_flags": interlock_status_mask(dossier.safetyChecks),
-                "40005_watchdog_timeout_sec": 300,
-                "40006_dispatch_heartbeat_status": 1
-            }
+            # Unified Modbus Holding Register Map via GridSafetyGateway (40001..40006)
+            primary_slot = dossier.schedule[0] if dossier.schedule else None
+            primary_bess_kw = primary_slot.bessKw if primary_slot else 450.0
+            primary_bess_action = primary_slot.bessAction if primary_slot else "DISCHARGE"
+            primary_setback_delta = primary_slot.hvacSetbackDeltaC if primary_slot else 1.0
+            modbus_registers = grid_safety_gateway.serialize_advisory_modbus(
+                bess_kw=primary_bess_kw,
+                bess_action=primary_bess_action,
+                setback_delta_c=primary_setback_delta,
+                interlock_bitmask=interlock_status_mask(dossier.safetyChecks),
+                line_voltage_v=dossier.safetyChecks.voltageValueV,
+            )
 
             work_order = EnergyDispatchWorkOrder(
                 dispatchOrderId=dispatch_order_id,

@@ -74,6 +74,7 @@ class FeederThermalMarginModel(BaseModel):
     thermalLoadingRatio: float
     thermalLoadingPct: float
     status: str
+    meterStatus: Optional[str] = "MEASURED"
     availableHeadroomKw: float
     activePowerKw: float
     reactivePowerKvar: float
@@ -91,6 +92,8 @@ class PowerBalanceResponseModel(BaseModel):
     solarGenerationKw: float
     bessNetPowerKw: float
     facilityTotalLoadKw: float
+    feederLossesKw: Optional[float] = None
+    transformerLossKw: Optional[float] = None
     technicalLossesKw: float
     powerBalanceResidualKw: float
     residualShare: float

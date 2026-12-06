@@ -1523,6 +1523,8 @@ CANONICAL_ENERGY_NETWORK_NODES = [
             "buildingEntityId": "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01",
             "category": "COMMERCIAL_RETAIL",
             "contractDemandKW": 2500.0,
+            "complexContractDemandKW": 6800.0,
+            "capacityScope": "FEEDER_TAP_SUBMETER",
             "powerFactorTarget": 0.98
         }
     },
@@ -1560,6 +1562,8 @@ CANONICAL_ENERGY_NETWORK_NODES = [
             "buildingEntityId": "urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-01",
             "category": "COMMERCIAL_OFFICE",
             "contractDemandKW": 3000.0,
+            "complexContractDemandKW": 6010.0,
+            "capacityScope": "FEEDER_TAP_SUBMETER",
             "powerFactorTarget": 0.99
         }
     },
@@ -1596,6 +1600,8 @@ CANONICAL_ENERGY_NETWORK_NODES = [
             "buildingEntityId": "urn:ngsi-ld:Building:PUNE:BLD-HYATT-01",
             "category": "COMMERCIAL_HOSPITALITY",
             "contractDemandKW": 1600.0,
+            "complexContractDemandKW": 4990.0,
+            "capacityScope": "FEEDER_TAP_SUBMETER",
             "powerFactorTarget": 0.97
         }
     }

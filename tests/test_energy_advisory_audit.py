@@ -172,11 +172,17 @@ async def test_dual_key_authorization_and_tamper_evident_audit():
     event_desc = work_order["openAdrPayload"]["eiEvent"]["eventDescriptor"]
     assert event_desc["eventID"] == work_order["dispatchOrderId"]
 
-    # Verify Modbus registers
+    # Verify Modbus registers (legacy keys + unified grid_safety_gateway keys)
     assert "40001_bess_power_setpoint_kw" in work_order["modbusRegisters"]
     assert work_order["modbusRegisters"]["40001_bess_power_setpoint_kw"] == 450
     assert work_order["modbusRegisters"]["40002_bess_inverter_mode"] == 2
     assert work_order["modbusRegisters"]["40004_interlock_status_flags"] == 15
+    assert "40001_setpoint_high" in work_order["modbusRegisters"]
+    assert "40002_setpoint_low" in work_order["modbusRegisters"]
+    assert work_order["modbusRegisters"]["40002_setpoint_low"] == 450
+    assert work_order["modbusRegisters"]["40003_control_mode"] == 2
+    assert work_order["modbusRegisters"]["40004_interlock_bitmask"] == 15
+    assert work_order["modbusRegisters"]["40006_dispatch_heartbeat_status"] == 1
 
     # Verify persistent audit trail record in Table 29 (advisory_audit_log)
     async with AsyncSessionLocal() as session:

@@ -1703,4 +1703,138 @@ export async function enrichStudyAreaOsm(
   return res.json();
 }
 
+export interface BessOptimizationSlot {
+  hour: number;
+  tariffRateInr: number;
+  action: 'CHARGE' | 'DISCHARGE' | 'STANDBY';
+  powerKw: number;
+  targetSoCPct: number;
+  loadKw: number;
+  solarKw: number;
+  gridImportKw: number;
+  feedinKw: number;
+  storedEnergyKwh: number;
+  netPowerKw: number;
+}
+
+export interface BessOptimizationResult {
+  recommendationId: string;
+  facilityId: string;
+  generatedAt: string;
+  targetScheduleDate: string;
+  projectedCostSavingsInr: number;
+  costSavingsPct: number;
+  peakShavingReductionKw: number;
+  batteryCycleWearEquivalent: number;
+  unmanagedPeakKw: number;
+  optimizedPeakKw: number;
+  unmanagedCostInr: number;
+  optimizedCostInr: number;
+  hourlySchedule: BessOptimizationSlot[];
+  governanceNotice: string;
+  provenance: Record<string, any>;
+}
+
+export interface GridSafetyGatewayStatus {
+  gatewayOperational: boolean;
+  currentSetpointKw: number;
+  currentControlMode: number;
+  currentControlModeLabel: string;
+  failsafeActive: boolean;
+  lastHeartbeatTimestamp: string;
+  lastHeartbeatSender: string;
+  heartbeatAgeSeconds: number;
+  heartbeatTimeoutLimitSeconds: number;
+  watchdogCounter: number;
+  nominalVoltageV: number;
+  voltageOperatingEnvelopeV: number[];
+  rampRateSlewLimitPctPerMin: number;
+  deadbandThresholdKw: number;
+  statistics: Record<string, number>;
+  governanceNotice: string;
+}
+
+export interface GridSafetyValidationResult {
+  isSafe: boolean;
+  actionTaken: string;
+  approvedPowerKw: number;
+  controlMode: number;
+  controlModeLabel: string;
+  interlockBitmask: number;
+  voltageCompliant: boolean;
+  rampRateCompliant: boolean;
+  deadbandCompliant: boolean;
+  heartbeatAlive: boolean;
+  diagnosticReason?: string;
+}
+
+export async function optimizeBessSchedule(payload: {
+  facilityId: string;
+  targetScheduleDate?: string;
+  initialSocPct?: number;
+  contractDemandCeilingKw?: number;
+  demandPenaltyRateInr?: number;
+  capacityKwh?: number;
+}): Promise<BessOptimizationResult> {
+  const res = await fetch(`${API_BASE}/energy/bess/optimize`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to optimize BESS schedule (${res.status})`);
+  return res.json();
+}
+
+export async function fetchBessSchedule(facilityId: string): Promise<BessOptimizationResult> {
+  const res = await resilientFetch(`${API_BASE}/energy/bess/schedule?facility_id=${encodeURIComponent(facilityId)}`);
+  if (!res.ok) throw new Error(`Failed to fetch active BESS schedule (${res.status})`);
+  return res.json();
+}
+
+export async function fetchGridGatewayStatus(): Promise<GridSafetyGatewayStatus> {
+  const res = await resilientFetch(`${API_BASE}/energy/dispatch/gateway-status`);
+  if (!res.ok) throw new Error(`Failed to fetch grid safety gateway status (${res.status})`);
+  return res.json();
+}
+
+export async function validateDispatchSafety(payload: Record<string, any>): Promise<GridSafetyValidationResult> {
+  const res = await fetch(`${API_BASE}/energy/dispatch/validate-safety`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to validate dispatch safety (${res.status})`);
+  return res.json();
+}
+
+export async function serializeOpenAdrDispatch(payload: Record<string, any>): Promise<Record<string, any>> {
+  const res = await fetch(`${API_BASE}/energy/dispatch/serialize-openadr`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to serialize OpenADR dispatch (${res.status})`);
+  return res.json();
+}
+
+export async function serializeModbusDispatch(payload: Record<string, any>): Promise<Record<string, any>> {
+  const res = await fetch(`${API_BASE}/energy/dispatch/serialize-modbus`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to serialize Modbus dispatch (${res.status})`);
+  return res.json();
+}
+
+export async function sendDispatchHeartbeat(senderId = 'FACILITY-HMI-CONSOLE-01'): Promise<Record<string, any>> {
+  const res = await fetch(`${API_BASE}/energy/dispatch/heartbeat`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ sender_id: senderId }),
+  });
+  if (!res.ok) throw new Error(`Failed to send dispatch heartbeat (${res.status})`);
+  return res.json();
+}
+
 
