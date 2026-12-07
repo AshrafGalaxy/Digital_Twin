@@ -16,36 +16,57 @@ import {
 } from 'lucide-react';
 import {
   AdvisoryRecommendation,
+  AuthUser,
   AuthorizeAdvisoryPayload,
   DispatchWorkOrder,
-  RecommendationStatus
+  RecommendationStatus,
+  SafetyConstraintChecklist
 } from '../../types/twin';
-import { authorizeAdvisory, loginMunicipalUser } from '../../services/api';
+import {
+  authorizeAdvisory,
+  loginMunicipalUser,
+  reviewRecommendation
+} from '../../services/api';
 import { formatScenarioUrnText, parseSuggestedAction } from '../../utils/advisoryFormatting';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
 interface AuthorizeAdvisoryModalProps {
   advisory: AdvisoryRecommendation;
+  currentUser?: AuthUser | null;
   initialReviewerName?: string;
   onClose: () => void;
   onAuthorized: (workOrder: DispatchWorkOrder) => void;
+  onReviewed?: (updatedAdvisory: AdvisoryRecommendation) => void;
+}
+
+function getSafetyChecklistFailure(checklist?: SafetyConstraintChecklist | null): string | null {
+  if (!checklist) {
+    return 'Statutory safety checklist is missing. Run signal/safety evaluation before dispatch authorization.';
+  }
+  const failed: string[] = [];
+  if (!checklist.pedestrianPhaseSafe) failed.push('pedestrian clearance');
+  if (!checklist.minGreenSatisfied) failed.push('minimum green');
+  if (!checklist.maxWaitThresholdSafe) failed.push('saturation wait threshold');
+  if (!checklist.emergencyPreemptionClear) failed.push('emergency preemption');
+  if (failed.length === 0) return null;
+  return `Statutory safety bounds failed (${failed.join(', ')}). Dispatch authorization blocked.`;
 }
 
 export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
   advisory,
-  initialReviewerName = 'Traffic Operations Engineer',
+  currentUser,
+  initialReviewerName = 'Session Officer',
   onClose,
-  onAuthorized
+  onAuthorized,
+  onReviewed
 }) => {
-  // Dual-control credentials: Primary Initiating Officer
-  const [primaryOfficerName, setPrimaryOfficerName] = useState<string>(initialReviewerName);
-  const [primaryBadgeId, setPrimaryBadgeId] = useState<string>('MCC-OPS-4091');
-  const [primaryDepartment, setPrimaryDepartment] = useState<string>('Transportation Operations Division');
+  const authenticatedPrimaryName = currentUser?.name?.trim() || initialReviewerName;
+  const authenticatedPrimarySubject = currentUser?.id?.trim() || 'UNAUTHENTICATED-SESSION';
+  const authenticatedPrimaryDepartment =
+    currentUser?.department?.trim() || 'Transportation Operations Division';
+  const authenticatedPrimaryRole = currentUser?.role || 'Session Officer';
 
-  // Dual-control credentials: Concurring Secondary Supervisor
-  const [concurringOfficerName, setConcurringOfficerName] = useState<string>('Municipal Traffic Supervisor');
-  const [concurringBadgeId, setConcurringBadgeId] = useState<string>('MCC-SUP-1088');
-  const [concurringDepartment, setConcurringDepartment] = useState<string>('Municipal Traffic Management Cell');
+  // Concurring officer authentication credentials (verified dynamically server-side)
   const [concurringUsername, setConcurringUsername] = useState<string>('');
   const [concurringPassword, setConcurringPassword] = useState<string>('');
 
@@ -57,55 +78,88 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
   const [issuedOrder, setIssuedOrder] = useState<DispatchWorkOrder | null>(null);
   const [copiedHash, setCopiedHash] = useState<boolean>(false);
 
+  const isAuthorizationDecision = decision === 'ACKNOWLEDGED';
+  const safetyChecklistError = isAuthorizationDecision
+    ? getSafetyChecklistFailure(advisory.safetyChecklist)
+    : null;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!primaryOfficerName.trim() || !primaryBadgeId.trim()) {
-      setError('Primary Initiating Officer name and badge ID are mandatory.');
-      return;
-    }
-    if (!concurringOfficerName.trim() || !concurringBadgeId.trim()) {
-      setError('Concurring Secondary Supervisor name and badge ID are mandatory for dual-control authorization.');
+
+    if (!currentUser?.token && isAuthorizationDecision) {
+      setError('Active authenticated municipal session required to authorize dispatch orders.');
       return;
     }
 
-    if (primaryBadgeId.trim().toLowerCase() === concurringBadgeId.trim().toLowerCase()) {
-      setError('Dual-control invariant violation: Initiating officer and concurring supervisor cannot share identical badge identifiers.');
+    if (!isAuthorizationDecision) {
+      try {
+        setSubmitting(true);
+        setError(null);
+        const updated = await reviewRecommendation(
+          advisory.recommendationId,
+          decision,
+          authenticatedPrimaryName,
+          notes.trim() || undefined
+        );
+        onReviewed?.(updated);
+        onClose();
+      } catch (err: any) {
+        console.error('Advisory review transition error', err);
+        setError(err?.message || 'Failed to record governance review transition.');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
-    if (primaryOfficerName.trim().toLowerCase() === concurringOfficerName.trim().toLowerCase()) {
-      setError('Dual-control invariant violation: Initiating officer and concurring supervisor cannot be identical individuals.');
+    if (safetyChecklistError) {
+      setError(safetyChecklistError);
       return;
     }
+
     if (!concurringUsername.trim() || !concurringPassword) {
-      setError('The concurring officer must sign in with a different municipal account.');
+      setError('A distinct concurring officer must authenticate to authorize dispatch.');
       return;
     }
 
     try {
       setSubmitting(true);
       setError(null);
-      const concurringSession = await loginMunicipalUser(concurringUsername.trim(), concurringPassword);
+      const concurringSession = await loginMunicipalUser(
+        concurringUsername.trim(),
+        concurringPassword
+      );
       if (!concurringSession.token) {
         setError('The concurring officer session did not return a token.');
         return;
       }
+      if (
+        concurringSession.id &&
+        authenticatedPrimarySubject &&
+        concurringSession.id.toLowerCase() === authenticatedPrimarySubject.toLowerCase()
+      ) {
+        setError(
+          'Dual-control invariant violation: The concurring account must belong to a different officer.'
+        );
+        return;
+      }
+
       const payload: AuthorizeAdvisoryPayload = {
         primaryOfficer: {
-          officerName: primaryOfficerName.trim(),
-          badgeId: primaryBadgeId.trim(),
-          department: primaryDepartment.trim() || 'Transportation Operations Division'
+          officerName: authenticatedPrimaryName,
+          badgeId: authenticatedPrimarySubject,
+          department: authenticatedPrimaryDepartment
         },
         concurringOfficer: {
-          officerName: concurringOfficerName.trim(),
-          badgeId: concurringBadgeId.trim(),
-          department: concurringDepartment.trim() || 'Municipal Traffic Management Cell'
+          officerName: concurringSession.name,
+          badgeId: concurringSession.id,
+          department: concurringSession.department || 'Municipal Traffic Management Cell'
         },
         concurringToken: concurringSession.token,
-        badgeId: primaryBadgeId.trim(),
-        reviewer: primaryOfficerName.trim(),
+        badgeId: authenticatedPrimarySubject,
+        reviewer: authenticatedPrimaryName,
         shiftId: shiftId.trim(),
-        decision,
+        decision: 'ACKNOWLEDGED',
         notes: notes.trim() || undefined
       };
       const order = await authorizeAdvisory(advisory.recommendationId, payload);
@@ -113,7 +167,9 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
       onAuthorized(order);
     } catch (err: any) {
       console.error('Authorization dispatch error', err);
-      setError(err?.message || 'Failed to authorize advisory and generate municipal dispatch order.');
+      setError(
+        err?.message || 'Failed to authorize advisory and generate municipal dispatch order.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -148,7 +204,12 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
 
   return (
     <div className="modal-backdrop">
-      <div className="authorize-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="authorize-modal-heading">
+      <div
+        className="authorize-modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="authorize-modal-heading"
+      >
         {/* Modal Header */}
         <div className="authorize-modal-header">
           <div className="authorize-modal-title-group">
@@ -160,9 +221,19 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 id="authorize-modal-heading"
                 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}
               >
-                {issuedOrder ? 'Municipal Dispatch Order Issued' : 'Dual-Control Operator Authorization Workflow'}
+                {issuedOrder
+                  ? 'Municipal Dispatch Order Issued'
+                  : isAuthorizationDecision
+                  ? 'Dual-Control Operator Authorization Workflow'
+                  : 'Governance Review Transition'}
               </h2>
-              <span style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)' }}>
+              <span
+                style={{
+                  fontSize: '11.5px',
+                  color: 'var(--color-text-secondary)',
+                  fontFamily: 'var(--font-mono)'
+                }}
+              >
                 {advisory.recommendationId} | {shortTargetEntity}
               </span>
             </div>
@@ -171,7 +242,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
             <CaveatNoticePill
               label="Governance Policy"
               title="Mandatory Non-Actuation Governance"
-              message="The platform is strictly read-only decision support. Authorizing generates an immutable dispatch work order requiring dual-officer verification and a cryptographic SHA-256 hash. No physical actuator signal is emitted; field implementation requires offline authorization outside the platform."
+              message="The platform is strictly read-only decision support. Authorizing an ACKNOWLEDGED recommendation generates an immutable dispatch work order verified against JWT officer identities and a cryptographic SHA-256 hash. No physical actuator signal is emitted."
             />
             <button
               type="button"
@@ -185,13 +256,19 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
         </div>
 
         {!issuedOrder ? (
-          /* Authorization Form */
           <form onSubmit={handleSubmit} className="authorize-modal-form">
             <div className="authorize-modal-body">
-              {/* Action Proposal Review Card (placed upfront so operators see scope first) */}
+              {/* Work Order Scope Summary */}
               <div className="authorize-scope-card">
                 <span className="authorize-scope-heading">Work Order Scope Summary</span>
-                <p style={{ fontSize: '12.5px', color: 'var(--color-text)', margin: 0, lineHeight: 1.45 }}>
+                <p
+                  style={{
+                    fontSize: '12.5px',
+                    color: 'var(--color-text)',
+                    margin: 0,
+                    lineHeight: 1.45
+                  }}
+                >
                   {parsedAction.summaryText}
                 </p>
                 {parsedAction.params.length > 0 && (
@@ -206,6 +283,13 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 )}
               </div>
 
+              {safetyChecklistError && (
+                <div className="provisioning-error-banner" role="alert" style={{ marginBottom: 0 }}>
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{safetyChecklistError}</span>
+                </div>
+              )}
+
               {error && (
                 <div className="provisioning-error-banner" role="alert" style={{ marginBottom: 0 }}>
                   <AlertTriangle size={14} aria-hidden="true" />
@@ -213,192 +297,102 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 </div>
               )}
 
-              {/* Officer 1: Primary Initiating Officer */}
+              {/* 1. Primary Authenticated Officer (Read-Only JWT Identity) */}
               <div className="authorize-section-card">
                 <div className="authorize-section-header">
                   <span className="authorize-section-title">
                     <UserCheck size={14} color="var(--color-primary)" />
-                    1. Primary Initiating Officer (Reviewer)
+                    1. Primary Authenticated Officer (JWT Bound)
                   </span>
                 </div>
-                <div className="form-grid-2col">
-                  <div className="form-field-wrap">
-                    <label htmlFor="auth-primary-name" className="form-label">
-                      Officer Name <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-primary-name"
-                      type="text"
-                      required
-                      className="form-text-input no-icon"
-                      value={primaryOfficerName}
-                      onChange={(e) => setPrimaryOfficerName(e.target.value)}
-                      placeholder="e.g. A. Sharma"
-                    />
+                <div className="form-grid-2col" style={{ fontSize: '12px', gap: '8px' }}>
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Authenticated Officer
+                    </span>
+                    <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                      {authenticatedPrimaryName}
+                    </span>
                   </div>
-                  <div className="form-field-wrap">
-                    <label htmlFor="auth-primary-badge" className="form-label">
-                      Dispatcher Badge ID <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-primary-badge"
-                      type="text"
-                      required
-                      className="form-text-input no-icon mono-input"
-                      value={primaryBadgeId}
-                      onChange={(e) => setPrimaryBadgeId(e.target.value)}
-                      placeholder="e.g. MCC-OPS-4091"
-                    />
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Session Subject ID
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
+                      {authenticatedPrimarySubject}
+                    </span>
                   </div>
-                </div>
-                <div className="form-field-wrap">
-                  <label htmlFor="auth-primary-dept" className="form-label">
-                    Department / Division
-                  </label>
-                  <input
-                    id="auth-primary-dept"
-                    type="text"
-                    className="form-text-input no-icon"
-                    value={primaryDepartment}
-                    onChange={(e) => setPrimaryDepartment(e.target.value)}
-                    placeholder="e.g. Transportation Operations Division"
-                  />
-                </div>
-              </div>
-
-              {/* Officer 2: Concurring Secondary Supervisor */}
-              <div className="authorize-section-card">
-                <div className="authorize-section-header">
-                  <span className="authorize-section-title">
-                    <ShieldCheck size={14} color="var(--color-success)" />
-                    2. Concurring Secondary Supervisor (Approver)
-                  </span>
-                </div>
-                <div className="form-grid-2col">
-                  <div className="form-field-wrap">
-                    <label htmlFor="auth-concurring-name" className="form-label">
-                      Supervisor Name <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-concurring-name"
-                      type="text"
-                      required
-                      className="form-text-input no-icon"
-                      value={concurringOfficerName}
-                      onChange={(e) => setConcurringOfficerName(e.target.value)}
-                      placeholder="e.g. M. Kulkarni"
-                    />
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Role Clearance
+                    </span>
+                    <span style={{ color: 'var(--color-text)' }}>{authenticatedPrimaryRole}</span>
                   </div>
-                  <div className="form-field-wrap">
-                    <label htmlFor="auth-concurring-badge" className="form-label">
-                      Supervisor Badge ID <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-concurring-badge"
-                      type="text"
-                      required
-                      className="form-text-input no-icon mono-input"
-                      value={concurringBadgeId}
-                      onChange={(e) => setConcurringBadgeId(e.target.value)}
-                      placeholder="e.g. MCC-SUP-1088"
-                    />
-                  </div>
-                </div>
-                <div className="form-field-wrap">
-                  <label htmlFor="auth-concurring-dept" className="form-label">
-                    Department / Division
-                  </label>
-                  <input
-                    id="auth-concurring-dept"
-                    type="text"
-                    className="form-text-input no-icon"
-                    value={concurringDepartment}
-                    onChange={(e) => setConcurringDepartment(e.target.value)}
-                    placeholder="e.g. Municipal Traffic Management Cell"
-                  />
-                </div>
-                <p className="authorize-subnote">
-                  The signed-in officer is the primary approver. The concurring officer must authenticate with a separate municipal account.
-                </p>
-                <div className="form-grid-2col">
-                  <div className="form-field-wrap">
-                    <label htmlFor="auth-concurring-username" className="form-label">
-                      Concurring Account <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-concurring-username"
-                      type="text"
-                      required
-                      autoComplete="username"
-                      className="form-text-input no-icon"
-                      value={concurringUsername}
-                      onChange={(e) => setConcurringUsername(e.target.value)}
-                      placeholder="Supervisor username"
-                    />
-                  </div>
-                  <div className="form-field-wrap">
-                    <label htmlFor="auth-concurring-password" className="form-label">
-                      Concurring Password <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-concurring-password"
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      className="form-text-input no-icon"
-                      value={concurringPassword}
-                      onChange={(e) => setConcurringPassword(e.target.value)}
-                      placeholder="Supervisor password"
-                    />
+                  <div>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Department / Cell
+                    </span>
+                    <span style={{ color: 'var(--color-text)' }}>{authenticatedPrimaryDepartment}</span>
                   </div>
                 </div>
               </div>
 
-              {/* 3. Dispatch Decision & Operational Justification */}
+              {/* 2. Decision Selection & Operational Justification */}
               <div className="authorize-section-card">
                 <div className="authorize-section-header">
                   <span className="authorize-section-title">
                     <Users size={14} color="var(--color-primary)" />
-                    3. Dispatch Decision &amp; Operational Justification
+                    2. Governance Decision &amp; Operational Justification
                   </span>
                 </div>
                 <div className="form-grid-2col">
                   <div className="form-field-wrap">
-                    <label htmlFor="auth-shift-id" className="form-label">
-                      Operating Shift ID <span className="req-star">*</span>
-                    </label>
-                    <input
-                      id="auth-shift-id"
-                      type="text"
-                      required
-                      className="form-text-input no-icon mono-input"
-                      value={shiftId}
-                      onChange={(e) => setShiftId(e.target.value)}
-                      placeholder="e.g. SHIFT-EVENING-B"
-                    />
-                  </div>
-                  <div className="form-field-wrap">
                     <label htmlFor="auth-decision-select" className="form-label">
-                      Authorization Decision <span className="req-star">*</span>
+                      Governance Action <span className="req-star">*</span>
                     </label>
                     <div className="form-select-container">
                       <select
                         id="auth-decision-select"
                         className="form-select-input"
                         value={decision}
-                        onChange={(e) => setDecision(e.target.value as RecommendationStatus)}
+                        onChange={(e) => {
+                          setError(null);
+                          setDecision(e.target.value as RecommendationStatus);
+                        }}
                       >
                         <option value="ACKNOWLEDGED">ACKNOWLEDGED (Authorize Dispatch Order)</option>
                         <option value="UNDER_REVIEW">UNDER REVIEW (Pending Field Observation)</option>
-                        <option value="DISMISSED">DISMISSED (Reject / Operationally Infeasible)</option>
+                        <option value="DISMISSED">DISMISSED (Reject / No Dispatch Order)</option>
                       </select>
                       <ChevronDown size={15} className="select-chevron-icon" aria-hidden="true" />
                     </div>
                   </div>
+
+                  {isAuthorizationDecision ? (
+                    <div className="form-field-wrap">
+                      <label htmlFor="auth-shift-id" className="form-label">
+                        Operating Shift ID <span className="req-star">*</span>
+                      </label>
+                      <input
+                        id="auth-shift-id"
+                        type="text"
+                        required
+                        className="form-text-input no-icon mono-input"
+                        value={shiftId}
+                        onChange={(e) => setShiftId(e.target.value)}
+                        placeholder="e.g. SHIFT-EVENING-B"
+                      />
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', fontSize: '11.5px', color: 'var(--color-text-secondary)' }}>
+                      Recorded via <code>POST /review</code> without minting a dispatch order.
+                    </div>
+                  )}
                 </div>
+
                 <div className="form-field-wrap">
                   <label htmlFor="auth-operational-notes" className="form-label">
-                    Operational Notes &amp; Field Verification Justification
+                    Operational Notes &amp; Justification
                   </label>
                   <textarea
                     id="auth-operational-notes"
@@ -406,10 +400,57 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                     rows={3}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Document observations regarding queued demand, safety compliance, or field coordination..."
+                    placeholder="Document field verification, safety observations, or dismissal rationale..."
                   />
                 </div>
               </div>
+
+              {/* 3. Concurring Supervisor Authentication (Required only for MDO Authorization) */}
+              {isAuthorizationDecision && (
+                <div className="authorize-section-card">
+                  <div className="authorize-section-header">
+                    <span className="authorize-section-title">
+                      <ShieldCheck size={14} color="var(--color-success)" />
+                      3. Concurring Secondary Supervisor Verification
+                    </span>
+                  </div>
+                  <p className="authorize-subnote">
+                    Dual-control authorization requires authentication from a separate operational supervisor account. Server assigns supervisor name and badge from the verified token.
+                  </p>
+                  <div className="form-grid-2col">
+                    <div className="form-field-wrap">
+                      <label htmlFor="auth-concurring-username" className="form-label">
+                        Concurring Account <span className="req-star">*</span>
+                      </label>
+                      <input
+                        id="auth-concurring-username"
+                        type="text"
+                        required
+                        autoComplete="username"
+                        className="form-text-input no-icon"
+                        value={concurringUsername}
+                        onChange={(e) => setConcurringUsername(e.target.value)}
+                        placeholder="Supervisor username or email"
+                      />
+                    </div>
+                    <div className="form-field-wrap">
+                      <label htmlFor="auth-concurring-password" className="form-label">
+                        Concurring Password <span className="req-star">*</span>
+                      </label>
+                      <input
+                        id="auth-concurring-password"
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        className="form-text-input no-icon"
+                        value={concurringPassword}
+                        onChange={(e) => setConcurringPassword(e.target.value)}
+                        placeholder="Supervisor password"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}
@@ -427,10 +468,26 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 type="submit"
                 className="eval-action-btn eval-action-primary"
                 style={{ height: '34px' }}
-                disabled={submitting || !primaryBadgeId.trim() || !concurringBadgeId.trim()}
+                disabled={
+                  submitting ||
+                  (isAuthorizationDecision &&
+                    (Boolean(safetyChecklistError) ||
+                      !concurringUsername.trim() ||
+                      !concurringPassword))
+                }
               >
                 <FileCheck size={14} />
-                <span>{submitting ? 'Generating Cryptographic Order...' : 'Authorize Dual-Control Dispatch Order'}</span>
+                <span>
+                  {submitting
+                    ? isAuthorizationDecision
+                      ? 'Generating Cryptographic Order...'
+                      : 'Recording Governance Review...'
+                    : isAuthorizationDecision
+                    ? 'Authorize Dual-Control Dispatch Order'
+                    : decision === 'DISMISSED'
+                    ? 'Dismiss Recommendation (No MDO)'
+                    : 'Mark Under Review'}
+                </span>
               </button>
             </div>
           </form>
@@ -438,21 +495,39 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
           /* Issued Dispatch Order Ticket */
           <>
             <div className="authorize-modal-body">
-              <div style={{
-                background: 'var(--color-success-subtle)',
-                border: '1px solid rgba(34, 197, 94, 0.35)',
-                borderRadius: 'var(--radius-md, 8px)',
-                padding: '14px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px'
-              }}>
+              <div
+                style={{
+                  background: 'var(--color-success-subtle)',
+                  border: '1px solid rgba(34, 197, 94, 0.35)',
+                  borderRadius: 'var(--radius-md, 8px)',
+                  padding: '14px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px'
+                }}
+              >
                 <CheckCircle2 size={22} color="var(--color-success)" style={{ flexShrink: 0 }} />
                 <div>
-                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--color-success)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      color: 'var(--color-success)',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.04em'
+                    }}
+                  >
                     Dual-Control Municipal Work Order Issued &amp; Authenticated
                   </span>
-                  <div style={{ fontSize: '17px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-text)', marginTop: '2px' }}>
+                  <div
+                    style={{
+                      fontSize: '17px',
+                      fontWeight: 800,
+                      fontFamily: 'var(--font-mono)',
+                      color: 'var(--color-text)',
+                      marginTop: '2px'
+                    }}
+                  >
                     {issuedOrder.dispatchOrderId}
                   </div>
                 </div>
@@ -463,7 +538,14 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Hash size={13} color="var(--color-primary)" />
-                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                    <span
+                      style={{
+                        fontSize: '10.5px',
+                        fontWeight: 700,
+                        color: 'var(--color-text-secondary)',
+                        textTransform: 'uppercase'
+                      }}
+                    >
                       Cryptographic SHA-256 Audit Hash
                     </span>
                   </div>
@@ -477,15 +559,17 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
                     <span>{copiedHash ? 'Copied' : 'Copy'}</span>
                   </button>
                 </div>
-                <div style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '11px',
-                  color: 'var(--color-primary)',
-                  wordBreak: 'break-all',
-                  background: 'var(--color-primary-subtle)',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--radius-sm)'
-                }}>
+                <div
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '11px',
+                    color: 'var(--color-primary)',
+                    wordBreak: 'break-all',
+                    background: 'var(--color-primary-subtle)',
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius-sm)'
+                  }}
+                >
                   {issuedOrder.tamperEvidentHash}
                 </div>
               </div>
@@ -494,29 +578,47 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
               <div className="authorize-section-card" style={{ gap: '10px' }}>
                 <div className="form-grid-2col" style={{ gap: '10px', fontSize: '12px' }}>
                   <div>
-                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Target Asset</span>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Target Asset
+                    </span>
                     <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
                       {formatScenarioUrnText(issuedOrder.targetEntityId)}
                     </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Authorized Officers</span>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Authorized Officers
+                    </span>
                     <span style={{ color: 'var(--color-text)' }}>{issuedOrder.authorizedBy}</span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Officer Badge Numbers</span>
-                    <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>{issuedOrder.badgeId}</span>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Officer Subject IDs
+                    </span>
+                    <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>
+                      {issuedOrder.badgeId}
+                    </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Duty Shift</span>
-                    <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>{issuedOrder.shiftId}</span>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Duty Shift
+                    </span>
+                    <span style={{ color: 'var(--color-text)', fontFamily: 'var(--font-mono)' }}>
+                      {issuedOrder.shiftId}
+                    </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Decision Status</span>
-                    <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>{issuedOrder.decision}</span>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Decision Status
+                    </span>
+                    <span style={{ color: 'var(--color-text)', fontWeight: 600 }}>
+                      {issuedOrder.decision}
+                    </span>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>Issued At</span>
+                    <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: '10.5px' }}>
+                      Issued At
+                    </span>
                     <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text)' }}>
                       {new Date(issuedOrder.issuedAt).toLocaleString()}
                     </span>

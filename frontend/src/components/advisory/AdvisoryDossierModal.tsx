@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
 import { FlaskConical, MapPin, ShieldCheck, X } from 'lucide-react';
-import { AdvisoryRecommendation } from '../../types/twin';
+import { AdvisoryRecommendation, AuthUser } from '../../types/twin';
 import { formatScenarioUrnText } from '../../utils/advisoryFormatting';
 import { AdvisoryCard } from './AdvisoryCard';
 
 interface AdvisoryDossierModalProps {
   advisory: AdvisoryRecommendation;
+  currentUser?: AuthUser | null;
   initialReviewerName?: string;
   onClose: () => void;
   onNavigateToEntity?: (entityId: string) => void;
@@ -16,6 +17,7 @@ interface AdvisoryDossierModalProps {
 
 export const AdvisoryDossierModal: React.FC<AdvisoryDossierModalProps> = ({
   advisory,
+  currentUser,
   initialReviewerName,
   onClose,
   onNavigateToEntity,
@@ -82,6 +84,7 @@ export const AdvisoryDossierModal: React.FC<AdvisoryDossierModalProps> = ({
           <AdvisoryCard
             advisory={advisory}
             inModal
+            currentUser={currentUser}
             initialReviewerName={initialReviewerName}
             onAdvisoryUpdated={onAdvisoryUpdated}
             onRequestAuthorize={() => onRequestAuthorize(advisory)}

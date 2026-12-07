@@ -199,10 +199,12 @@ export interface SegmentComparisonResult {
     name: string;
     direction: string;
     speedLimitKmh: number;
-    averageSpeedKmh: number;
-    congestionIndex: number;
-    vehicleFlowPerHour: number;
-    queueLengthMeters: number;
+    freeFlowSpeedKmh?: number;
+    capacityVehPerHour?: number;
+    averageSpeedKmh: number | null;
+    congestionIndex: number | null;
+    vehicleFlowPerHour: number | null;
+    queueLengthMeters: number | null;
     levelOfService: string;
     sourceMode: string;
   };
@@ -211,34 +213,40 @@ export interface SegmentComparisonResult {
     name: string;
     direction: string;
     speedLimitKmh: number;
-    averageSpeedKmh: number;
-    congestionIndex: number;
-    vehicleFlowPerHour: number;
-    queueLengthMeters: number;
+    freeFlowSpeedKmh?: number;
+    capacityVehPerHour?: number;
+    averageSpeedKmh: number | null;
+    congestionIndex: number | null;
+    vehicleFlowPerHour: number | null;
+    queueLengthMeters: number | null;
     levelOfService: string;
     sourceMode: string;
   };
   deltas: {
-    speedDeltaKmh: number;
-    queueDeltaMeters: number;
-    congestionIndexDelta: number;
-    flowDeltaPerHour: number;
+    speedDeltaKmh: number | null;
+    queueDeltaMeters: number | null;
+    congestionIndexDelta: number | null;
+    flowDeltaPerHour: number | null;
   };
   directionalImbalance: {
     dominantCongestionDirection?: string;
-    severity: 'CRITICAL' | 'ELEVATED' | 'BALANCED';
+    severity: 'CRITICAL' | 'ELEVATED' | 'BALANCED' | 'UNAVAILABLE';
     summary: string;
   };
 }
 
 export async function fetchSegmentComparison(
   segmentA: string,
-  segmentB: string
+  segmentB: string,
+  studyAreaId?: string | null
 ): Promise<SegmentComparisonResult | null> {
   try {
-    const res = await fetch(
-      `${API_BASE}/state/compare?segment_a=${encodeURIComponent(segmentA)}&segment_b=${encodeURIComponent(segmentB)}`
-    );
+    const params = new URLSearchParams({
+      segment_a: segmentA,
+      segment_b: segmentB,
+    });
+    if (studyAreaId) params.set('study_area_id', studyAreaId);
+    const res = await fetch(`${API_BASE}/state/compare?${params.toString()}`);
     if (!res.ok) return null;
     return res.json();
   } catch {
@@ -554,18 +562,24 @@ export function connectStateStream(
   };
 }
 
-export async function fetchRecommendations(domain?: string, status?: string): Promise<AdvisoryRecommendation[]> {
+export async function fetchRecommendations(
+  domain?: string,
+  status?: string,
+  studyAreaId?: string | null
+): Promise<AdvisoryRecommendation[]> {
   const params = new URLSearchParams();
   if (domain) params.append('domain', domain);
   if (status) params.append('status', status);
+  if (studyAreaId) params.append('study_area_id', studyAreaId);
   const query = params.toString() ? `?${params.toString()}` : '';
   const res = await resilientFetch(`${API_BASE}/recommendations${query}`);
   if (!res.ok) throw new Error('Failed to fetch advisory recommendations');
   return res.json();
 }
 
-export async function fetchAdvisorySummary(): Promise<AdvisorySummary> {
-  const res = await resilientFetch(`${API_BASE}/recommendations/summary`);
+export async function fetchAdvisorySummary(studyAreaId?: string | null): Promise<AdvisorySummary> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/recommendations/summary${query}`);
   if (!res.ok) throw new Error('Failed to fetch advisory summary');
   return res.json();
 }
@@ -587,12 +601,16 @@ export async function reviewRecommendation(
     headers: getAuthHeaders(),
     body: JSON.stringify({ newStatus, reviewer, notes })
   });
-  if (!res.ok) throw new Error(`Failed to review recommendation ${recId}`);
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData?.detail || `Failed to review recommendation ${recId}`);
+  }
   return res.json();
 }
 
-export async function triggerRuleEvaluation(): Promise<AdvisoryRecommendation[]> {
-  const res = await fetch(`${API_BASE}/recommendations/evaluate`, {
+export async function triggerRuleEvaluation(studyAreaId?: string | null): Promise<AdvisoryRecommendation[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await fetch(`${API_BASE}/recommendations/evaluate${query}`, {
     method: 'POST'
   });
   if (!res.ok) throw new Error('Failed to trigger rule evaluation');
@@ -621,9 +639,14 @@ export async function fetchDispatchOrder(recId: string): Promise<DispatchWorkOrd
   return res.json();
 }
 
-export async function fetchAdvisoryAuditLogs(limit: number = 50): Promise<AdvisoryAuditLogRecord[]> {
+export async function fetchAdvisoryAuditLogs(
+  limit: number = 50,
+  studyAreaId?: string | null
+): Promise<AdvisoryAuditLogRecord[]> {
   try {
-    const res = await resilientFetch(`${API_BASE}/recommendations/audit/logs?limit=${limit}`);
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (studyAreaId) params.set('study_area_id', studyAreaId);
+    const res = await resilientFetch(`${API_BASE}/recommendations/audit/logs?${params.toString()}`);
     if (!res.ok) return [];
     return res.json();
   } catch (err) {

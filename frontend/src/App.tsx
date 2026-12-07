@@ -819,6 +819,7 @@ export const App: React.FC = () => {
                     compareEntity={compareEntity}
                     availableSegments={roadSegments}
                     liveStates={effectiveStates}
+                    studyAreaId={activeStudyArea?.studyAreaId}
                     onClose={() => {
                       setSelectedEntity(null);
                       setCompareEntity(null);
@@ -880,6 +881,8 @@ export const App: React.FC = () => {
         {!isMobileConsoleBlocked && activeTab === 'recommendations' && (
           <Suspense fallback={<ViewLoadingFallback label="Recommendations & Governance" />}>
             <RecommendationsView
+              activeStudyArea={activeStudyArea}
+              currentUser={authUser}
               onNavigateToEntity={(entityId) => {
                 const foundSeg = roadSegments.find(s => s.id === entityId);
                 const foundInter = intersections.find(i => i.id === entityId);

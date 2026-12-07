@@ -228,3 +228,58 @@ def test_segment_comparison_endpoint_invalid_segment():
     assert response.status_code == 404
 
 
+def test_segment_comparison_missing_telemetry_does_not_fabricate_defaults():
+    """Custom DB segments without observations return UNAVAILABLE rather than fabricated 45 km/h defaults."""
+    import asyncio
+    from backend.core.database import AsyncSessionLocal
+
+    custom_sa = "urn:ngsi-ld:StudyArea:TEST:COMPARE-EMPTY"
+    seg_a = "urn:ngsi-ld:RoadSegment:TEST:CMP-A"
+    seg_b = "urn:ngsi-ld:RoadSegment:TEST:CMP-B"
+
+    async def _seed_or_clean(seed: bool):
+        async with AsyncSessionLocal() as session:
+            if seed:
+                await session.execute(
+                    text(
+                        "INSERT OR REPLACE INTO study_areas (id, name, city, state, country, corridor_length_km, boundary_version, crs) "
+                        "VALUES (:id, 'Empty Compare Area', 'TestCity', 'TS', 'India', 1.5, '1.0.0', 'EPSG:4326')"
+                    ),
+                    {"id": custom_sa},
+                )
+                await session.execute(
+                    text(
+                        "INSERT OR REPLACE INTO road_segments (id, study_area_id, name, direction, length_meters, lane_count, speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom) "
+                        "VALUES (:id, :sa, 'Segment Alpha', 'NORTHBOUND', 320.0, 2, 50.0, 45.0, 3200, '{}')"
+                    ),
+                    {"id": seg_a, "sa": custom_sa},
+                )
+                await session.execute(
+                    text(
+                        "INSERT OR REPLACE INTO road_segments (id, study_area_id, name, direction, length_meters, lane_count, speed_limit_kmh, free_flow_speed_kmh, capacity_veh_per_hour, geom) "
+                        "VALUES (:id, :sa, 'Segment Beta', 'SOUTHBOUND', 320.0, 2, 50.0, 45.0, 3200, '{}')"
+                    ),
+                    {"id": seg_b, "sa": custom_sa},
+                )
+                await session.commit()
+            else:
+                await session.execute(text("DELETE FROM road_segments WHERE id IN (:a, :b)"), {"a": seg_a, "b": seg_b})
+                await session.execute(text("DELETE FROM study_areas WHERE id = :id"), {"id": custom_sa})
+                await session.commit()
+
+    asyncio.run(_seed_or_clean(True))
+    try:
+        res = client.get(f"/api/v1/state/compare?segment_a={seg_a}&segment_b={seg_b}&study_area_id={custom_sa}")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["segmentA"]["sourceMode"] == "UNAVAILABLE"
+        assert body["segmentA"]["levelOfService"] == "UNAVAILABLE"
+        assert body["segmentA"]["averageSpeedKmh"] is None
+        assert body["segmentA"]["vehicleFlowPerHour"] is None
+        assert body["segmentB"]["sourceMode"] == "UNAVAILABLE"
+        assert body["deltas"]["speedDeltaKmh"] is None
+        assert body["directionalImbalance"]["severity"] == "UNAVAILABLE"
+    finally:
+        asyncio.run(_seed_or_clean(False))
+
+

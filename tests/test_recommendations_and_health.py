@@ -211,3 +211,87 @@ def test_recommendation_non_actuation_invariant():
         # Verify no external actuation URLs or webhook triggers
         assert not hasattr(rec, "actuatorEndpoint")
         assert not hasattr(rec, "autoExecute")
+
+
+def test_api_authorize_rejects_dismissed_and_under_review_decisions(client):
+    """Dismissed and under-review decisions must go through /review, never minting MDO-* in /authorize."""
+    headers = _analyst_headers(client)
+    for bad_decision in ("DISMISSED", "UNDER_REVIEW"):
+        res = client.post(
+            "/api/v1/recommendations/REC-TRF-20260920-001/authorize",
+            headers=headers,
+            json={
+                "shiftId": "SHIFT-B",
+                "decision": bad_decision,
+                "notes": "Should be routed to /review",
+                "concurringToken": headers["Authorization"].split(" ")[1],
+            },
+        )
+        assert res.status_code == 400
+        assert "review" in res.json()["detail"].lower()
+    assert rule_engine.get_dispatch_order("REC-TRF-20260920-001") is None
+
+
+def test_recommendations_and_audit_logs_custom_study_area_isolation(client):
+    """Recommendations, summary, and audit logs scope strictly by study_area_id."""
+    import asyncio
+    from sqlalchemy import text as sql_text
+    from backend.core.database import AsyncSessionLocal
+
+    custom_sa = "urn:ngsi-ld:StudyArea:TEST:REC-SCOPE"
+    custom_seg = "urn:ngsi-ld:RoadSegment:TEST:SEG-REC-01"
+    custom_rec_id = "REC-CUSTOM-SCOPE-01"
+
+    base_rec = rule_engine.get_recommendation("REC-TRF-20260920-001")
+    assert base_rec is not None
+    scoped_rec = base_rec.model_copy(
+        update={
+            "recommendationId": custom_rec_id,
+            "targetEntityId": custom_seg,
+            "isFixture": False,
+            "status": RecommendationStatus.ACTIVE,
+        }
+    )
+    rule_engine.add_custom_recommendation(scoped_rec)
+
+    async def _seed_and_cleanup(seed: bool):
+        async with AsyncSessionLocal() as session:
+            if seed:
+                await session.execute(
+                    sql_text(
+                        "INSERT OR REPLACE INTO study_areas (id, name, city, state, country, corridor_length_km, boundary_version, crs) "
+                        "VALUES (:id, 'Scoped Area', 'TestCity', 'TS', 'India', 1.2, '1.0.0', 'EPSG:4326')"
+                    ),
+                    {"id": custom_sa},
+                )
+                await session.execute(
+                    sql_text(
+                        "INSERT OR REPLACE INTO road_segments (id, study_area_id, name, direction, length_meters, lane_count, speed_limit_kmh, free_flow_speed_kmh, geom) "
+                        "VALUES (:id, :sa, 'Scoped Link', 'EB', 300.0, 2, 50.0, 45.0, '{}')"
+                    ),
+                    {"id": custom_seg, "sa": custom_sa},
+                )
+                await session.commit()
+            else:
+                await session.execute(sql_text("DELETE FROM advisory_recommendations WHERE recommendation_id = :r"), {"r": custom_rec_id})
+                await session.execute(sql_text("DELETE FROM road_segments WHERE id = :id"), {"id": custom_seg})
+                await session.execute(sql_text("DELETE FROM study_areas WHERE id = :id"), {"id": custom_sa})
+                await session.commit()
+
+    asyncio.run(_seed_and_cleanup(True))
+    try:
+        res_list = client.get(f"/api/v1/recommendations?study_area_id={custom_sa}")
+        assert res_list.status_code == 200
+        ids = [r["recommendationId"] for r in res_list.json()]
+        assert custom_rec_id in ids
+        assert all("PUNE" not in r["targetEntityId"] for r in res_list.json())
+
+        res_sum = client.get(f"/api/v1/recommendations/summary?study_area_id={custom_sa}")
+        assert res_sum.status_code == 200
+        assert res_sum.json()["totalActive"] == 1
+
+        res_logs = client.get(f"/api/v1/recommendations/audit/logs?study_area_id={custom_sa}")
+        assert res_logs.status_code == 200
+        assert all("PUNE" not in log["targetEntityId"] for log in res_logs.json())
+    finally:
+        asyncio.run(_seed_and_cleanup(False))

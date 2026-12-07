@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   AdvisoryRecommendation,
+  AuthUser,
   DispatchWorkOrder,
   RecommendationSeverity,
   RecommendationStatus
@@ -27,6 +28,7 @@ import {
 
 interface AdvisoryCardProps {
   advisory: AdvisoryRecommendation;
+  currentUser?: AuthUser | null;
   initialReviewerName?: string;
   inModal?: boolean;
   onNavigateToEntity?: (entityId: string) => void;
@@ -37,6 +39,7 @@ interface AdvisoryCardProps {
 
 export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
   advisory,
+  currentUser,
   initialReviewerName,
   inModal = false,
   onNavigateToEntity,
@@ -505,9 +508,11 @@ export const AdvisoryCard: React.FC<AdvisoryCardProps> = ({
       {showAuthModal && (
         <AuthorizeAdvisoryModal
           advisory={advisory}
+          currentUser={currentUser}
           initialReviewerName={initialReviewerName}
           onClose={() => setShowAuthModal(false)}
           onAuthorized={handleAuthorized}
+          onReviewed={() => onAdvisoryUpdated?.()}
         />
       )}
     </div>

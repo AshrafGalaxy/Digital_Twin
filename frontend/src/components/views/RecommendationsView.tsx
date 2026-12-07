@@ -15,7 +15,9 @@ import {
 import {
   AdvisoryAuditLogRecord,
   AdvisoryRecommendation,
-  AdvisorySummary
+  AdvisorySummary,
+  AuthUser,
+  StudyAreaTopology
 } from '../../types/twin';
 import {
   fetchRecommendations,
@@ -29,16 +31,21 @@ import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { formatAuditNotes, formatScenarioUrnText, parseSuggestedAction } from '../../utils/advisoryFormatting';
 
 interface RecommendationsViewProps {
+  activeStudyArea?: StudyAreaTopology | null;
+  currentUser?: AuthUser | null;
   onNavigateToEntity?: (entityId: string) => void;
   onNavigateToScenarios?: () => void;
   userRole?: string;
 }
 
 export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
+  activeStudyArea,
+  currentUser,
   onNavigateToEntity,
   onNavigateToScenarios,
   userRole
 }) => {
+  const activeStudyAreaId = activeStudyArea?.studyAreaId;
   const [activeTabMode, setActiveTabMode] = useState<'DOSSIERS' | 'AUDIT_LOG'>('DOSSIERS');
   const [recommendations, setRecommendations] = useState<AdvisoryRecommendation[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdvisoryAuditLogRecord[]>([]);
@@ -73,9 +80,10 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
       const [recs, sum] = await Promise.all([
         fetchRecommendations(
           domainFilter === 'ALL' ? undefined : domainFilter,
-          statusFilter === 'ALL' ? undefined : statusFilter
+          statusFilter === 'ALL' ? undefined : statusFilter,
+          activeStudyAreaId
         ),
-        fetchAdvisorySummary()
+        fetchAdvisorySummary(activeStudyAreaId)
       ]);
       setRecommendations(recs);
       setSummary(sum);
@@ -90,7 +98,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   const loadAuditLogs = async () => {
     try {
       setLoadingAudit(true);
-      const logs = await fetchAdvisoryAuditLogs(50);
+      const logs = await fetchAdvisoryAuditLogs(50, activeStudyAreaId);
       setAuditLogs(logs);
     } catch (err) {
       console.error('Failed to load advisory audit logs', err);
@@ -102,13 +110,13 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   useEffect(() => {
     loadData();
     loadAuditLogs();
-  }, [domainFilter, statusFilter, activeTabMode]);
+  }, [domainFilter, statusFilter, activeTabMode, activeStudyAreaId]);
 
   const handleTriggerEvaluate = async () => {
     try {
       setEvaluating(true);
       setEvalError(null);
-      await triggerRuleEvaluation();
+      await triggerRuleEvaluation(activeStudyAreaId);
       await loadData();
     } catch (err) {
       console.error('Failed to evaluate rules', err);
@@ -644,6 +652,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
       {inspectedAdvisory && (
         <AdvisoryDossierModal
           advisory={inspectedAdvisory}
+          currentUser={currentUser}
           initialReviewerName={reviewerName}
           onClose={() => setInspectedRecId(null)}
           onNavigateToEntity={onNavigateToEntity}
@@ -662,9 +671,14 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
       {authorizingAdvisory && (
         <AuthorizeAdvisoryModal
           advisory={authorizingAdvisory}
+          currentUser={currentUser}
           initialReviewerName={reviewerName}
           onClose={() => setAuthorizingAdvisory(null)}
           onAuthorized={() => {
+            loadData();
+            loadAuditLogs();
+          }}
+          onReviewed={() => {
             loadData();
             loadAuditLogs();
           }}

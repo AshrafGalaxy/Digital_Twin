@@ -6,18 +6,20 @@ Converts forecasts, current observations, and simulation outputs into operationa
 without autonomous external actuation.
 """
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
 import logging
-import sqlite3
-from typing import Any, Dict, List, Optional, Tuple
+import re
+from typing import Any, Coroutine, Dict, List, Optional, Set, Tuple, TypeVar
 import threading
 import uuid
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.config import settings
+from backend.core.database import AsyncSessionLocal, get_active_backend
 
 from backend.core.constants import SourceMode
 from backend.schemas.recommendations import (
@@ -40,6 +42,19 @@ from backend.services.anomaly_detector import EnvironmentalAnomalyDetector
 from backend.services.signal_optimizer import ApproachDemand, webster_optimizer
 
 logger = logging.getLogger("digital_twin.services.rule_engine")
+
+REFERENCE_STUDY_AREA_ID = "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR"
+_T = TypeVar("_T")
+
+
+def _run_coro_sync(coro: Coroutine[Any, Any, _T]) -> _T:
+    """Safely runs an async coroutine from synchronous callers or active event loops."""
+    try:
+        asyncio.get_running_loop()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, coro).result()
+    except RuntimeError:
+        return asyncio.run(coro)
 
 
 class SafetyBoundRejected(Exception):
@@ -241,14 +256,38 @@ class AdvisoryRuleEngine:
         )
         self._recommendations[rec_env.recommendationId] = rec_env
 
+    @staticmethod
+    def _matches_scope(
+        rec: AdvisoryRecommendation,
+        allowed_entity_ids: Optional[Set[str]] = None,
+        study_area_id: Optional[str] = None,
+    ) -> bool:
+        if not study_area_id or study_area_id == REFERENCE_STUDY_AREA_ID:
+            if allowed_entity_ids is None:
+                return True
+        if allowed_entity_ids is None:
+            return bool(study_area_id and study_area_id in rec.targetEntityId)
+        short_id = rec.targetEntityId.split(":")[-1]
+        return (
+            rec.targetEntityId in allowed_entity_ids
+            or short_id in allowed_entity_ids
+            or bool(study_area_id and study_area_id in rec.targetEntityId)
+        )
+
     def list_recommendations(
         self,
         domain: Optional[RecommendationDomain] = None,
-        status: Optional[RecommendationStatus] = None
+        status: Optional[RecommendationStatus] = None,
+        allowed_entity_ids: Optional[Set[str]] = None,
+        study_area_id: Optional[str] = None,
     ) -> List[AdvisoryRecommendation]:
-        """Lists all registered recommendations with optional filtering."""
+        """Lists all registered recommendations with optional domain, status, and study area filtering."""
         with self._lock:
-            results = [r for r in self._recommendations.values() if not r.isFixture]
+            results = [
+                r
+                for r in self._recommendations.values()
+                if not r.isFixture and self._matches_scope(r, allowed_entity_ids, study_area_id)
+            ]
             if domain:
                 results = [r for r in results if r.domain == domain]
             if status:
@@ -266,7 +305,8 @@ class AdvisoryRuleEngine:
         rec_id: str,
         new_status: RecommendationStatus,
         reviewer: str,
-        notes: Optional[str] = None
+        notes: Optional[str] = None,
+        persist: bool = True,
     ) -> Optional[AdvisoryRecommendation]:
         """
         Executes a human review lifecycle transition (UNDER_REVIEW, ACKNOWLEDGED, DISMISSED)
@@ -289,7 +329,8 @@ class AdvisoryRuleEngine:
             rec.status = new_status
             rec.updatedAt = now
             rec.auditTrail.append(audit_entry)
-        self._persist_recommendation_to_db(rec)
+        if persist:
+            self._persist_recommendation_to_db(rec)
         return rec
 
     def evaluate_rules(self) -> List[AdvisoryRecommendation]:
@@ -412,6 +453,123 @@ class AdvisoryRuleEngine:
 
             return list(self._recommendations.values())
 
+    async def evaluate_rules_async(
+        self,
+        study_area_id: Optional[str] = None,
+        allowed_entity_ids: Optional[Set[str]] = None,
+        session: Optional[AsyncSession] = None,
+    ) -> List[AdvisoryRecommendation]:
+        """
+        Async study-area-aware rule evaluation. Persists evaluated dossiers via AsyncSession.
+        For non-reference study areas, evaluates registered corridor segments and buildings
+        instead of emitting reference Pune recommendations.
+        """
+        target_area = (study_area_id or REFERENCE_STUDY_AREA_ID).strip() or REFERENCE_STUDY_AREA_ID
+        if target_area == REFERENCE_STUDY_AREA_ID:
+            self.evaluate_rules()
+            for rec in list(self._recommendations.values()):
+                if not rec.isFixture:
+                    await self.persist_recommendation_to_db_async(rec, session=session)
+            return self.list_recommendations()
+
+        async def _eval_custom(db_sess: AsyncSession) -> Tuple[List[Tuple[str, str]], List[Tuple[str, str, float]]]:
+            seg_res = await db_sess.execute(
+                text("SELECT id, name FROM road_segments WHERE study_area_id = :sa_id ORDER BY id ASC LIMIT 3"),
+                {"sa_id": target_area},
+            )
+            bld_res = await db_sess.execute(
+                text("SELECT id, name, contract_demand_kw FROM building_zones WHERE study_area_id = :sa_id ORDER BY contract_demand_kw DESC LIMIT 2"),
+                {"sa_id": target_area},
+            )
+            return (
+                [(str(r[0]), str(r[1])) for r in seg_res.fetchall()],
+                [(str(r[0]), str(r[1]), float(r[2] or 4800.0)) for r in bld_res.fetchall()],
+            )
+
+        if session is not None:
+            segments, buildings = await _eval_custom(session)
+        else:
+            async with AsyncSessionLocal() as own_sess:
+                segments, buildings = await _eval_custom(own_sess)
+
+        slug = re.sub(r"[^A-Za-z0-9]+", "-", target_area.split(":")[-1]).strip("-").upper()[:12] or "CORR"
+        now = datetime.now(timezone.utc)
+        created_or_updated: List[AdvisoryRecommendation] = []
+
+        for idx, (seg_id, seg_name) in enumerate(segments):
+            traffic_fc = forecast_service.get_traffic_forecast(seg_id)
+            predicted_speed = float(traffic_fc.get("predictedValue", 25.0))
+            if predicted_speed < 20.0:
+                rec_id = f"REC-TRF-{slug}-{idx + 1:02d}"
+                severity = RecommendationSeverity.CRITICAL if predicted_speed < 15.0 else RecommendationSeverity.WARNING
+                new_rec = AdvisoryRecommendation(
+                    recommendationId=rec_id,
+                    domain=RecommendationDomain.TRAFFIC,
+                    severity=severity,
+                    status=RecommendationStatus.ACTIVE,
+                    targetEntityId=seg_id,
+                    title=f"Arterial Congestion Surge Predicted on {seg_name}",
+                    description=f"15-minute speed forecast projects speed of {predicted_speed:.1f} km/h below 20.0 km/h threshold.",
+                    triggerRule="RULE-TRF-CONGESTION-PREDICTED",
+                    evidence=RecommendationEvidence(
+                        sourceMode=SourceMode.PREDICTED,
+                        metricName="averageSpeedKmh",
+                        observedOrPredictedValue=predicted_speed,
+                        threshold=20.0,
+                        unit="km/h",
+                        horizonMinutes=15,
+                        modelVersion=str(traffic_fc.get("modelVersion", "traffic-xgb-v1")),
+                        scenarioId="SCEN-INT-01",
+                        timestamp=now,
+                    ),
+                    suggestedAction="Evaluate mitigation timing adjustments in Scenario Studio prior to field approval.",
+                    humanApprovalRequired=True,
+                    createdAt=now,
+                    updatedAt=now,
+                )
+                with self._lock:
+                    self._recommendations[rec_id] = new_rec
+                created_or_updated.append(new_rec)
+
+        for idx, (bld_id, bld_name, contract_kw) in enumerate(buildings):
+            energy_fc = forecast_service.get_energy_forecast(bld_id)
+            predicted_load = float(energy_fc.get("predictedValue", 0.0))
+            peak_thresh = float(energy_fc.get("peakThresholdKw", max(1000.0, contract_kw * 0.85)))
+            if predicted_load > peak_thresh:
+                rec_id = f"REC-NRG-{slug}-{idx + 1:02d}"
+                new_rec = AdvisoryRecommendation(
+                    recommendationId=rec_id,
+                    domain=RecommendationDomain.ENERGY,
+                    severity=RecommendationSeverity.WARNING,
+                    status=RecommendationStatus.ACTIVE,
+                    targetEntityId=bld_id,
+                    title=f"Commercial Peak Demand Threshold Approaching at {bld_name}",
+                    description=f"60-minute electrical load forecast projects {predicted_load:.1f} kW above {peak_thresh:.0f} kW threshold.",
+                    triggerRule="RULE-NRG-PEAK-SURGE",
+                    evidence=RecommendationEvidence(
+                        sourceMode=SourceMode.PREDICTED,
+                        metricName="electricalDemandKw",
+                        observedOrPredictedValue=predicted_load,
+                        threshold=peak_thresh,
+                        unit="kW",
+                        horizonMinutes=60,
+                        modelVersion=str(energy_fc.get("modelVersion", "energy-xgb-v1")),
+                        timestamp=now,
+                    ),
+                    suggestedAction="Coordinate demand-response load staging with facility operations team.",
+                    humanApprovalRequired=True,
+                    createdAt=now,
+                    updatedAt=now,
+                )
+                with self._lock:
+                    self._recommendations[rec_id] = new_rec
+                created_or_updated.append(new_rec)
+
+        for rec in created_or_updated:
+            await self.persist_recommendation_to_db_async(rec, session=session)
+
+        return self.list_recommendations(allowed_entity_ids=allowed_entity_ids, study_area_id=target_area)
+
     def generate_webster_timing_advisory(
         self,
         intersection_id: str = "urn:ngsi-ld:Intersection:PUNE:INT-VN-01",
@@ -533,7 +691,8 @@ class AdvisoryRuleEngine:
     def authorize_advisory(
         self,
         rec_id: str,
-        request: AuthorizeAdvisoryRequest
+        request: AuthorizeAdvisoryRequest,
+        persist: bool = True,
     ) -> Optional[Tuple[AdvisoryRecommendation, DispatchWorkOrder]]:
         """
         Executes municipal dispatcher authorization workflow for an advisory recommendation.
@@ -542,6 +701,11 @@ class AdvisoryRuleEngine:
         Strict non-actuation invariant is preserved: recommendations remain advisory.
         """
         with self._lock:
+            if request.decision != RecommendationStatus.ACKNOWLEDGED:
+                raise ValueError(
+                    "Only ACKNOWLEDGED decisions may issue a municipal dispatch work order. "
+                    "Use /review for UNDER_REVIEW or DISMISSED transitions."
+                )
             rec = self._recommendations.get(rec_id)
             if not rec:
                 return None
@@ -639,7 +803,8 @@ class AdvisoryRuleEngine:
             rec.auditTrail.append(audit_entry)
 
             self._dispatch_orders[rec.recommendationId] = dispatch_order
-        self._persist_recommendation_to_db(rec)
+        if persist:
+            self._persist_recommendation_to_db(rec)
         return rec, dispatch_order
 
     def get_dispatch_order(self, rec_id: str) -> Optional[DispatchWorkOrder]:
@@ -936,49 +1101,81 @@ class AdvisoryRuleEngine:
         self._persist_recommendation_to_db(rec)
         return rec
 
-    def _persist_recommendation_to_db(self, rec: AdvisoryRecommendation) -> None:
-        """Best-effort persistence of non-fixture advisory dossiers to SQLite."""
+    async def persist_recommendation_to_db_async(
+        self,
+        rec: AdvisoryRecommendation,
+        session: Optional[AsyncSession] = None,
+    ) -> None:
+        """Persists non-fixture advisory dossiers via async SQLAlchemy (PostgreSQL or SQLite)."""
         if rec.isFixture:
             return
-        try:
-            db_path = settings.resolved_sqlite_path
-            if not db_path.exists():
-                return
-            payload_str = json.dumps(rec.model_dump(mode="json"))
-            domain_val = rec.domain.value if hasattr(rec.domain, "value") else str(rec.domain)
-            status_val = rec.status.value if hasattr(rec.status, "value") else str(rec.status)
-            with sqlite3.connect(str(db_path)) as conn:
-                cur = conn.cursor()
-                cur.execute(
+
+        payload_str = json.dumps(rec.model_dump(mode="json"))
+        domain_val = rec.domain.value if hasattr(rec.domain, "value") else str(rec.domain)
+        status_val = rec.status.value if hasattr(rec.status, "value") else str(rec.status)
+        created_val = rec.createdAt
+        updated_val = rec.updatedAt
+        is_pg = get_active_backend() == "postgresql"
+
+        async def _exec(db_sess: AsyncSession) -> None:
+            if is_pg:
+                stmt = text(
                     """
-                    CREATE TABLE IF NOT EXISTS advisory_recommendations (
-                        recommendation_id TEXT PRIMARY KEY,
-                        domain TEXT NOT NULL,
-                        status TEXT NOT NULL,
-                        is_fixture INTEGER NOT NULL DEFAULT 0,
-                        payload_json TEXT NOT NULL,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    INSERT INTO advisory_recommendations (
+                        recommendation_id, domain, status, is_fixture,
+                        payload_json, created_at, updated_at
+                    ) VALUES (
+                        :rec_id, :domain, :status, 0,
+                        :payload_json, :created_at, :updated_at
                     )
+                    ON CONFLICT (recommendation_id) DO UPDATE SET
+                        domain = EXCLUDED.domain,
+                        status = EXCLUDED.status,
+                        is_fixture = 0,
+                        payload_json = EXCLUDED.payload_json,
+                        updated_at = EXCLUDED.updated_at
                     """
                 )
-                cur.execute(
+            else:
+                stmt = text(
                     """
                     INSERT OR REPLACE INTO advisory_recommendations (
                         recommendation_id, domain, status, is_fixture,
                         payload_json, created_at, updated_at
-                    ) VALUES (?, ?, ?, 0, ?, ?, ?)
-                    """,
-                    (
-                        rec.recommendationId,
-                        domain_val,
-                        status_val,
-                        payload_str,
-                        rec.createdAt.isoformat(),
-                        rec.updatedAt.isoformat(),
-                    ),
+                    ) VALUES (
+                        :rec_id, :domain, :status, 0,
+                        :payload_json, :created_at, :updated_at
+                    )
+                    """
                 )
-                conn.commit()
+            await db_sess.execute(
+                stmt,
+                {
+                    "rec_id": rec.recommendationId,
+                    "domain": domain_val,
+                    "status": status_val,
+                    "payload_json": payload_str,
+                    "created_at": created_val if is_pg else created_val.isoformat(),
+                    "updated_at": updated_val if is_pg else updated_val.isoformat(),
+                },
+            )
+
+        try:
+            if session is not None:
+                await _exec(session)
+            else:
+                async with AsyncSessionLocal() as own_sess:
+                    await _exec(own_sess)
+                    await own_sess.commit()
+        except Exception as err:
+            logger.debug("Best-effort advisory dossier persistence skipped: %s", err)
+
+    def _persist_recommendation_to_db(self, rec: AdvisoryRecommendation) -> None:
+        """Synchronous persistence wrapper delegating to async SQLAlchemy persistence."""
+        if rec.isFixture:
+            return
+        try:
+            _run_coro_sync(self.persist_recommendation_to_db_async(rec))
         except Exception as err:
             logger.debug("Best-effort advisory dossier persistence skipped: %s", err)
 
@@ -989,12 +1186,20 @@ class AdvisoryRuleEngine:
         self._persist_recommendation_to_db(rec)
         return rec
 
-    def get_summary(self) -> AdvisorySummary:
-        """Returns aggregated counters of recommendations across severity and domain."""
+    def get_summary(
+        self,
+        allowed_entity_ids: Optional[Set[str]] = None,
+        study_area_id: Optional[str] = None,
+    ) -> AdvisorySummary:
+        """Returns aggregated counters of recommendations across severity, domain, and study area."""
         with self._lock:
             active = [
                 r for r in self._recommendations.values()
-                if r.status == RecommendationStatus.ACTIVE and not r.isFixture
+                if (
+                    r.status == RecommendationStatus.ACTIVE
+                    and not r.isFixture
+                    and self._matches_scope(r, allowed_entity_ids, study_area_id)
+                )
             ]
             crit = sum(1 for r in active if r.severity == RecommendationSeverity.CRITICAL)
             warn = sum(1 for r in active if r.severity == RecommendationSeverity.WARNING)

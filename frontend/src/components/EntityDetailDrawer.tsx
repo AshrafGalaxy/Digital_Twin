@@ -23,8 +23,50 @@ interface EntityDetailDrawerProps {
   compareEntity?: RoadSegmentAsset | null;
   availableSegments?: RoadSegmentAsset[];
   liveStates?: Record<string, EntityCurrentState>;
+  studyAreaId?: string | null;
   onClose: () => void;
   onSelectCompareEntity?: (segment: RoadSegmentAsset | null) => void;
+}
+
+function computeCanonicalDrawerLos(
+  speed?: number,
+  flow?: number,
+  freeFlowSpeed?: number,
+  capacity?: number
+): string {
+  if (speed === undefined || !Number.isFinite(speed)) return '--';
+  const ff = typeof freeFlowSpeed === 'number' && freeFlowSpeed > 0 ? freeFlowSpeed : 45.0;
+  const cap = typeof capacity === 'number' && capacity > 0 ? capacity : 3600.0;
+  const speedRatio = speed / ff;
+  const vcRatio = typeof flow === 'number' && Number.isFinite(flow) ? Math.max(0, flow) / cap : 0;
+
+  const gradeSpeed =
+    speedRatio >= 0.85
+      ? 'A'
+      : speedRatio >= 0.70
+      ? 'B'
+      : speedRatio >= 0.50
+      ? 'C'
+      : speedRatio >= 0.40
+      ? 'D'
+      : speedRatio >= 0.30
+      ? 'E'
+      : 'F';
+  const gradeVc =
+    vcRatio <= 0.35
+      ? 'A'
+      : vcRatio <= 0.55
+      ? 'B'
+      : vcRatio <= 0.75
+      ? 'C'
+      : vcRatio <= 0.90
+      ? 'D'
+      : vcRatio <= 1.0
+      ? 'E'
+      : 'F';
+
+  const rank: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6 };
+  return (rank[gradeVc] ?? 1) >= (rank[gradeSpeed] ?? 1) ? gradeVc : gradeSpeed;
 }
 
 export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
@@ -32,6 +74,7 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
   compareEntity,
   availableSegments = [],
   liveStates = {},
+  studyAreaId,
   onClose,
   onSelectCompareEntity
 }) => {
@@ -45,18 +88,18 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
   const isSegment = entity ? 'speedLimitKmh' in entity : false;
   const isComparing = isSegment && !!compareEntity;
 
-  // Fetch backend comparison whenever compareEntity changes (unconditionally registered hook)
+  // Fetch backend comparison whenever compareEntity or studyAreaId changes
   useEffect(() => {
     if (entity && isSegment && compareEntity) {
       setLoadingCompare(true);
-      fetchSegmentComparison(entity.id, compareEntity.id)
+      fetchSegmentComparison(entity.id, compareEntity.id, studyAreaId)
         .then((res) => setComparisonResult(res))
         .catch(() => setComparisonResult(null))
         .finally(() => setLoadingCompare(false));
     } else {
       setComparisonResult(null);
     }
-  }, [entity?.id, compareEntity, isSegment]);
+  }, [entity?.id, compareEntity, isSegment, studyAreaId]);
 
   if (!entity) return null;
 
@@ -65,7 +108,7 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
   const flowA = liveStateA?.metrics?.vehicleFlowPerHour;
   const queueA = liveStateA?.metrics?.queueLengthMeters;
   const congestionA = liveStateA?.metrics?.congestionIndex;
-  const sourceModeA = liveStateA?.sourceMode || 'SIMULATION';
+  const sourceModeA = liveStateA?.sourceMode || null;
 
   const liveStateB = compareEntity ? liveStates[compareEntity.id] || null : null;
   const speedB = liveStateB?.metrics?.averageSpeedKmh;
@@ -86,19 +129,28 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
       })
     : null;
 
-  // Helper for LOS calculation
-  const getLos = (spd?: number) => {
-    if (spd === undefined) return '--';
-    if (spd >= 42) return 'A';
-    if (spd >= 38) return 'B';
-    if (spd >= 32) return 'C';
-    if (spd >= 25) return 'D';
-    if (spd >= 18) return 'E';
-    return 'F';
-  };
+  const segEntity = isSegment ? (entity as RoadSegmentAsset) : null;
+  const canonicalCompareLosA = comparisonResult?.segmentA?.levelOfService;
+  const canonicalCompareLosB = comparisonResult?.segmentB?.levelOfService;
 
-  const losA = getLos(speedA);
-  const losB = getLos(speedB);
+  const losA =
+    canonicalCompareLosA && canonicalCompareLosA !== 'UNAVAILABLE'
+      ? canonicalCompareLosA
+      : computeCanonicalDrawerLos(
+          speedA,
+          flowA,
+          segEntity?.freeFlowSpeedKmh ?? segEntity?.speedLimitKmh,
+          segEntity?.capacityVehPerHour
+        );
+  const losB =
+    canonicalCompareLosB && canonicalCompareLosB !== 'UNAVAILABLE'
+      ? canonicalCompareLosB
+      : computeCanonicalDrawerLos(
+          speedB,
+          flowB,
+          compareEntity?.freeFlowSpeedKmh ?? compareEntity?.speedLimitKmh,
+          compareEntity?.capacityVehPerHour
+        );
 
   // Computed live deltas (A - B)
   const speedDelta = speedA !== undefined && speedB !== undefined ? speedA - speedB : null;
@@ -131,7 +183,7 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
             {isComparing ? `${entity.name} vs ${compareEntity.name}` : entity.name}
           </h2>
           <code style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {isComparing ? `${entity.id} ↔ ${compareEntity.id}` : entity.id}
+            {isComparing ? `${entity.id} <-> ${compareEntity.id}` : entity.id}
           </code>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -402,11 +454,12 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, fontWeight: 600 }}>Data Provenance</span>
-                <span className={`provenance-badge badge-${sourceModeA.toLowerCase()}`}>
-                  {sourceModeA}
+                <span className={`provenance-badge ${sourceModeA ? `badge-${sourceModeA.toLowerCase()}` : 'badge-neutral'}`}>
+                  {sourceModeA || 'UNAVAILABLE'}
                 </span>
               </div>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.4 }}>
+                {!sourceModeA && 'No live, replayed, or simulated telemetry available for this entity yet.'}
                 {sourceModeA === 'SIMULATION' && 'Metrics are generated via calibrated microscopic simulation (SUMO) and do not represent empirical field sensor measurements.'}
                 {sourceModeA === 'REPLAY' && 'Metrics are replayed from historical observation surveys.'}
                 {sourceModeA === 'LIVE' && 'Metrics ingested directly from active corridor virtual detectors.'}
@@ -471,7 +524,9 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span className="text-muted">Lanes:</span>
-                      <span style={{ fontWeight: 600 }}>{(entity as RoadSegmentAsset).lanes} (Divided Arterial)</span>
+                      <span style={{ fontWeight: 600 }}>
+                        {(entity as RoadSegmentAsset).lanes} {(entity as RoadSegmentAsset).lanes === 1 ? 'lane' : 'lanes'}
+                      </span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span className="text-muted">Speed Limit:</span>
