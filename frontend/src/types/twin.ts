@@ -36,6 +36,14 @@ export interface EntityCurrentState {
     approachStorageMeters?: number;
     spillbackMeters?: number;
     congestionIndex?: number;
+    densityVehKm?: number;
+    levelOfService?: string;
+    activePhase?: number;
+    activePhaseName?: string;
+    phaseColor?: string;
+    timeToNextPhaseSec?: number;
+    cycleLengthSec?: number;
+    controllerMode?: string;
     activePowerKw?: number;
     reactivePowerKvar?: number;
     powerFactor?: number;

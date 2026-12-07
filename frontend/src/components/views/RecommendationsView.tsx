@@ -87,6 +87,9 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
       ]);
       setRecommendations(recs);
       setSummary(sum);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('advisory-summary-refresh', { detail: { summary: sum, studyAreaId: activeStudyAreaId || null } }));
+      }
     } catch (err) {
       console.error('Failed to load advisory recommendations', err);
       setFetchError('Failed to load advisory recommendations and governance summary. Please verify service connectivity.');

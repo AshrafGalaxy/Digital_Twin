@@ -431,11 +431,13 @@ export const App: React.FC = () => {
     };
   }, [isConsoleSessionActive]);
 
-  // Synchronize energy entity catalog whenever active study area scope changes
+  // Synchronize energy entity catalog & advisory summary whenever active study area scope changes
   useEffect(() => {
     if (!isConsoleSessionActive || !hasLoadedAssetsRef.current) return;
     let isCancelled = false;
-    fetchEnergyEntities(activeStudyArea?.studyAreaId || null)
+    const scopeId = activeStudyArea?.studyAreaId || null;
+
+    fetchEnergyEntities(scopeId)
       .then((list) => {
         if (!isCancelled) {
           setEnergyEntities(Array.isArray(list) ? list : []);
@@ -444,8 +446,23 @@ export const App: React.FC = () => {
       .catch(() => {
         if (!isCancelled) setEnergyEntities([]);
       });
+
+    const refreshSummary = () => {
+      fetchAdvisorySummary(scopeId)
+        .then((sum) => {
+          if (!isCancelled && sum) setAdvisorySummary(sum);
+        })
+        .catch(() => null);
+    };
+
+    refreshSummary();
+    const pollTimer = window.setInterval(refreshSummary, 30000);
+    window.addEventListener('advisory-summary-refresh', refreshSummary);
+
     return () => {
       isCancelled = true;
+      window.clearInterval(pollTimer);
+      window.removeEventListener('advisory-summary-refresh', refreshSummary);
     };
   }, [isConsoleSessionActive, activeStudyArea?.studyAreaId]);
 
@@ -496,8 +513,14 @@ export const App: React.FC = () => {
               updatedAt: new Date().toISOString(),
               metrics: {
                 averageSpeedKmh: data.metrics?.averageSpeedKmh,
+                vehicleFlowPerHour: data.metrics?.vehicleFlowPerHour,
+                occupancyPercent: data.metrics?.occupancyPercent,
                 congestionIndex: data.metrics?.congestionIndex,
-                queueLengthMeters: data.metrics?.queueLengthMeters
+                queueLengthMeters: data.metrics?.queueLengthMeters,
+                approachStorageMeters: data.metrics?.approachStorageMeters,
+                spillbackMeters: data.metrics?.spillbackMeters,
+                densityVehKm: data.metrics?.densityVehKm,
+                levelOfService: data.metrics?.levelOfService,
               },
               qualityStatus: 'VALID',
               freshnessSeconds: 1.0
@@ -543,16 +566,63 @@ export const App: React.FC = () => {
           data.intersectionId
         ) {
           const rawId = String(data.intersectionId);
-          setLiveSpatUpdates(prev => ({
-            ...prev,
-            [rawId]: {
-              data: {
-                ...(data as unknown as SPaTState),
-                observedAt: data.observedAt || data.timestamp || new Date().toISOString(),
-              },
-              fetchedAtMs: Date.now(),
-            },
-          }));
+          const observedTs = data.observedAt || data.timestamp || new Date().toISOString();
+          const spatMode = (data.sourceMode as SourceMode) || 'SIMULATION';
+          const shortRaw = rawId.includes(':') ? rawId.split(':').pop() || rawId : rawId;
+          const aliasSet = new Set<string>([rawId, shortRaw]);
+          if (shortRaw.startsWith('INT-')) {
+            const bare = shortRaw.slice(4);
+            aliasSet.add(bare);
+            if (rawId.includes(':')) {
+              aliasSet.add(`${rawId.slice(0, rawId.lastIndexOf(':') + 1)}${bare}`);
+            }
+          } else {
+            const prefixed = `INT-${shortRaw}`;
+            aliasSet.add(prefixed);
+            if (rawId.includes(':')) {
+              aliasSet.add(`${rawId.slice(0, rawId.lastIndexOf(':') + 1)}${prefixed}`);
+            }
+          }
+
+          const spatPayload: SPaTState = {
+            ...(data as unknown as SPaTState),
+            observedAt: observedTs,
+          };
+          const nowFetched = Date.now();
+          setLiveSpatUpdates((prev) => {
+            const next = { ...prev };
+            aliasSet.forEach((key) => {
+              next[key] = { data: spatPayload, fetchedAtMs: nowFetched };
+            });
+            return next;
+          });
+          setLiveStates((prev) => {
+            const next = { ...prev };
+            aliasSet.forEach((key) => {
+              next[key] = {
+                entityId: key,
+                entityType: 'TrafficSignal',
+                sourceMode: spatMode,
+                observedAt: observedTs,
+                updatedAt: new Date().toISOString(),
+                metrics: {
+                  activePhase: data.activePhase,
+                  activePhaseName: data.activePhaseName,
+                  phaseColor: data.phaseColor,
+                  timeToNextPhaseSec: data.timeToNextPhaseSec,
+                  cycleLengthSec: data.cycleLengthSec,
+                  controllerMode: data.controllerMode,
+                },
+                qualityStatus: 'VALID',
+                freshnessSeconds: 0.0,
+              };
+            });
+            return next;
+          });
+        } else if (data.eventType === 'MICROGRID_TELEMETRY_UPDATED' && Array.isArray(data.records)) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('microgrid-telemetry-update', { detail: data.records }));
+          }
         }
       },
       (connected) => setWsConnected(connected),
@@ -819,10 +889,17 @@ export const App: React.FC = () => {
                     compareEntity={compareEntity}
                     availableSegments={roadSegments}
                     liveStates={effectiveStates}
+                    liveSpatUpdates={liveSpatUpdates}
                     studyAreaId={activeStudyArea?.studyAreaId}
                     onClose={() => {
                       setSelectedEntity(null);
                       setCompareEntity(null);
+                    }}
+                    onSelectEntity={(ent) => {
+                      setSelectedEntity(ent);
+                      if (compareEntity && compareEntity.id === ent.id) {
+                        setCompareEntity(null);
+                      }
                     }}
                     onSelectCompareEntity={(comp) => setCompareEntity(comp)}
                   />

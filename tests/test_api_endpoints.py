@@ -219,3 +219,62 @@ def test_traffic_segment_los_invalid_policy_standard():
     assert res.status_code == 400
     assert "invalid policy standard" in res.json()["detail"].lower()
 
+
+@pytest.mark.asyncio
+async def test_assets_intersections_resolves_connected_segments_for_study_area():
+    """Verify BUG-88: /api/v1/assets/intersections?study_area_id=... includes connectedSegments from nearby links."""
+    import json
+    import uuid
+    from sqlalchemy import text
+    from backend.core.database import AsyncSessionLocal
+
+    sa_id = f"urn:ngsi-ld:StudyArea:AST:{uuid.uuid4().hex[:8]}"
+    ix_id = f"{sa_id}:INT-01"
+    seg_near = f"{sa_id}:SEG-NEAR-01"
+    seg_far = f"{sa_id}:SEG-FAR-01"
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                "INSERT INTO study_areas (id, name, city, state, country, boundary_version, crs) "
+                "VALUES (:id, 'Asset Test Corridor', 'Metro', 'State', 'IN', '1.0', 'EPSG:4326')"
+            ),
+            {"id": sa_id},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO intersections (id, study_area_id, name, control_type, cycle_time_sec, phases_count, geom) "
+                "VALUES (:id, :sa_id, 'Central Crossing', 'SIGNALIZED', 100, 4, :geom)"
+            ),
+            {"id": ix_id, "sa_id": sa_id, "geom": json.dumps({"type": "Point", "coordinates": [72.82, 19.07]})},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO road_segments (id, study_area_id, name, direction, lane_count, speed_limit_kmh, length_meters, geom) "
+                "VALUES (:id, :sa_id, 'Near Link', 'EB', 2, 45, 120.0, :geom)"
+            ),
+            {"id": seg_near, "sa_id": sa_id, "geom": json.dumps({"type": "LineString", "coordinates": [[72.8195, 19.07], [72.8205, 19.07]]})},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO road_segments (id, study_area_id, name, direction, lane_count, speed_limit_kmh, length_meters, geom) "
+                "VALUES (:id, :sa_id, 'Far Link', 'EB', 2, 45, 500.0, :geom)"
+            ),
+            {"id": seg_far, "sa_id": sa_id, "geom": json.dumps({"type": "LineString", "coordinates": [[73.1, 19.5], [73.2, 19.5]]})},
+        )
+        await session.commit()
+
+    try:
+        resp = client.get(f"/api/v1/assets/intersections?study_area_id={sa_id}")
+        assert resp.status_code == 200
+        items = resp.json()
+        assert len(items) == 1
+        assert seg_near in items[0]["connectedSegments"]
+        assert seg_far not in items[0]["connectedSegments"]
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("DELETE FROM road_segments WHERE study_area_id = :sa_id"), {"sa_id": sa_id})
+            await session.execute(text("DELETE FROM intersections WHERE study_area_id = :sa_id"), {"sa_id": sa_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa_id"), {"sa_id": sa_id})
+            await session.commit()
+

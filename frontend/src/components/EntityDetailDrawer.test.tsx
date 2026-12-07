@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EntityDetailDrawer } from './EntityDetailDrawer';
 import * as api from '../services/api';
-import { RoadSegmentAsset } from '../types/twin';
+import { IntersectionAsset, RoadSegmentAsset } from '../types/twin';
 
 vi.mock('../services/api', () => ({
   fetchSegmentComparison: vi.fn(),
+  fetchIntersectionSPaT: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('./ForecastPanel', () => ({
@@ -121,5 +122,66 @@ describe('EntityDetailDrawer BUG-85 honest provenance, canonical LOS, and scopin
     });
     expect(screen.getByText('LOS E')).toBeInTheDocument();
     expect(screen.getByText('LOS B')).toBeInTheDocument();
+  });
+
+  it('resolves intersection SPaT provenance via INT alias and formats clickable connected segments', () => {
+    const ix: IntersectionAsset = {
+      id: 'urn:ngsi-ld:Intersection:PUNE:VN-01',
+      name: 'Viman Nagar Chowk (Phoenix Mall Junction)',
+      controlType: 'SIGNALIZED',
+      cycleTimeSec: 120,
+      phases: 4,
+      coordinates: [73.91825, 18.5609],
+      connectedSegments: [SEG_A.id, SEG_B.id],
+    };
+    const onSelectEntity = vi.fn();
+
+    render(
+      <EntityDetailDrawer
+        entity={ix}
+        availableSegments={[SEG_A, SEG_B]}
+        liveStates={{
+          'urn:ngsi-ld:Intersection:PUNE:INT-VN-01': {
+            entityId: 'urn:ngsi-ld:Intersection:PUNE:INT-VN-01',
+            entityType: 'TrafficSignal',
+            sourceMode: 'SIMULATION',
+            observedAt: '2026-12-07T14:00:00Z',
+            updatedAt: '2026-12-07T14:00:00Z',
+            metrics: {
+              activePhase: 1,
+              activePhaseName: 'EB/WB Arterial Through',
+              phaseColor: 'GREEN',
+              timeToNextPhaseSec: 18,
+              cycleLengthSec: 120,
+              controllerMode: 'ACTUATED',
+            },
+            qualityStatus: 'VALID',
+            freshnessSeconds: 1,
+          },
+          [SEG_A.id]: {
+            entityId: SEG_A.id,
+            entityType: 'RoadSegment',
+            sourceMode: 'SIMULATION',
+            observedAt: '2026-12-07T14:00:00Z',
+            updatedAt: '2026-12-07T14:00:00Z',
+            metrics: { averageSpeedKmh: 36.4, vehicleFlowPerHour: 1200 },
+            qualityStatus: 'VALID',
+            freshnessSeconds: 1,
+          },
+        }}
+        onClose={vi.fn()}
+        onSelectEntity={onSelectEntity}
+      />
+    );
+
+    expect(screen.getByText('SIMULATION')).toBeInTheDocument();
+    expect(screen.queryByText('UNAVAILABLE')).not.toBeInTheDocument();
+    expect(screen.getByText('EB/WB Arterial Through')).toBeInTheDocument();
+    expect(screen.getByText('18s')).toBeInTheDocument();
+    expect(screen.getByText('Corridor Segment A')).toBeInTheDocument();
+    expect(screen.getByText('36.4 km/h')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Corridor Segment A/i }));
+    expect(onSelectEntity).toHaveBeenCalledWith(SEG_A);
   });
 });

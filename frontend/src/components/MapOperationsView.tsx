@@ -2140,11 +2140,22 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
                     <td>{ix.controlType}</td>
                     <td className="mono-cell">{ix.cycleTimeSec}s</td>
                     <td style={{ fontSize: '12px' }}>
-                      {Array.isArray(ix.connectedSegments)
-                        ? ix.connectedSegments.join(', ')
-                        : typeof ix.connectedSegments === 'string'
-                          ? ix.connectedSegments
-                          : 'Corridor Arterial Network'}
+                      {(() => {
+                        const rawSegs = ix.connectedSegments as string[] | string | undefined;
+                        const rawIds = Array.isArray(rawSegs)
+                          ? rawSegs
+                          : typeof rawSegs === 'string'
+                          ? rawSegs.split(',').map((s: string) => s.trim()).filter(Boolean)
+                          : [];
+                        if (rawIds.length === 0) return 'Arterial Network Approaches';
+                        return rawIds
+                          .map((segId: string) => {
+                            const short = segId.split(':').pop() || segId;
+                            const seg = activeRoadSegments.find((s) => s.id === segId || s.id.endsWith(`:${short}`));
+                            return seg ? `${seg.name} (${short})` : short;
+                          })
+                          .join(', ');
+                      })()}
                     </td>
                     <td>
                       <button

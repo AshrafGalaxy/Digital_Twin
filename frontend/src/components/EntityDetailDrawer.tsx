@@ -10,12 +10,14 @@ import {
   TrendingUp,
   Minus,
   Layers,
-  ChevronRight
+  ChevronRight,
+  Radio,
+  Clock
 } from 'lucide-react';
-import { EntityCurrentState, RoadSegmentAsset, IntersectionAsset } from '../types/twin';
+import { EntityCurrentState, RoadSegmentAsset, IntersectionAsset, SPaTState, SourceMode } from '../types/twin';
 import { ForecastPanel } from './ForecastPanel';
 import { ErrorBoundary } from './common/ErrorBoundary';
-import { fetchSegmentComparison, SegmentComparisonResult } from '../services/api';
+import { fetchSegmentComparison, fetchIntersectionSPaT, SegmentComparisonResult } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface EntityDetailDrawerProps {
@@ -23,9 +25,44 @@ interface EntityDetailDrawerProps {
   compareEntity?: RoadSegmentAsset | null;
   availableSegments?: RoadSegmentAsset[];
   liveStates?: Record<string, EntityCurrentState>;
+  liveSpatUpdates?: Record<string, { data: SPaTState; fetchedAtMs: number }>;
   studyAreaId?: string | null;
   onClose: () => void;
+  onSelectEntity?: (entity: RoadSegmentAsset | IntersectionAsset) => void;
   onSelectCompareEntity?: (segment: RoadSegmentAsset | null) => void;
+}
+
+function expandIntersectionAliases(rawId: string): string[] {
+  const id = (rawId || '').trim();
+  if (!id) return [];
+  const aliases = new Set<string>([id]);
+  const short = id.includes(':') ? id.split(':').pop() || id : id;
+  aliases.add(short);
+  if (short.startsWith('INT-')) {
+    const bare = short.slice(4);
+    aliases.add(bare);
+    if (id.includes(':')) {
+      const prefix = id.slice(0, id.lastIndexOf(':') + 1);
+      aliases.add(`${prefix}${bare}`);
+    }
+  } else {
+    const prefixed = `INT-${short}`;
+    aliases.add(prefixed);
+    if (id.includes(':')) {
+      const prefix = id.slice(0, id.lastIndexOf(':') + 1);
+      aliases.add(`${prefix}${prefixed}`);
+    }
+  }
+  return Array.from(aliases);
+}
+
+function compactDirectionLabel(direction?: string): string {
+  const d = (direction || '').toUpperCase();
+  if (d === 'EASTBOUND' || d === 'EB') return 'EB';
+  if (d === 'WESTBOUND' || d === 'WB') return 'WB';
+  if (d === 'NORTHBOUND' || d === 'NB') return 'NB';
+  if (d === 'SOUTHBOUND' || d === 'SB') return 'SB';
+  return d || 'LINK';
 }
 
 function computeCanonicalDrawerLos(
@@ -74,13 +111,17 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
   compareEntity,
   availableSegments = [],
   liveStates = {},
+  liveSpatUpdates = {},
   studyAreaId,
   onClose,
+  onSelectEntity,
   onSelectCompareEntity
 }) => {
   const drawerRef = useRef<HTMLElement>(null);
   const [comparisonResult, setComparisonResult] = useState<SegmentComparisonResult | null>(null);
   const [loadingCompare, setLoadingCompare] = useState<boolean>(false);
+  const [fetchedSpat, setFetchedSpat] = useState<{ data: SPaTState; fetchedAtMs: number } | null>(null);
+  const [spatCountdownTick, setSpatCountdownTick] = useState<number>(0);
 
   // Focus trapping and Escape key closing per WCAG 2.1 AA
   useFocusTrap(drawerRef, !!entity, onClose);
@@ -101,14 +142,91 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
     }
   }, [entity?.id, compareEntity, isSegment, studyAreaId]);
 
+  // Fetch initial SPaT telemetry when opening an intersection without active WS SPaT cache
+  useEffect(() => {
+    if (!entity || isSegment) {
+      setFetchedSpat(null);
+      return;
+    }
+    let cancelled = false;
+    fetchIntersectionSPaT(entity.id)
+      .then((res) => {
+        if (!cancelled && res) {
+          setFetchedSpat({ data: res, fetchedAtMs: Date.now() });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedSpat(null);
+      });
+
+    const tick = window.setInterval(() => {
+      setSpatCountdownTick((prev) => (prev + 1) % 10000);
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(tick);
+    };
+  }, [entity?.id, isSegment]);
+
   if (!entity) return null;
 
-  const liveStateA = liveStates[entity.id] || null;
+  const matchedLiveState: EntityCurrentState | null = (() => {
+    if (isSegment) {
+      return liveStates[entity.id] || null;
+    }
+    for (const candidate of expandIntersectionAliases(entity.id)) {
+      if (liveStates[candidate]) return liveStates[candidate];
+    }
+    return null;
+  })();
+
+  const matchedSpatEntry: { data: SPaTState; fetchedAtMs: number } | null = (() => {
+    if (isSegment) return null;
+    for (const candidate of expandIntersectionAliases(entity.id)) {
+      if (liveSpatUpdates[candidate]) return liveSpatUpdates[candidate];
+    }
+    return fetchedSpat;
+  })();
+
+  const liveStateA = matchedLiveState;
   const speedA = liveStateA?.metrics?.averageSpeedKmh;
   const flowA = liveStateA?.metrics?.vehicleFlowPerHour;
   const queueA = liveStateA?.metrics?.queueLengthMeters;
   const congestionA = liveStateA?.metrics?.congestionIndex;
-  const sourceModeA = liveStateA?.sourceMode || null;
+  const spatData = matchedSpatEntry?.data || null;
+  const sourceModeA: SourceMode | null =
+    (spatData?.sourceMode as SourceMode | undefined) || liveStateA?.sourceMode || null;
+  const shortEntityCode = entity.id.includes(':') ? entity.id.split(':').pop() || entity.id : entity.id;
+
+  const spatPhaseColor = String(
+    spatData?.phaseColor || liveStateA?.metrics?.phaseColor || 'GREEN'
+  ).toUpperCase();
+  const spatPhaseName = String(
+    spatData?.activePhaseName ||
+      liveStateA?.metrics?.activePhaseName ||
+      (spatData ? `Phase ${spatData.activePhase}` : liveStateA?.metrics?.activePhase ? `Phase ${liveStateA.metrics.activePhase}` : 'Adaptive Controller')
+  );
+  const spatCycleLength = Number(
+    spatData?.cycleLengthSec ||
+      liveStateA?.metrics?.cycleLengthSec ||
+      (!isSegment ? (entity as IntersectionAsset).cycleTimeSec : 120) ||
+      120
+  );
+  const spatRawRemaining = spatData?.timeToNextPhaseSec ?? liveStateA?.metrics?.timeToNextPhaseSec;
+  const spatRemainingSec = (() => {
+    if (typeof spatRawRemaining !== 'number' || !Number.isFinite(spatRawRemaining)) return null;
+    const elapsedSec =
+      matchedSpatEntry?.fetchedAtMs !== undefined
+        ? Math.max(0, (Date.now() - matchedSpatEntry.fetchedAtMs) / 1000)
+        : 0;
+    void spatCountdownTick;
+    return Math.max(0, Math.ceil(Math.max(0, spatRawRemaining - elapsedSec)));
+  })();
+  const spatControllerMode = String(
+    spatData?.controllerMode || liveStateA?.metrics?.controllerMode || 'ACTUATED'
+  );
+  const spatHasTelemetry = Boolean(spatData || liveStateA?.metrics?.activePhaseName || liveStateA?.metrics?.activePhase);
 
   const liveStateB = compareEntity ? liveStates[compareEntity.id] || null : null;
   const speedB = liveStateB?.metrics?.averageSpeedKmh;
@@ -169,9 +287,29 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
       {/* Drawer Header */}
       <div className="drawer-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600 }}>
-              {isComparing ? 'Multi-Segment Comparative Analysis' : isSegment ? 'Road Segment' : 'Intersection'}
+              {isComparing
+                ? 'Multi-Segment Comparative Analysis'
+                : isSegment
+                ? 'Road Segment'
+                : (entity as IntersectionAsset).controlType === 'SIGNALIZED'
+                ? 'Signalized Intersection'
+                : 'Intersection Node'}
+            </span>
+            <span
+              className="font-mono"
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: '1px 7px',
+                borderRadius: '9999px',
+                background: 'var(--color-surface-subtle)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--color-primary)'
+              }}
+            >
+              {shortEntityCode}
             </span>
             {isComparing && (
               <span className="provenance-badge badge-replay" style={{ fontSize: 12, padding: '2px 8px' }}>
@@ -179,10 +317,10 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
               </span>
             )}
           </div>
-          <h2 style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 700, marginTop: 4, lineHeight: 1.3 }}>
             {isComparing ? `${entity.name} vs ${compareEntity.name}` : entity.name}
           </h2>
-          <code style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          <code style={{ fontSize: 11.5, color: 'var(--text-muted)', wordBreak: 'break-all' }}>
             {isComparing ? `${entity.id} <-> ${compareEntity.id}` : entity.id}
           </code>
         </div>
@@ -460,11 +598,105 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
               </div>
               <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.4 }}>
                 {!sourceModeA && 'No live, replayed, or simulated telemetry available for this entity yet.'}
-                {sourceModeA === 'SIMULATION' && 'Metrics are generated via calibrated microscopic simulation (SUMO) and do not represent empirical field sensor measurements.'}
+                {sourceModeA === 'SIMULATION' &&
+                  (isSegment
+                    ? 'Metrics are generated via calibrated microscopic simulation (SUMO) and do not represent empirical field sensor measurements.'
+                    : 'Signal phase state and cycle timing are generated via calibrated corridor SPaT simulation and do not represent live controller hardware actuation.')}
                 {sourceModeA === 'REPLAY' && 'Metrics are replayed from historical observation surveys.'}
                 {sourceModeA === 'LIVE' && 'Metrics ingested directly from active corridor virtual detectors.'}
               </p>
             </div>
+
+            {/* Live Signal Controller & Phase State (Intersections) */}
+            {!isSegment && (
+              <div className="drawer-section">
+                <span className="drawer-section-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Radio size={13} color="var(--color-primary)" />
+                  <span>Signal Controller &amp; Phase State</span>
+                </span>
+                <div
+                  style={{
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '10px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    marginTop: 4
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: '9999px',
+                          flexShrink: 0,
+                          backgroundColor:
+                            spatPhaseColor === 'GREEN'
+                              ? '#10B981'
+                              : spatPhaseColor === 'YELLOW' || spatPhaseColor === 'AMBER'
+                              ? '#F59E0B'
+                              : '#EF4444',
+                          boxShadow:
+                            spatPhaseColor === 'GREEN'
+                              ? '0 0 8px rgba(16, 185, 129, 0.7)'
+                              : spatPhaseColor === 'YELLOW' || spatPhaseColor === 'AMBER'
+                              ? '0 0 8px rgba(245, 158, 11, 0.7)'
+                              : '0 0 8px rgba(239, 68, 68, 0.7)'
+                        }}
+                      />
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-main)' }}>
+                        {spatHasTelemetry ? spatPhaseName : 'Awaiting SPaT Frame'}
+                      </span>
+                    </div>
+                    <span
+                      className="font-mono"
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: '2px 7px',
+                        borderRadius: '4px',
+                        color:
+                          spatPhaseColor === 'GREEN'
+                            ? '#10B981'
+                            : spatPhaseColor === 'YELLOW' || spatPhaseColor === 'AMBER'
+                            ? '#F59E0B'
+                            : '#EF4444',
+                        background:
+                          spatPhaseColor === 'GREEN'
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : spatPhaseColor === 'YELLOW' || spatPhaseColor === 'AMBER'
+                            ? 'rgba(245, 158, 11, 0.14)'
+                            : 'rgba(239, 68, 68, 0.14)'
+                      }}
+                    >
+                      {spatHasTelemetry ? spatPhaseColor : 'PENDING'}
+                    </span>
+                  </div>
+
+                  <div className="metrics-grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div style={{ background: 'var(--bg-surface)', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--border-color)' }}>
+                      <span className="metric-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Clock size={11} /> Next Phase In
+                      </span>
+                      <div className="font-mono" style={{ fontSize: 14, fontWeight: 700, marginTop: 2 }}>
+                        {spatRemainingSec !== null ? `${spatRemainingSec}s` : '--'}
+                      </div>
+                    </div>
+                    <div style={{ background: 'var(--bg-surface)', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--border-color)' }}>
+                      <span className="metric-label">Controller Mode</span>
+                      <div className="font-mono" style={{ fontSize: 12.5, fontWeight: 600, marginTop: 4 }}>
+                        {spatControllerMode}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Dynamic Telemetry */}
             {isSegment && (
@@ -545,11 +777,12 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span className="text-muted">Cycle Time:</span>
-                      <span style={{ fontWeight: 600 }}>{(entity as IntersectionAsset).cycleTimeSec} seconds</span>
+                      <span style={{ fontWeight: 600 }}>{spatCycleLength} seconds ({(entity as IntersectionAsset).phases || 4} phases)</span>
                     </div>
                     {(() => {
-                      const rawSegs = (entity as IntersectionAsset).connectedSegments;
-                      const segs = Array.isArray(rawSegs)
+                      const ixEntity = entity as IntersectionAsset;
+                      const rawSegs = ixEntity.connectedSegments;
+                      const explicitIds: string[] = Array.isArray(rawSegs)
                         ? rawSegs
                         : typeof rawSegs === 'string'
                         ? (() => {
@@ -561,17 +794,117 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
                             }
                           })()
                         : [];
-                      if (segs.length === 0) return null;
+
+                      // Fallback proximity matching if connectedSegments wasn't supplied statically
+                      const segIdsToRender: string[] =
+                        explicitIds.length > 0
+                          ? explicitIds
+                          : Array.isArray(ixEntity.coordinates) && ixEntity.coordinates.length >= 2
+                          ? availableSegments
+                              .filter((seg) =>
+                                seg.coordinates.some(
+                                  ([lon, lat]) =>
+                                    Math.abs(lon - ixEntity.coordinates[0]) <= 0.002 &&
+                                    Math.abs(lat - ixEntity.coordinates[1]) <= 0.002
+                                )
+                              )
+                              .map((seg) => seg.id)
+                          : [];
+
+                      if (segIdsToRender.length === 0) return null;
                       return (
-                        <div style={{ marginTop: 4 }}>
-                          <span className="text-muted">Connected Segments:</span>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
-                            {segs.map((segId: string) => (
-                              <div key={segId} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-main)', fontSize: 12 }}>
-                                <ChevronRight size={12} color="var(--color-primary)" />
-                                <code>{segId}</code>
-                              </div>
-                            ))}
+                        <div style={{ marginTop: 6 }}>
+                          <span className="text-muted" style={{ display: 'block', marginBottom: 6 }}>
+                            Connected Arterial Segments ({segIdsToRender.length}):
+                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {segIdsToRender.map((segId: string) => {
+                              const shortSegId = segId.includes(':') ? segId.split(':').pop() || segId : segId;
+                              const matchedSeg = availableSegments.find(
+                                (s) => s.id === segId || s.id.endsWith(`:${shortSegId}`)
+                              );
+                              const segState = matchedSeg ? liveStates[matchedSeg.id] : liveStates[segId];
+                              const segSpeed = segState?.metrics?.averageSpeedKmh;
+                              const segLos = computeCanonicalDrawerLos(
+                                segSpeed,
+                                segState?.metrics?.vehicleFlowPerHour,
+                                matchedSeg?.freeFlowSpeedKmh ?? matchedSeg?.speedLimitKmh,
+                                matchedSeg?.capacityVehPerHour
+                              );
+                              const dirBadge = compactDirectionLabel(matchedSeg?.direction);
+                              return (
+                                <button
+                                  key={segId}
+                                  type="button"
+                                  disabled={!matchedSeg || !onSelectEntity}
+                                  onClick={() => {
+                                    if (matchedSeg && onSelectEntity) onSelectEntity(matchedSeg);
+                                  }}
+                                  style={{
+                                    width: '100%',
+                                    textAlign: 'left',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 8,
+                                    padding: '7px 9px',
+                                    borderRadius: 6,
+                                    border: '1px solid var(--border-color)',
+                                    background: 'var(--bg-surface-elevated)',
+                                    color: 'var(--text-main)',
+                                    cursor: matchedSeg && onSelectEntity ? 'pointer' : 'default'
+                                  }}
+                                  title={matchedSeg && onSelectEntity ? `Inspect ${matchedSeg.name}` : segId}
+                                >
+                                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      <span
+                                        className="font-mono"
+                                        style={{
+                                          fontSize: 10,
+                                          fontWeight: 700,
+                                          padding: '1px 5px',
+                                          borderRadius: 4,
+                                          background: 'rgba(56, 189, 248, 0.14)',
+                                          color: 'var(--color-primary)'
+                                        }}
+                                      >
+                                        {dirBadge}
+                                      </span>
+                                      <span style={{ fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {matchedSeg ? matchedSeg.name : shortSegId}
+                                      </span>
+                                    </div>
+                                    <code style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                                      {shortSegId}
+                                    </code>
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                    <span className="font-mono" style={{ fontSize: 11.5, fontWeight: 600 }}>
+                                      {typeof segSpeed === 'number' ? `${segSpeed.toFixed(1)} km/h` : '-- km/h'}
+                                    </span>
+                                    {segLos !== '--' && (
+                                      <span
+                                        className="font-mono"
+                                        style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          padding: '1px 5px',
+                                          borderRadius: 4,
+                                          background: 'var(--bg-surface)',
+                                          border: '1px solid var(--border-color)'
+                                        }}
+                                      >
+                                        LOS {segLos}
+                                      </span>
+                                    )}
+                                    {matchedSeg && onSelectEntity && (
+                                      <ChevronRight size={13} color="var(--text-muted)" />
+                                    )}
+                                  </div>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       );

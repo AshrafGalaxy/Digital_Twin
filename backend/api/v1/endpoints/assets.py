@@ -62,10 +62,35 @@ async def get_intersections(
             )
             rows = res.fetchall()
             if rows:
+                seg_res = await session.execute(
+                    text(
+                        "SELECT id, geom FROM road_segments WHERE study_area_id = :study_area_id ORDER BY id ASC"
+                    ),
+                    {"study_area_id": study_area_id},
+                )
+                seg_rows = seg_res.fetchall()
+                seg_coords_list: List[tuple[str, List[List[float]]]] = []
+                for sr in seg_rows:
+                    s_geom = _safe_json_loads(sr[1], {})
+                    s_coords = s_geom.get("coordinates", []) if isinstance(s_geom, dict) else []
+                    if isinstance(s_coords, list) and s_coords:
+                        seg_coords_list.append((str(sr[0]), s_coords))
+
                 items: List[Dict[str, Any]] = []
                 for r in rows:
                     geom = _safe_json_loads(r[5], {})
                     coords = geom.get("coordinates", []) if isinstance(geom, dict) else []
+                    connected: List[str] = []
+                    if isinstance(coords, list) and len(coords) >= 2:
+                        ix_lon, ix_lat = float(coords[0]), float(coords[1])
+                        for seg_id, s_coords in seg_coords_list:
+                            for pt in s_coords:
+                                if isinstance(pt, list) and len(pt) >= 2:
+                                    dlon = abs(float(pt[0]) - ix_lon)
+                                    dlat = abs(float(pt[1]) - ix_lat)
+                                    if dlon <= 0.002 and dlat <= 0.002:
+                                        connected.append(seg_id)
+                                        break
                     items.append({
                         "id": str(r[0]),
                         "name": str(r[1]),
@@ -73,6 +98,7 @@ async def get_intersections(
                         "cycleTimeSec": int(r[3]) if r[3] is not None else 90,
                         "phases": int(r[4]) if r[4] is not None else 4,
                         "coordinates": coords,
+                        "connectedSegments": connected,
                         "studyAreaId": study_area_id,
                     })
                 return items

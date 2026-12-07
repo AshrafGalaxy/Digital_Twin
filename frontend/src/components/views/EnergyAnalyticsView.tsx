@@ -208,11 +208,17 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibility);
     }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('microgrid-telemetry-update', pollEnergyTelemetry);
+    }
 
     return () => {
       clearInterval(interval);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibility);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('microgrid-telemetry-update', pollEnergyTelemetry);
       }
     };
   }, [activeStudyAreaId]);

@@ -300,7 +300,26 @@ export function extractStudyAreaMapEntities(
     maxLat = (topology?.centerLatitude ?? 0) + 0.006;
   }
 
-  const signalizedIntersections = intersections.filter((ix) => ix.controlType === 'SIGNALIZED');
+  // Populate connectedSegments on custom intersections from nearby road segments when omitted
+  const enrichedIntersections = intersections.map((ix) => {
+    if (Array.isArray(ix.connectedSegments) && ix.connectedSegments.length > 0) {
+      return ix;
+    }
+    const [ixLon, ixLat] = ix.coordinates;
+    const nearbyIds = roadSegments
+      .filter((seg) =>
+        seg.coordinates.some(
+          ([lon, lat]) => Math.abs(lon - ixLon) <= 0.002 && Math.abs(lat - ixLat) <= 0.002
+        )
+      )
+      .map((seg) => seg.id);
+    return {
+      ...ix,
+      connectedSegments: nearbyIds
+    };
+  });
+
+  const signalizedIntersections = enrichedIntersections.filter((ix) => ix.controlType === 'SIGNALIZED');
   const junctionBoxesGeoJson = {
     type: 'FeatureCollection' as const,
     features: signalizedIntersections.map((ix) => ({
@@ -326,7 +345,7 @@ export function extractStudyAreaMapEntities(
 
   return {
     roadSegments,
-    intersections,
+    intersections: enrichedIntersections,
     transitStops,
     corridorGeoJson: {
       type: 'FeatureCollection',
