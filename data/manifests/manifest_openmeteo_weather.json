@@ -7,7 +7,7 @@
   "license": "Creative Commons Attribution 4.0 International (CC BY 4.0) / Non-Commercial API Terms",
   "attributionRequirements": "Weather data by Open-Meteo.com, licensed under CC BY 4.0.",
   "localityClassification": "REGIONAL_CONTEXT",
-  "sourceMode": "LIVE_API",
+  "sourceMode": "LIVE",
   "geographicBoundary": {
     "latitude": 18.562,
     "longitude": 73.917,

@@ -697,24 +697,38 @@ export interface DetailedDatasetManifest {
   status?: string;
 }
 
-export async function fetchDatasetManifests(): Promise<DatasetCatalogResponse | null> {
-  try {
-    const res = await fetch(`${API_BASE}/datasets/manifests`);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+async function _readApiError(res: Response, fallbackMsg: string): Promise<string> {
+  const errData = await res.json().catch(() => null);
+  const detail = errData && typeof errData.detail === 'string' ? errData.detail : '';
+  if (res.status === 401 || res.status === 403) {
+    return detail || `HTTP ${res.status}: Authentication or operational role clearance required.`;
   }
+  return detail || `${fallbackMsg} (HTTP ${res.status})`;
 }
 
-export async function fetchDatasetManifest(id: string): Promise<DetailedDatasetManifest | null> {
-  try {
-    const res = await fetch(`${API_BASE}/datasets/manifests/${id}`);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+export async function fetchSystemHealth(studyAreaId?: string | null): Promise<any> {
+  const qs = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await fetch(`${API_BASE}/health${qs}`);
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, 'Failed to fetch platform health'));
   }
+  return res.json();
+}
+
+export async function fetchDatasetManifests(): Promise<DatasetCatalogResponse> {
+  const res = await fetch(`${API_BASE}/datasets/manifests`);
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, 'Failed to load dataset governance catalog'));
+  }
+  return res.json();
+}
+
+export async function fetchDatasetManifest(id: string): Promise<DetailedDatasetManifest> {
+  const res = await fetch(`${API_BASE}/datasets/manifests/${encodeURIComponent(id)}`);
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, `Failed to load manifest for dataset ${id}`));
+  }
+  return res.json();
 }
 
 export interface QuarantineRecord {
@@ -741,19 +755,17 @@ export async function fetchQuarantineQueue(
   limit: number = 50,
   offset: number = 0,
   reason?: string
-): Promise<QuarantineQueueResponse | null> {
-  try {
-    const params = new URLSearchParams();
-    params.append('limit', limit.toString());
-    params.append('offset', offset.toString());
-    if (reason) params.append('reason', reason);
+): Promise<QuarantineQueueResponse> {
+  const params = new URLSearchParams();
+  params.append('limit', limit.toString());
+  params.append('offset', offset.toString());
+  if (reason) params.append('reason', reason);
 
-    const res = await fetch(`${API_BASE}/health/quarantine?${params.toString()}`);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+  const res = await fetch(`${API_BASE}/health/quarantine?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, 'Failed to fetch ingestion quarantine queue'));
   }
+  return res.json();
 }
 
 export interface TrafficRollupRecord {
@@ -780,19 +792,17 @@ export async function fetchTrafficRollups(
   segmentId?: string,
   hoursAgo: number = 12,
   limit: number = 100
-): Promise<TrafficRollupsResponse | null> {
-  try {
-    const params = new URLSearchParams();
-    if (segmentId) params.append('segment_id', segmentId);
-    params.append('hours_ago', hoursAgo.toString());
-    params.append('limit', limit.toString());
+): Promise<TrafficRollupsResponse> {
+  const params = new URLSearchParams();
+  if (segmentId) params.append('segment_id', segmentId);
+  params.append('hours_ago', hoursAgo.toString());
+  params.append('limit', limit.toString());
 
-    const res = await fetch(`${API_BASE}/analytics/rollups/traffic?${params.toString()}`);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+  const res = await fetch(`${API_BASE}/analytics/rollups/traffic?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, 'Failed to fetch 15-minute rollups'));
   }
+  return res.json();
 }
 
 export interface StreamerStatusResponse {
@@ -804,31 +814,27 @@ export interface StreamerStatusResponse {
   sourceMode: string;
 }
 
-export async function fetchStreamerStatus(): Promise<StreamerStatusResponse | null> {
-  try {
-    const res = await fetch(`${API_BASE}/stream/simulator/status`);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+export async function fetchStreamerStatus(): Promise<StreamerStatusResponse> {
+  const res = await fetch(`${API_BASE}/stream/simulator/status`);
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, 'Failed to fetch streamer status'));
   }
+  return res.json();
 }
 
 export async function controlStreamer(params: {
   action: 'start' | 'stop' | 'pause' | 'resume' | 'tick_once' | 'set_interval';
   interval_sec?: number;
-}): Promise<StreamerStatusResponse | null> {
-  try {
-    const res = await fetch(`${API_BASE}/stream/simulator/control`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(params)
-    });
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+}): Promise<StreamerStatusResponse> {
+  const res = await fetch(`${API_BASE}/stream/simulator/control`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(params)
+  });
+  if (!res.ok) {
+    throw new Error(await _readApiError(res, `Failed to execute streamer action '${params.action}'`));
   }
+  return res.json();
 }
 
 // Milestone 9: Evaluation, Executive Reporting & Corridor Export

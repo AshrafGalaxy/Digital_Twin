@@ -1,6 +1,6 @@
 {
   "catalogVersion": "1.1.0",
-  "updatedAt": "2026-09-20T08:40:00Z",
+  "updatedAt": "2026-12-07T14:00:00Z",
   "studyArea": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
   "datasets": [
     {
@@ -10,7 +10,7 @@
       "manifestJson": "manifest_osm_network.json",
       "manifestMarkdown": "DATASET_REGISTRY.md#d-01",
       "localityClassification": "PILOT_LOCAL",
-      "sourceMode": "DERIVED",
+      "sourceMode": "REPLAY",
       "license": "Open Database License (ODbL) 1.0",
       "intendedUse": "Study-area roads, intersection topology, and building footprints"
     },
@@ -18,10 +18,10 @@
       "id": "D-02",
       "manifestId": "D-02-OSMNX",
       "name": "OSMnx Network Graph Model",
-      "manifestJson": "manifest_osm_network.json",
+      "manifestJson": "manifest_osmnx_network.json",
       "manifestMarkdown": "DATASET_REGISTRY.md#d-02",
       "localityClassification": "PILOT_LOCAL",
-      "sourceMode": "DERIVED",
+      "sourceMode": "SIMULATION",
       "license": "MIT License",
       "intendedUse": "Road graph modeling and SUMO netconvert inputs"
     },
@@ -56,7 +56,7 @@
       "manifestJson": "manifest_openmeteo_weather.json",
       "manifestMarkdown": "DATASET_REGISTRY.md#d-05",
       "localityClassification": "REGIONAL_CONTEXT",
-      "sourceMode": "LIVE_API",
+      "sourceMode": "LIVE",
       "license": "Creative Commons Attribution 4.0 International (CC BY 4.0) / Non-commercial terms",
       "intendedUse": "Temperature, precipitation, and humidity features for traffic and energy models"
     },

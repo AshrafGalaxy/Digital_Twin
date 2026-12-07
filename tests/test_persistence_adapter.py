@@ -182,7 +182,7 @@ async def test_transactional_integrity_and_rollback():
 
 
 def test_health_endpoint_persistence_diagnostics(client):
-    """Verifies that /api/v1/health reports database readiness, backend type, and tables count."""
+    """Verifies that /api/v1/health reports database readiness, backend type, and dynamic tables count."""
     res = client.get("/api/v1/health")
     assert res.status_code == 200
     data = res.json()
@@ -192,7 +192,22 @@ def test_health_endpoint_persistence_diagnostics(client):
     assert subsystems["database"] is True
     assert subsystems["databaseBackend"] in ("sqlite", "postgresql")
     assert subsystems["databaseMode"] in ("PRIMARY_POSTGRES", "RESILIENT_SQLITE")
-    assert subsystems["databaseTablesCount"] >= 18
+    assert subsystems["databaseTablesCount"] > 29
+    assert "activeLiveFeedsCount" in subsystems
+    assert "trainedHorizonsSummary" in subsystems
+
+
+def test_health_endpoint_study_area_scoping(client):
+    """Verifies /api/v1/health returns dynamic zero asset counts for unseeded custom study areas."""
+    custom_sa = "urn:ngsi-ld:StudyArea:TEST:HEALTH-EMPTY"
+    res = client.get(f"/api/v1/health?study_area_id={custom_sa}")
+    assert res.status_code == 200
+    data = res.json()
+    subsystems = data["subsystems"]
+    assert subsystems["activeRoadSegmentsCount"] == 0
+    assert subsystems["activeSensorsCount"] == 0
+    assert subsystems["activeLiveFeedsCount"] == 0
+    assert subsystems["simulationEngine"] is False
 
 
 def test_current_state_endpoint_serves_seeded_entities(client):

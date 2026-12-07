@@ -904,6 +904,7 @@ export const App: React.FC = () => {
               streamState={streamState}
               sourceMode={currentMode}
               lastUpdated={lastUpdated}
+              activeStudyArea={activeStudyArea}
               onActivateStudyArea={(topology) => {
                 setActiveStudyArea(topology);
                 setStudyAreaGeoJson(topology.networkGeojson);

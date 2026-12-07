@@ -15,17 +15,17 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/datasets", tags=["Data Governance & Manifests"])
 
-# Path resolution supporting both local development and root execution
+# Path resolution anchored cleanly to repository root with working-directory fallbacks
+ROOT_MANIFESTS_DIR = Path(__file__).resolve().parents[4] / "data" / "manifests"
 MANIFESTS_DIR = Path("data/manifests")
 FALLBACK_MANIFESTS_DIR = Path("../data/manifests")
 
 
 def _get_manifests_dir() -> Path:
-    if MANIFESTS_DIR.exists() and MANIFESTS_DIR.is_dir():
-        return MANIFESTS_DIR
-    if FALLBACK_MANIFESTS_DIR.exists() and FALLBACK_MANIFESTS_DIR.is_dir():
-        return FALLBACK_MANIFESTS_DIR
-    return MANIFESTS_DIR
+    for candidate in (ROOT_MANIFESTS_DIR, MANIFESTS_DIR, FALLBACK_MANIFESTS_DIR):
+        if candidate.exists() and candidate.is_dir():
+            return candidate
+    return ROOT_MANIFESTS_DIR
 
 
 @router.get("/manifests", response_model=Dict[str, Any])

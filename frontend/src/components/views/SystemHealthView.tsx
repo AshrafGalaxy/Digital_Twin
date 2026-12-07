@@ -19,16 +19,18 @@ import { SourceMode, StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
-  API_BASE,
   getWsStreamUrl,
+  fetchSystemHealth,
   fetchDatasetManifests,
   fetchDatasetManifest,
   fetchQuarantineQueue,
+  fetchTrafficRollups,
   fetchStreamerStatus,
   controlStreamer,
   DatasetCatalogResponse,
   DetailedDatasetManifest,
   QuarantineQueueResponse,
+  TrafficRollupsResponse,
   StreamerStatusResponse,
   StreamConnectionState
 } from '../../services/api';
@@ -38,6 +40,7 @@ interface SystemHealthViewProps {
   streamState?: StreamConnectionState;
   sourceMode: SourceMode;
   lastUpdated: string | null;
+  activeStudyArea?: StudyAreaTopology | null;
   onActivateStudyArea?: (topology: StudyAreaTopology) => void;
 }
 
@@ -54,19 +57,24 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   streamState,
   sourceMode,
   lastUpdated,
+  activeStudyArea,
   onActivateStudyArea
 }) => {
+  const activeStudyAreaId = activeStudyArea?.studyAreaId;
   const [healthData, setHealthData] = useState<any>(null);
   const [healthLatencyMs, setHealthLatencyMs] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [streamerError, setStreamerError] = useState<string | null>(null);
   const [manifestError, setManifestError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [rollupsError, setRollupsError] = useState<string | null>(null);
   const [catalogData, setCatalogData] = useState<DatasetCatalogResponse | null>(null);
   const [selectedManifest, setSelectedManifest] = useState<DetailedDatasetManifest | null>(null);
   const [loadingManifestId, setLoadingManifestId] = useState<string | null>(null);
   const [manifestModalOpen, setManifestModalOpen] = useState<boolean>(false);
   const [quarantineData, setQuarantineData] = useState<QuarantineQueueResponse | null>(null);
+  const [rollupsData, setRollupsData] = useState<TrafficRollupsResponse | null>(null);
   const [quarantineModalOpen, setQuarantineModalOpen] = useState<boolean>(false);
   const [selectedQuarantineReason, setSelectedQuarantineReason] = useState<string>('ALL');
   const [streamerData, setStreamerData] = useState<StreamerStatusResponse | null>(null);
@@ -76,51 +84,66 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
     try {
       setRefreshing(true);
       setFetchError(null);
+      setCatalogError(null);
+      setRollupsError(null);
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const [healthRes, catalog, quarantine, streamer] = await Promise.all([
-        fetch(`${API_BASE}/health`).catch((e) => {
-          console.warn('Health endpoint fetch failed', e);
-          return null;
-        }),
-        fetchDatasetManifests().catch((e) => {
-          console.warn('Manifests fetch failed', e);
-          return null;
-        }),
-        fetchQuarantineQueue().catch((e) => {
-          console.warn('Quarantine queue fetch failed', e);
-          return null;
-        }),
-        fetchStreamerStatus().catch((e) => {
-          console.warn('Streamer status fetch failed', e);
-          return null;
-        })
+      const [healthRes, catalogRes, quarantineRes, rollupsRes, streamerRes] = await Promise.allSettled([
+        fetchSystemHealth(activeStudyAreaId),
+        fetchDatasetManifests(),
+        fetchQuarantineQueue(),
+        fetchTrafficRollups(),
+        fetchStreamerStatus()
       ]);
       const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (healthRes && healthRes.ok) {
-        const data = await healthRes.json();
-        setHealthData(data);
+
+      if (healthRes.status === 'fulfilled') {
+        setHealthData(healthRes.value);
         setHealthLatencyMs(Math.round((t1 - t0) * 10) / 10);
       } else {
         setHealthLatencyMs(null);
-        if (!healthRes) {
-          setHealthData(null);
-        }
-        setFetchError('Health telemetry service currently unreachable. Subsystem status may be incomplete.');
+        setHealthData(null);
+        setFetchError(
+          healthRes.reason?.message ||
+            'Health telemetry service currently unreachable. Subsystem status may be incomplete.'
+        );
       }
-      if (catalog) {
-        setCatalogData(catalog);
+
+      if (catalogRes.status === 'fulfilled') {
+        setCatalogData(catalogRes.value);
+      } else {
+        setCatalogData(null);
+        setCatalogError(catalogRes.reason?.message || 'Failed to load dataset governance catalog.');
       }
-      if (quarantine) {
-        setQuarantineData(quarantine);
+
+      if (quarantineRes.status === 'fulfilled') {
+        setQuarantineData(quarantineRes.value);
+      } else {
+        setQuarantineData(null);
       }
-      if (streamer) {
-        setStreamerData(streamer);
+
+      if (rollupsRes.status === 'fulfilled') {
+        setRollupsData(rollupsRes.value);
+      } else {
+        setRollupsData(null);
+        setRollupsError(rollupsRes.reason?.message || 'Failed to query 15-minute traffic rollups.');
+      }
+
+      if (streamerRes.status === 'fulfilled') {
+        setStreamerData(streamerRes.value);
+      } else {
+        setStreamerData(null);
+        setStreamerError(
+          (prev) => prev || streamerRes.reason?.message || 'Streamer status unavailable.'
+        );
       }
     } catch (err: any) {
       console.error('Failed to fetch system health, manifests, quarantine, or streamer status', err);
       setHealthData(null);
       setHealthLatencyMs(null);
-      setFetchError('Failed to fetch system health diagnostics and telemetry catalog. Please verify backend service availability.');
+      setFetchError(
+        err?.message ||
+          'Failed to fetch system health diagnostics and telemetry catalog. Please verify backend service availability.'
+      );
     } finally {
       setRefreshing(false);
     }
@@ -162,7 +185,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
 
   useEffect(() => {
     fetchHealth();
-  }, []);
+  }, [activeStudyAreaId]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -190,8 +213,16 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   const freshnessAgeSec = lastUpdated
     ? Math.max(0, Math.round((Date.now() - new Date(lastUpdated).getTime()) / 1000))
     : null;
-  const activeSegmentsCount = subsystems.activeRoadSegmentsCount ?? 10;
-  const activeSensorsCount = subsystems.activeSensorsCount ?? 10;
+  const activeSegmentsCount = subsystems.activeRoadSegmentsCount ?? 0;
+  const activeSensorsCount = subsystems.activeSensorsCount ?? 0;
+  const activeLiveFeedsCount = subsystems.activeLiveFeedsCount ?? 0;
+  const trainedHorizonsSummary =
+    subsystems.trainedHorizonsSummary ||
+    (subsystems.mlTrafficModel || subsystems.mlEnergyModel
+      ? [subsystems.mlTrafficModel ? '15m Speed' : null, subsystems.mlEnergyModel ? '60m Load' : null]
+          .filter(Boolean)
+          .join(' / ')
+      : 'Unavailable');
 
   return (
     <div className="view-container system-health-view">
@@ -297,7 +328,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
               : 'Degraded / Offline'}
           </div>
           <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            Persistent store | {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
+            {subsystems.databaseTablesCount ?? 0} schema tables |{' '}
+            {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
           </div>
         </div>
 
@@ -568,11 +600,31 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 </tr>
                 <tr>
                   <td>Continuous 15m Aggregates</td>
-                  <td className="mono-cell">15m Window Rollups</td>
+                  <td className="mono-cell">
+                    {rollupsError
+                      ? 'Unavailable'
+                      : rollupsData
+                      ? `${rollupsData.totalRecords} rollup windows`
+                      : 'Unavailable'}
+                  </td>
                   <td>900-second window materialization</td>
                   <td>
-                    <span className={`status-pill ${isBackendOffline || !subsystems.database ? 'status-review' : 'status-active'}`}>
-                      {isBackendOffline ? 'Offline' : subsystems.database ? 'Active' : 'Degraded'}
+                    <span
+                      className={`status-pill ${
+                        rollupsError || isBackendOffline
+                          ? 'status-review'
+                          : rollupsData && rollupsData.totalRecords > 0
+                          ? 'status-active'
+                          : 'status-review'
+                      }`}
+                    >
+                      {rollupsError
+                        ? 'Error'
+                        : isBackendOffline
+                        ? 'Offline'
+                        : rollupsData && rollupsData.totalRecords > 0
+                        ? 'Active'
+                        : 'Empty'}
                     </span>
                   </td>
                 </tr>
@@ -611,7 +663,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   <span className="provenance-badge compact badge-live" style={{ marginRight: '6px' }}>LIVE</span>
                   Field Sensors &amp; Verified Municipal APIs
                 </span>
-                <span className="health-provenance-val">0 Active</span>
+                <span className="health-provenance-val">{activeLiveFeedsCount} Active</span>
               </div>
               <p className="diurnal-desc" style={{ marginBottom: 0 }}>
                 Real physical sensor feeds. In the current deployment pilot, no field controller or hardware meter is directly actuated.
@@ -637,7 +689,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                   <span className="provenance-badge compact badge-predicted" style={{ marginRight: '6px' }}>PREDICTED</span>
                   Machine Learning Inference (XGBoost)
                 </span>
-                <span className="health-provenance-val">15m Traffic / 60m Energy</span>
+                <span className="health-provenance-val">{trainedHorizonsSummary}</span>
               </div>
               <p className="diurnal-desc" style={{ marginBottom: 0 }}>
                 Statistically calibrated regressors paired with Split Conformal intervals and TreeSHAP feature attributions.
@@ -685,6 +737,28 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
           </div>
         </div>
 
+        {/* Catalog Fetch Error Notice */}
+        {catalogError && (
+          <div
+            className="integrity-caveat-banner"
+            style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.08)' }}
+          >
+            <AlertTriangle size={16} color="var(--color-danger)" style={{ flexShrink: 0 }} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '8px', fontSize: '12px' }}>
+              <span>{catalogError}</span>
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => setCatalogError(null)}
+                style={{ color: 'var(--color-text-secondary)', padding: '2px', cursor: 'pointer' }}
+                aria-label="Dismiss catalog error"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Manifest Inspection Error Notice */}
         {manifestError && (
           <div
@@ -724,52 +798,64 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
               </tr>
             </thead>
             <tbody>
-              {catalogData?.datasets.map((item) => (
-                <tr key={item.id}>
-                  <td className="mono-cell" style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
-                    {item.id}
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{item.name}</div>
-                    <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>{item.intendedUse}</div>
-                  </td>
-                  <td>
-                    <span className={`health-locality-pill ${getLocalityClass(item.localityClassification)}`}>
-                      {item.localityClassification}
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      className={`provenance-badge compact ${
-                        item.sourceMode === 'LIVE_EXTRACT' || item.sourceMode === 'LIVE_API'
-                          ? 'badge-live'
-                          : item.sourceMode === 'SIMULATION'
-                          ? 'badge-simulation'
-                          : item.sourceMode === 'REPLAY'
-                          ? 'badge-warning'
-                          : 'badge-predicted'
-                      }`}
-                    >
-                      {item.sourceMode}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                    {item.license}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      type="button"
-                      className="eval-action-btn eval-action-neutral"
-                      style={{ height: '28px', padding: '0 10px' }}
-                      onClick={() => handleInspectManifest(item.manifestId || item.id)}
-                      disabled={loadingManifestId === (item.manifestId || item.id)}
-                    >
-                      <FileText size={12} />
-                      <span>{loadingManifestId === (item.manifestId || item.id) ? 'Loading...' : 'Inspect Manifest'}</span>
-                    </button>
+              {catalogData && catalogData.datasets.length > 0 ? (
+                catalogData.datasets.map((item) => (
+                  <tr key={item.id}>
+                    <td className="mono-cell" style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
+                      {item.id}
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{item.name}</div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>{item.intendedUse}</div>
+                    </td>
+                    <td>
+                      <span className={`health-locality-pill ${getLocalityClass(item.localityClassification)}`}>
+                        {item.localityClassification}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={`provenance-badge compact ${
+                          item.sourceMode === 'LIVE'
+                            ? 'badge-live'
+                            : item.sourceMode === 'SIMULATION'
+                            ? 'badge-simulation'
+                            : item.sourceMode === 'REPLAY'
+                            ? 'badge-replay'
+                            : 'badge-predicted'
+                        }`}
+                      >
+                        {item.sourceMode}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                      {item.license}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        className="eval-action-btn eval-action-neutral"
+                        style={{ height: '28px', padding: '0 10px' }}
+                        onClick={() => handleInspectManifest(item.manifestId || item.id)}
+                        disabled={loadingManifestId === (item.manifestId || item.id)}
+                      >
+                        <FileText size={12} />
+                        <span>{loadingManifestId === (item.manifestId || item.id) ? 'Loading...' : 'Inspect Manifest'}</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '18px', color: 'var(--color-text-secondary)', fontSize: '12px' }}>
+                    {catalogError
+                      ? 'Dataset governance catalog unavailable due to an API error.'
+                      : refreshing
+                      ? 'Loading registered dataset manifests...'
+                      : 'No dataset manifests returned by catalog service.'}
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

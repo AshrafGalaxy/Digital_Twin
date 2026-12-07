@@ -7,7 +7,7 @@
   "license": "Open Database License (ODbL) 1.0",
   "attributionRequirements": "© OpenStreetMap contributors, licensed under ODbL 1.0. Network extraction modeled via OSMnx (Boeing, 2017).",
   "localityClassification": "PILOT_LOCAL",
-  "sourceMode": "DERIVED",
+  "sourceMode": "REPLAY",
   "geographicBoundary": {
     "studyAreaUrn": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
     "corridorName": "Viman Nagar Chowk to Somnath Nagar Chowk (Nagar Road)",

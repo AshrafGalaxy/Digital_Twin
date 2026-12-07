@@ -40,19 +40,36 @@ def test_get_dataset_manifests_catalog():
 
 
 def test_get_osm_network_manifest():
-    """Verifies OpenStreetMap & OSMnx pilot corridor network manifest."""
+    """Verifies OpenStreetMap pilot corridor network manifest uses standardized sourceMode."""
     response = client.get("/api/v1/datasets/manifests/D-01")
     assert response.status_code == 200
     manifest = response.json()
 
     assert manifest["datasetId"] == "D-01-OSM"
     assert manifest["localityClassification"] == "PILOT_LOCAL"
-    assert manifest["sourceMode"] == "DERIVED"
+    assert manifest["sourceMode"] == "REPLAY"
     assert "Open Database License" in manifest["license"]
     assert "geographicBoundary" in manifest
     assert "fields" in manifest
     assert len(manifest["fields"]) >= 4
     assert "prohibitedClaims" in manifest
+
+
+def test_catalog_manifests_unique_and_standardized_source_modes():
+    """Every catalog entry must reference a unique manifest JSON and a standardized sourceMode."""
+    valid_modes = {"LIVE", "REPLAY", "SIMULATION", "PREDICTED", "STALE", "INVALID"}
+    response = client.get("/api/v1/datasets/manifests")
+    assert response.status_code == 200
+    datasets = response.json()["datasets"]
+    manifest_files = [d["manifestJson"] for d in datasets]
+    assert len(manifest_files) == len(set(manifest_files))
+    for item in datasets:
+        assert item["sourceMode"] in valid_modes, f"Non-standard sourceMode {item['sourceMode']} on {item['id']}"
+
+    d02 = client.get("/api/v1/datasets/manifests/D-02")
+    assert d02.status_code == 200
+    assert d02.json()["datasetId"] == "D-02-OSMNX"
+    assert d02.json()["sourceMode"] == "SIMULATION"
 
 
 def test_get_pune_traffic_manifest_invariants():

@@ -1,0 +1,33 @@
+{
+  "datasetId": "D-02-OSMNX",
+  "datasetName": "OSMnx Network Graph & SUMO Netconvert Model",
+  "version": "1.0.0",
+  "sourceUrl": "https://osmnx.readthedocs.io/",
+  "accessDate": "2026-09-19",
+  "license": "MIT License",
+  "attributionRequirements": "Graph extraction via OSMnx (Boeing, 2017) over OpenStreetMap Contributors (ODbL 1.0).",
+  "localityClassification": "PILOT_LOCAL",
+  "sourceMode": "SIMULATION",
+  "geographicBoundary": {
+    "studyAreaUrn": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
+    "corridorName": "Viman Nagar Chowk to Somnath Nagar Chowk (Nagar Road)",
+    "city": "Pune, Maharashtra, India",
+    "bbox": [73.9135, 18.5580, 73.9315, 18.5670]
+  },
+  "temporalCoverage": {
+    "extractDate": "2026-09-19T00:00:00Z",
+    "samplingFrequency": "Static Network Topology Compilation"
+  },
+  "fields": [
+    { "name": "edge_id", "unit": "dimensionless", "description": "SUMO directed road edge identifier mapped to NGSI-LD segment" },
+    { "name": "junction_id", "unit": "dimensionless", "description": "SUMO junction node identifier mapped to intersection controller" },
+    { "name": "length_m", "unit": "meters", "description": "Compiled link traversal length in simulation topology" },
+    { "name": "lanes", "unit": "count", "description": "Directional simulation lane count" },
+    { "name": "maxspeed_kmh", "unit": "km/h", "description": "Free-flow simulation speed ceiling" }
+  ],
+  "intendedUse": "Directed road graph construction and SUMO netconvert network compilation for microscopic simulation.",
+  "prohibitedClaims": "Must not represent compiled simulation topology geometry or lane turns as live field signal controller telemetry.",
+  "knownLimitations": "Simplified lane channelization compared to physical intersection paint geometry; requires periodic calibration.",
+  "privacySensitivityAssessment": "Public spatial graph metadata only.",
+  "status": "APPROVED_FOR_DEMO"
+}
