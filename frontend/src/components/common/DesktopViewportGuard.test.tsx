@@ -56,7 +56,7 @@ describe('DesktopViewportGuard strict mobile lockout and desktop handoff', () =>
       expect(screen.getByText(/Desktop link copied to clipboard/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Return to Landing Overview/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Back to Overview/i }));
     expect(onReturnToLanding).toHaveBeenCalledTimes(1);
   });
 

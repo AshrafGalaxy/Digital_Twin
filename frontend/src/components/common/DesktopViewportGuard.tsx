@@ -196,7 +196,7 @@ export const DesktopViewportGuard: React.FC<DesktopViewportGuardProps> = ({
               onClick={onReturnToLanding}
             >
               <ArrowLeft size={14} />
-              <span>Return to Landing Overview</span>
+              <span>Back to Overview</span>
             </button>
           )}
           {onOpenProvisioning && (
