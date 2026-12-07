@@ -872,7 +872,7 @@ export const App: React.FC = () => {
         {/* VIEW 5: Scenario Studio: Microscopic Simulation Sandbox */}
         {!isMobileConsoleBlocked && activeTab === 'scenarios' && (
           <Suspense fallback={<ViewLoadingFallback label="Scenario Studio" />}>
-            <ScenarioStudioView />
+            <ScenarioStudioView activeStudyArea={activeStudyArea} />
           </Suspense>
         )}
 

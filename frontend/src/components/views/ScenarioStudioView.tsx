@@ -17,7 +17,7 @@ import {
   X,
   ChevronDown
 } from 'lucide-react';
-import { ScenarioTemplate, ScenarioRunResult } from '../../types/twin';
+import { ScenarioTemplate, ScenarioRunResult, StudyAreaTopology } from '../../types/twin';
 import {
   fetchScenarioTemplates,
   runScenario,
@@ -26,7 +26,14 @@ import {
 } from '../../services/api';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
-export const ScenarioStudioView: React.FC = () => {
+interface ScenarioStudioViewProps {
+  activeStudyArea?: StudyAreaTopology | null;
+}
+
+export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
+  activeStudyArea = null
+}) => {
+  const activeStudyAreaId = activeStudyArea?.studyAreaId ?? null;
   const [templates, setTemplates] = useState<ScenarioTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('SCEN-INT-01');
   const [greenExtension, setGreenExtension] = useState<number>(15);
@@ -47,21 +54,41 @@ export const ScenarioStudioView: React.FC = () => {
   const [advisorySuccess, setAdvisorySuccess] = useState<any | null>(null);
 
   useEffect(() => {
-    fetchScenarioTemplates()
-      .then(setTemplates)
+    let active = true;
+    setRunResult(null);
+    setAdvisorySuccess(null);
+    setShowProposeModal(false);
+    setError(null);
+
+    fetchScenarioTemplates(activeStudyAreaId)
+      .then((list) => {
+        if (active) setTemplates(list);
+      })
       .catch(err => {
         console.error('Failed loading templates', err);
-        setError('Unable to load scenario templates from simulation backend. Verify backend connectivity.');
+        if (active) {
+          setError('Unable to load scenario templates from simulation backend. Verify backend connectivity.');
+        }
       });
 
-    fetchRecentScenarioRuns()
-      .then(setRecentRuns)
+    fetchRecentScenarioRuns(activeStudyAreaId)
+      .then((list) => {
+        if (active) setRecentRuns(list);
+      })
       .catch(err => {
         console.error('Failed loading recent runs', err);
-        setError(prev => prev || 'Unable to load recent scenario runs from simulation backend.');
+        if (active) {
+          setError(prev => prev || 'Unable to load recent scenario runs from simulation backend.');
+        }
       });
 
-    // Prefill reviewer name if authenticated municipal officer session exists
+    return () => {
+      active = false;
+    };
+  }, [activeStudyAreaId]);
+
+  useEffect(() => {
+    // Prefill reviewer name if authenticated municipal session exists
     try {
       const saved = localStorage.getItem('digital_twin_auth_user');
       if (saved) {
@@ -82,8 +109,9 @@ export const ScenarioStudioView: React.FC = () => {
     setError(null);
     const tmpl = templates.find(t => t.id === templateId);
     if (tmpl?.defaultParameters) {
-      if (tmpl.defaultParameters.greenExtensionSec !== undefined) {
-        setGreenExtension(Number(tmpl.defaultParameters.greenExtensionSec));
+      const greenDef = tmpl.defaultParameters.maxGreenExtensionSec ?? tmpl.defaultParameters.greenExtensionSec;
+      if (greenDef !== undefined) {
+        setGreenExtension(Number(greenDef));
       }
       if (tmpl.defaultParameters.coordinationOffsetSec !== undefined) {
         setCoordinationOffset(Number(tmpl.defaultParameters.coordinationOffsetSec));
@@ -101,8 +129,9 @@ export const ScenarioStudioView: React.FC = () => {
     setRunResult(run);
     setSelectedTemplateId(run.templateId || 'SCEN-INT-01');
     if (run.parameters) {
-      if (run.parameters.greenExtensionSec !== undefined) {
-        setGreenExtension(Number(run.parameters.greenExtensionSec));
+      const runGreen = run.parameters.maxGreenExtensionSec ?? run.parameters.greenExtensionSec;
+      if (runGreen !== undefined) {
+        setGreenExtension(Number(runGreen));
       }
       if (run.parameters.coordinationOffsetSec !== undefined) {
         setCoordinationOffset(Number(run.parameters.coordinationOffsetSec));
@@ -125,21 +154,23 @@ export const ScenarioStudioView: React.FC = () => {
     try {
       const maxAllowedGreen = selectedTemplateId === 'SCEN-TSP-01' ? 15 : 25;
       const safeGreen = Math.max(5, Math.min(maxAllowedGreen, greenExtension || 15));
-      const safeOffset = Math.max(5, Math.min(90, coordinationOffset || 35));
+      const safeOffset = Math.max(10, Math.min(60, coordinationOffset || 35));
       const safeDemand = Math.max(0.5, Math.min(2.0, demandMultiplier || 1.0));
       const safeSeed = Math.max(1, Math.min(999999, parseInt(String(randomSeed), 10) || 42));
 
       const result = await runScenario({
         templateId: selectedTemplateId,
+        studyAreaId: activeStudyAreaId,
         greenExtensionSec: safeGreen,
+        maxGreenExtensionSec: selectedTemplateId === 'SCEN-TSP-01' ? safeGreen : undefined,
         coordinationOffsetSec: safeOffset,
         demandMultiplier: safeDemand,
         randomSeed: safeSeed
       });
       setRunResult(result);
-      fetchRecentScenarioRuns().then(setRecentRuns).catch(() => null);
+      fetchRecentScenarioRuns(activeStudyAreaId).then(setRecentRuns).catch(() => null);
     } catch (err: any) {
-      setError(err.message || 'Failed to complete simulation run. Please verify SUMO server connection.');
+      setError(err.message || 'Failed to complete simulation run. Please verify simulation backend connection.');
     } finally {
       setIsRunning(false);
     }
@@ -273,12 +304,18 @@ export const ScenarioStudioView: React.FC = () => {
         <div>
           <h1 className="view-title">Scenario Studio: Microscopic Simulation Sandbox</h1>
           <p className="view-subtitle">
-            Controlled baseline vs. intervention simulation on arterial corridor intersections using calibrated SUMO kinematics.
+            Controlled baseline vs. intervention simulation on arterial corridor intersections{activeStudyAreaId ? ` (${activeStudyAreaId})` : ''}.
           </p>
         </div>
         <div className="view-header-badges">
           <span className="provenance-badge badge-simulation">SIMULATION ONLY</span>
-          <span className="provenance-badge badge-live">SUMO / TRACI PHYSICS</span>
+          {runResult?.engineUsed === 'SUMO_TRACI' ? (
+            <span className="provenance-badge badge-live">SUMO / TRACI PHYSICS</span>
+          ) : runResult ? (
+            <span className="provenance-badge badge-simulation">CALIBRATED KINEMATIC MODEL</span>
+          ) : (
+            <span className="provenance-badge badge-simulation">SIMULATION ENGINE READY</span>
+          )}
           <CaveatNoticePill
             label="Decision Notice"
             title="Advisory Decision Support Notice"
@@ -375,7 +412,7 @@ export const ScenarioStudioView: React.FC = () => {
               <span className="card-title">Intervention Parameters</span>
             </div>
             <span className="analytics-meta-pill" style={{ height: '24px', fontSize: '11px' }}>
-              SUMO KINEMATICS
+              {runResult?.engineUsed === 'SUMO_TRACI' ? 'SUMO TRACI' : 'KINEMATIC / TRACI'}
             </span>
           </div>
 
@@ -758,12 +795,27 @@ export const ScenarioStudioView: React.FC = () => {
                           {runResult.intervention.kpis.bus_average_delay_sec.toFixed(1)} s
                         </td>
                         <td>
-                          {typeof runResult.deltas.bus_delay_delta_pct === 'number' ? (
-                            <span className={`delta-badge ${runResult.deltas.bus_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
-                              {runResult.deltas.bus_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
-                              {runResult.deltas.bus_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.bus_delay_saved_sec ?? 0).toFixed(1)}s saved)
-                            </span>
-                          ) : (
+                          {typeof runResult.deltas.bus_delay_delta_pct === 'number' ? (() => {
+                            const busSaved = runResult.deltas.bus_delay_saved_sec ?? 0;
+                            const busPct = runResult.deltas.bus_delay_delta_pct;
+                            if (busSaved > 0) {
+                              return (
+                                <span className="delta-badge delta-positive">
+                                  <TrendingDown size={14} />
+                                  {busPct.toFixed(1)}% ({busSaved.toFixed(1)}s saved)
+                                </span>
+                              );
+                            }
+                            if (busSaved < 0) {
+                              return (
+                                <span className="delta-badge delta-negative">
+                                  <TrendingUp size={14} />
+                                  +{Math.abs(busPct).toFixed(1)}% (+{Math.abs(busSaved).toFixed(1)}s added)
+                                </span>
+                              );
+                            }
+                            return <span className="delta-badge delta-neutral">0.0% (baseline)</span>;
+                          })() : (
                             <span className="delta-badge delta-neutral">Transit Feed</span>
                           )}
                         </td>
@@ -785,12 +837,27 @@ export const ScenarioStudioView: React.FC = () => {
                           {runResult.intervention.kpis.total_person_delay_hours.toFixed(1)} hrs
                         </td>
                         <td>
-                          {typeof runResult.deltas.person_delay_delta_pct === 'number' ? (
-                            <span className={`delta-badge ${runResult.deltas.person_delay_delta_pct < 0 ? 'delta-positive' : 'delta-neutral'}`}>
-                              {runResult.deltas.person_delay_delta_pct < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
-                              {runResult.deltas.person_delay_delta_pct.toFixed(1)}% ({Math.abs(runResult.deltas.person_delay_saved_hours ?? 0).toFixed(1)}h saved)
-                            </span>
-                          ) : (
+                          {typeof runResult.deltas.person_delay_delta_pct === 'number' ? (() => {
+                            const personSaved = runResult.deltas.person_delay_saved_hours ?? 0;
+                            const personPct = runResult.deltas.person_delay_delta_pct;
+                            if (personSaved > 0) {
+                              return (
+                                <span className="delta-badge delta-positive">
+                                  <TrendingDown size={14} />
+                                  {personPct.toFixed(1)}% ({personSaved.toFixed(1)}h saved)
+                                </span>
+                              );
+                            }
+                            if (personSaved < 0) {
+                              return (
+                                <span className="delta-badge delta-negative">
+                                  <TrendingUp size={14} />
+                                  +{Math.abs(personPct).toFixed(1)}% (+{Math.abs(personSaved).toFixed(1)}h added)
+                                </span>
+                              );
+                            }
+                            return <span className="delta-badge delta-neutral">0.0% (baseline)</span>;
+                          })() : (
                             <span className="delta-badge delta-neutral">Occupancy Weighted</span>
                           )}
                         </td>
@@ -858,16 +925,22 @@ export const ScenarioStudioView: React.FC = () => {
                       </span>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="analytics-action-btn"
-                    style={{ height: '30px', padding: '0 12px', fontSize: '12px' }}
-                    onClick={() => setShowProposeModal(true)}
-                  >
-                    <FilePlus2 size={13} />
-                    <span>Propose Advisory Intervention</span>
-                    <ArrowRight size={13} />
-                  </button>
+                  {runResult.templateId === 'SCEN-BASE-01' ? (
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                      Baseline reference runs (SCEN-BASE-01) have zero intervention deltas and cannot be proposed as advisories.
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="analytics-action-btn"
+                      style={{ height: '30px', padding: '0 12px', fontSize: '12px' }}
+                      onClick={() => setShowProposeModal(true)}
+                    >
+                      <FilePlus2 size={13} />
+                      <span>Propose Advisory Intervention</span>
+                      <ArrowRight size={13} />
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="propose-panel">

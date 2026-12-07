@@ -247,25 +247,40 @@ export async function fetchSegmentComparison(
 }
 
 
-export async function fetchScenarioTemplates(): Promise<any[]> {
-  const res = await fetch(`${API_BASE}/scenarios/templates`);
+export async function fetchScenarioTemplates(studyAreaId?: string | null): Promise<any[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await fetch(`${API_BASE}/scenarios/templates${query}`);
   if (!res.ok) throw new Error('Failed to fetch scenario templates');
   return res.json();
 }
 
 export async function runScenario(params: {
   templateId: string;
+  studyAreaId?: string | null;
   greenExtensionSec?: number;
+  maxGreenExtensionSec?: number;
   coordinationOffsetSec?: number;
   demandMultiplier: number;
   randomSeed: number;
 }): Promise<any> {
+  const payload: Record<string, any> = {
+    templateId: params.templateId,
+    demandMultiplier: params.demandMultiplier,
+    randomSeed: params.randomSeed,
+  };
+  if (params.studyAreaId) payload.studyAreaId = params.studyAreaId;
+  if (params.greenExtensionSec !== undefined) payload.greenExtensionSec = params.greenExtensionSec;
+  if (params.maxGreenExtensionSec !== undefined) payload.maxGreenExtensionSec = params.maxGreenExtensionSec;
+  if (params.coordinationOffsetSec !== undefined) payload.coordinationOffsetSec = params.coordinationOffsetSec;
   const res = await fetch(`${API_BASE}/scenarios/run`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params)
+    body: JSON.stringify(payload)
   });
-  if (!res.ok) throw new Error('Failed to execute simulation run');
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.detail || 'Failed to execute simulation run');
+  }
   return res.json();
 }
 
@@ -279,13 +294,17 @@ export async function proposeAdvisoryFromScenarioRun(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reviewer, notes })
   });
-  if (!res.ok) throw new Error('Failed to propose advisory recommendation');
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.detail || 'Failed to propose advisory recommendation');
+  }
   return res.json();
 }
 
-export async function fetchRecentScenarioRuns(): Promise<any[]> {
+export async function fetchRecentScenarioRuns(studyAreaId?: string | null): Promise<any[]> {
   try {
-    const res = await fetch(`${API_BASE}/scenarios/runs`);
+    const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+    const res = await fetch(`${API_BASE}/scenarios/runs${query}`);
     if (!res.ok) return [];
     return res.json();
   } catch {

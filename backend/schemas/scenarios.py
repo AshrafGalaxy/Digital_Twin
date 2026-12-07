@@ -20,9 +20,10 @@ class ScenarioTemplateResponse(BaseModel):
 class RunScenarioRequest(BaseModel):
     templateId: str = Field("SCEN-INT-01", description="Intervention template ID to test")
     scenarioTemplateId: Optional[str] = Field(None, description="Alias for templateId per canonical naming")
+    studyAreaId: Optional[str] = Field(None, description="Optional study area scope identifier")
     greenExtensionSec: Optional[float] = Field(15.0, ge=5.0, le=25.0, description="Green time extension (seconds)")
     maxGreenExtensionSec: Optional[float] = Field(None, ge=5.0, le=15.0, description="Maximum TSP green extension cap (seconds)")
-    coordinationOffsetSec: Optional[float] = Field(35.0, ge=10.0, le=60.0, description="Progression offset for VN-01 <-> SN-01 (seconds)")
+    coordinationOffsetSec: Optional[float] = Field(35.0, ge=10.0, le=60.0, description="Progression offset between corridor junctions (seconds)")
     demandMultiplier: float = Field(1.0, ge=0.5, le=2.0, description="Corridor traffic demand scaling factor")
     randomSeed: int = Field(42, description="Simulation random seed for reproducibility")
 
@@ -37,8 +38,9 @@ class RunScenarioRequest(BaseModel):
             else:
                 data["templateId"] = "SCEN-INT-01"
                 data["scenarioTemplateId"] = "SCEN-INT-01"
+            if "study_area_id" in data and not data.get("studyAreaId"):
+                data["studyAreaId"] = data["study_area_id"]
         return data
-
 
 
 class ProposeAdvisoryRequest(BaseModel):
@@ -61,9 +63,11 @@ class ScenarioRunResponse(BaseModel):
     runId: str
     templateId: str
     scenarioTemplateId: Optional[str] = None
+    studyAreaId: Optional[str] = None
     name: str
     status: str
     sourceMode: str = "SIMULATION"
+    engineUsed: str = Field("CALIBRATED_KINEMATIC_FALLBACK", description="Backend solver engine: SUMO_TRACI or CALIBRATED_KINEMATIC_FALLBACK")
     governanceNotice: str
     randomSeed: int
     networkVersion: str

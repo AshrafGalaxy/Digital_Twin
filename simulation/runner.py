@@ -104,6 +104,108 @@ class SUMOCorridorRunner:
             samples.append(float(now) - float(started))
         return samples
 
+    def _build_native_sumo_cmd(
+        self,
+        template_id: str,
+        seed: int,
+        params: Dict[str, Any],
+    ) -> list[str]:
+        if template_id == "SCEN-BASE-01":
+            route_file = "routes/viman_nagar_baseline.rou.xml"
+        elif template_id == "SCEN-TSP-01":
+            route_file = "routes/viman_nagar_transit.rou.xml"
+        else:
+            route_file = "routes/viman_nagar_intervention.rou.xml"
+
+        demand_mult = max(0.5, min(2.0, float(params.get("demand_multiplier", 1.0))))
+        return [
+            "sumo",
+            "-c", self.sumocfg_file,
+            "--route-files", str(SIMULATION_DIR / route_file),
+            "--seed", str(seed),
+            "--scale", f"{demand_mult:.3f}",
+            "--no-step-log", "true",
+            "--time-to-teleport", "-1"
+        ]
+
+    @staticmethod
+    def _apply_native_signal_parameters(
+        traci_mod: Any,
+        template_id: str,
+        params: Dict[str, Any],
+    ) -> None:
+        """Applies dynamic signal timing splits or progression offsets inside live TraCI."""
+        if template_id == "SCEN-INT-01":
+            green_ext = max(0.0, min(25.0, float(params.get("green_extension_sec", 15.0))))
+            try:
+                logics = list(traci_mod.trafficlight.getAllProgramLogics("VN-01"))
+                if logics:
+                    logic = logics[0]
+                    phases = list(getattr(logic, "phases", []))
+                    if len(phases) >= 2:
+                        base_g0 = max(15.0, float(getattr(phases[0], "duration", 35.0)))
+                        new_g0 = min(75.0, 35.0 + green_ext)
+                        phases[0].duration = new_g0
+                        # Compensate opposing major green phase proportionally to preserve cycle budget
+                        opposing_idx = 2 if len(phases) > 2 else len(phases) - 1
+                        opp_dur = float(getattr(phases[opposing_idx], "duration", 35.0))
+                        phases[opposing_idx].duration = max(15.0, opp_dur - max(0.0, new_g0 - base_g0) * 0.5)
+                        traci_mod.trafficlight.setProgramLogic("VN-01", logic)
+                        return
+            except Exception:
+                pass
+            try:
+                traci_mod.trafficlight.setProgram("VN-01", "1")
+            except Exception:
+                pass
+        elif template_id == "SCEN-INT-02":
+            offset_sec = max(0.0, min(90.0, float(params.get("coordination_offset_sec", 35.0))))
+            try:
+                logics = list(traci_mod.trafficlight.getAllProgramLogics("SN-01"))
+                if logics:
+                    logic = logics[0]
+                    phases = list(getattr(logic, "phases", []))
+                    if phases:
+                        # Offset downstream junction progression phase schedule cleanly
+                        first_dur = max(10.0, float(getattr(phases[0], "duration", 45.0)))
+                        remaining = max(5.0, first_dur - (offset_sec % first_dur))
+                        traci_mod.trafficlight.setPhaseDuration("SN-01", remaining)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _sample_native_edges(traci_mod: Any, params: Dict[str, Any]) -> Tuple[Optional[float], Optional[float]]:
+        """Samples halting queue lengths and waiting delays across all corridor edges in TraCI."""
+        candidate_edges: list[str] = []
+        raw_param_edges = params.get("edge_ids")
+        if isinstance(raw_param_edges, list) and raw_param_edges:
+            candidate_edges = [str(e) for e in raw_param_edges if e]
+        else:
+            try:
+                candidate_edges = [
+                    str(eid) for eid in traci_mod.edge.getIDList() if not str(eid).startswith(":")
+                ]
+            except Exception:
+                candidate_edges = ["SEG-NR-EB-01"]
+
+        if not candidate_edges:
+            candidate_edges = ["SEG-NR-EB-01"]
+
+        edge_queues = []
+        edge_waits = []
+        for eid in candidate_edges:
+            try:
+                edge_queues.append(float(traci_mod.edge.getLastStepHaltingNumber(eid)) * 7.5)
+                edge_waits.append(float(traci_mod.edge.getWaitingTime(eid)))
+            except Exception:
+                continue
+
+        if not edge_queues:
+            return None, None
+        avg_q = sum(edge_queues) / len(edge_queues)
+        avg_w = sum(edge_waits) / len(edge_waits) if edge_waits else 0.0
+        return avg_q, avg_w
+
     def _run_native_sumo(
         self,
         template_id: str,
@@ -112,25 +214,10 @@ class SUMOCorridorRunner:
         params: Dict[str, Any],
         include_transit: bool = False,
     ) -> Tuple[Dict[str, float], Dict[str, Any]]:
-        """Native TraCI execution loop with optional Transit Signal Priority (SCEN-TSP-01)."""
+        """Native TraCI execution loop with dynamic demand scale, signal timing, and TSP (SCEN-TSP-01)."""
         import traci
 
-        if template_id == "SCEN-BASE-01":
-            route_file = "routes/viman_nagar_baseline.rou.xml"
-        elif template_id == "SCEN-TSP-01":
-            route_file = "routes/viman_nagar_transit.rou.xml"
-        else:
-            route_file = "routes/viman_nagar_intervention.rou.xml"
-
-        cmd = [
-            "sumo",
-            "-c", self.sumocfg_file,
-            "--route-files", str(SIMULATION_DIR / route_file),
-            "--seed", str(seed),
-            "--no-step-log", "true",
-            "--time-to-teleport", "-1"
-        ]
-
+        cmd = self._build_native_sumo_cmd(template_id, seed, params)
         traci.start(cmd)
 
         tsp_controller: Optional[TransitSignalPriorityController] = None
@@ -144,11 +231,8 @@ class SUMOCorridorRunner:
                 dwell_lead_sec=dwell_lead,
             )
             tsp_controller.subscribe_detectors(traci, DEFAULT_DETECTOR_SUBSCRIPTIONS)
-        elif template_id == "SCEN-INT-01":
-            try:
-                traci.trafficlight.setProgram("VN-01", "1")
-            except Exception:
-                pass
+        else:
+            self._apply_native_signal_parameters(traci, template_id, params)
 
         completed_travel_times = []
         depart_times: Dict[str, float] = {}
@@ -200,15 +284,13 @@ class SUMOCorridorRunner:
                 except Exception:
                     pass
 
-                # Sample edge queue lengths and delays every 10 seconds
+                # Sample edge queue lengths and delays every 10 seconds across active edges
                 if step % 10 == 0:
-                    try:
-                        q_len = traci.edge.getLastStepHaltingNumber("SEG-NR-EB-01") * 7.5
+                    q_len, w_time = self._sample_native_edges(traci, params)
+                    if q_len is not None:
                         queue_lengths.append(q_len)
-                        w_time = traci.edge.getWaitingTime("SEG-NR-EB-01")
+                    if w_time is not None:
                         waiting_times.append(w_time)
-                    except Exception:
-                        pass
 
             try:
                 arrived_cnt = traci.simulation.getArrivedNumber()

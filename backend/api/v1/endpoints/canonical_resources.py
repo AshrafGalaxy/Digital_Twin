@@ -198,21 +198,29 @@ async def list_corridor_forecasts():
 
 # 6. GET /api/v1/scenarios per §13.2
 @router.get("/scenarios", response_model=List[Dict[str, Any]])
-async def list_scenarios():
+async def list_scenarios(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+):
     """Lists pre-approved simulation scenario templates per TECHNICAL_ARCHITECTURE.md §13.2."""
-    return scenario_service.list_templates()
+    return scenario_service.list_templates(study_area_id=study_area_id)
 
 # 7. POST /api/v1/scenario-runs & GET /api/v1/scenario-runs/{id} per §13.2
 @router.post("/scenario-runs", response_model=Dict[str, Any])
-async def execute_scenario_run(request: RunScenarioRequest):
-    """Executes a controlled comparative SUMO scenario run per TECHNICAL_ARCHITECTURE.md §13.2."""
+async def execute_scenario_run(
+    request: RunScenarioRequest,
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Executes a controlled comparative simulation run per TECHNICAL_ARCHITECTURE.md §13.2."""
     try:
-        res = scenario_service.execute_comparative_run(
+        res = await scenario_service.execute_comparative_run_async(
             intervention_template_id=request.templateId,
             green_extension_sec=request.greenExtensionSec if request.greenExtensionSec is not None else 0.0,
             coordination_offset_sec=request.coordinationOffsetSec if request.coordinationOffsetSec is not None else 35.0,
             demand_multiplier=request.demandMultiplier,
-            random_seed=request.randomSeed
+            random_seed=request.randomSeed,
+            study_area_id=request.studyAreaId,
+            max_green_extension_sec=request.maxGreenExtensionSec,
+            session=session,
         )
         return res
     except Exception as e:
@@ -220,9 +228,12 @@ async def execute_scenario_run(request: RunScenarioRequest):
         raise HTTPException(status_code=500, detail="Simulation execution failed.")
 
 @router.get("/scenario-runs/{run_id}", response_model=Dict[str, Any])
-async def get_scenario_run_status(run_id: str):
+async def get_scenario_run_status(
+    run_id: str,
+    session: AsyncSession = Depends(get_db_session),
+):
     """Retrieves execution status, KPIs, and artifact URIs for a scenario run per TECHNICAL_ARCHITECTURE.md §13.2."""
-    rec = scenario_service.get_run(run_id)
+    rec = await scenario_service.get_run_async(run_id, session=session)
     if not rec:
         raise HTTPException(status_code=404, detail=f"Scenario run '{run_id}' not found")
     return rec

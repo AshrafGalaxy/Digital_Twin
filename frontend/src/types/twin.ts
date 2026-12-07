@@ -141,9 +141,11 @@ export interface ScenarioDeltas {
 export interface ScenarioRunResult {
   runId: string;
   templateId: string;
+  studyAreaId?: string;
   name: string;
   status: string;
   sourceMode: SourceMode;
+  engineUsed?: 'SUMO_TRACI' | 'CALIBRATED_KINEMATIC_FALLBACK' | string;
   governanceNotice: string;
   randomSeed: number;
   networkVersion: string;
