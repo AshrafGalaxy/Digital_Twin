@@ -38,6 +38,13 @@ FEATURE_COLUMNS = [
 ]
 
 TARGET_COLUMN = "target_speed_15m"
+SUPPORTED_TRAFFIC_HORIZONS = (15, 30, 60)
+
+
+def get_target_column(horizon_minutes: int = 15) -> str:
+    if horizon_minutes not in SUPPORTED_TRAFFIC_HORIZONS:
+        raise ValueError(f"Unsupported traffic forecast horizon: {horizon_minutes}m. Choose from 15, 30, or 60.")
+    return f"target_speed_{horizon_minutes}m"
 
 
 def generate_corridor_traffic_history(
@@ -103,6 +110,7 @@ def generate_corridor_traffic_history(
 def _build_single_traffic_features(
     df: pd.DataFrame,
     utc_offset_minutes: Optional[int] = None,
+    horizon_minutes: int = 15,
 ) -> pd.DataFrame:
     """
     Transforms a single entity's 5-minute traffic records into feature matrices.
@@ -110,6 +118,8 @@ def _build_single_traffic_features(
     """
     if len(df) == 0:
         return pd.DataFrame()
+    target_col = get_target_column(horizon_minutes)
+    shift_steps = max(1, int(horizon_minutes) // 5)
 
     df = df.copy()
     try:
@@ -132,8 +142,8 @@ def _build_single_traffic_features(
     if "segment_id" in df.columns and len(df["segment_id"].dropna()) > 0:
         merged["segment_id"] = df["segment_id"].dropna().iloc[0]
 
-    # 1. Target: 15-min forward speed (shift by -3 for 5-minute interval series)
-    merged[TARGET_COLUMN] = merged["speed_kmh"].shift(-3)
+    # 1. Target: N-min forward speed (shift by -shift_steps for 5-minute interval series)
+    merged[target_col] = merged["speed_kmh"].shift(-shift_steps)
 
     # 2. Lags (prior observations only)
     merged["speed_lag_5m"] = merged["speed_kmh"].shift(1)
@@ -168,24 +178,34 @@ def _build_single_traffic_features(
 def build_traffic_features(
     df: pd.DataFrame,
     utc_offset_minutes: Optional[int] = None,
+    horizon_minutes: int = 15,
 ) -> pd.DataFrame:
     """
     Transforms raw 5-minute traffic records into feature matrices.
-    Target: speed shifted 3 steps (15 minutes) into the future.
+    Target: speed shifted horizon_minutes // 5 steps into the future (default 15 minutes).
     Features: calculated strictly using observations at or prior to time t.
     Guarantees entity isolation and drops invalid lags across time gaps (Section 4 of AGENTS.md).
     """
+    target_col = get_target_column(horizon_minutes)
     if "segment_id" in df.columns:
         groups = []
         for _, group_df in df.groupby("segment_id", as_index=False):
-            res = _build_single_traffic_features(group_df, utc_offset_minutes=utc_offset_minutes)
+            res = _build_single_traffic_features(
+                group_df,
+                utc_offset_minutes=utc_offset_minutes,
+                horizon_minutes=horizon_minutes,
+            )
             if len(res) > 0:
                 groups.append(res)
         if not groups:
-            return pd.DataFrame(columns=FEATURE_COLUMNS + [TARGET_COLUMN, "timestamp", "speed_kmh"])
+            return pd.DataFrame(columns=FEATURE_COLUMNS + [target_col, "timestamp", "speed_kmh"])
         return pd.concat(groups, ignore_index=True).sort_values(["timestamp", "segment_id"]).reset_index(drop=True)
     else:
-        return _build_single_traffic_features(df, utc_offset_minutes=utc_offset_minutes)
+        return _build_single_traffic_features(
+            df,
+            utc_offset_minutes=utc_offset_minutes,
+            horizon_minutes=horizon_minutes,
+        )
 
 
 def extract_traffic_features_row(
@@ -229,19 +249,25 @@ def chronological_split(
     df: pd.DataFrame,
     train_pct: float = 0.80,
     val_pct: float = 0.10,
-    embargo_steps: int = 3
+    embargo_steps: Optional[int] = None,
+    horizon_minutes: int = 15,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Splits time-ordered data chronologically into train, validation, and test splits.
     Enforces an embargo/purge gap of at least embargo_steps between splits
     to guarantee that training and validation target labels do not leak into subsequent splits.
     """
+    effective_embargo = (
+        int(embargo_steps)
+        if embargo_steps is not None
+        else max(3, int(horizon_minutes) // 5)
+    )
     n = len(df)
     train_idx = int(n * train_pct)
     val_idx = int(n * (train_pct + val_pct))
 
-    train_end = max(0, train_idx - embargo_steps)
-    val_end = max(train_idx, val_idx - embargo_steps)
+    train_end = max(0, train_idx - effective_embargo)
+    val_end = max(train_idx, val_idx - effective_embargo)
 
     train_df = df.iloc[:train_end].copy()
     val_df = df.iloc[train_idx:val_end].copy()

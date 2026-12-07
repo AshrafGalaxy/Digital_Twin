@@ -25,10 +25,11 @@ from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 from ml.conformal_calibrator import ConformalPredictionCalibrator
 from ml.features.traffic_features import (
     FEATURE_COLUMNS,
-    TARGET_COLUMN,
-    generate_corridor_traffic_history,
+    SUPPORTED_TRAFFIC_HORIZONS,
     build_traffic_features,
-    chronological_split
+    chronological_split,
+    generate_corridor_traffic_history,
+    get_target_column,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -38,14 +39,15 @@ MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
 def evaluate_baselines(
     train_df: pd.DataFrame,
-    test_df: pd.DataFrame
+    test_df: pd.DataFrame,
+    target_column: str = "target_speed_15m",
 ) -> Dict[str, Dict[str, float]]:
     """
     Evaluates standard non-ML baselines:
-    1. Persistence: y_hat_{t+15} = y_t
+    1. Persistence: y_hat_{t+h} = y_t
     2. Historical Average: grouped by (hour, is_weekend) from train split
     """
-    y_true = test_df[TARGET_COLUMN].values
+    y_true = test_df[target_column].values
 
     # 1. Persistence Baseline
     y_pred_persist = test_df["speed_kmh"].values
@@ -55,8 +57,8 @@ def evaluate_baselines(
     # 2. Historical Average Baseline
     train_df = train_df.copy()
     train_df["hour"] = train_df["timestamp"].dt.hour
-    hist_map = train_df.groupby(["hour", "is_weekend"])[TARGET_COLUMN].mean().to_dict()
-    train_mean = float(train_df[TARGET_COLUMN].mean()) if len(train_df) > 0 else 0.0
+    hist_map = train_df.groupby(["hour", "is_weekend"])[target_column].mean().to_dict()
+    train_mean = float(train_df[target_column].mean()) if len(train_df) > 0 else 0.0
 
     test_hours = test_df["timestamp"].dt.hour.values
     test_weekends = test_df["is_weekend"].values
@@ -72,34 +74,49 @@ def evaluate_baselines(
     }
 
 
-def train_traffic_forecaster(days: int = 21, seed: int = 42) -> Dict[str, Any]:
-    """Trains, validates, and serializes the 15-minute speed forecaster."""
-    print(f"[+] Generating {days}-day corridor traffic observation dataset...")
-    raw_df = generate_corridor_traffic_history(days=days, seed=seed)
-    featured_df = build_traffic_features(raw_df)
-    print(f"[+] Total feature rows: {len(featured_df)}")
+def train_traffic_forecaster(
+    days: int = 21,
+    seed: int = 42,
+    horizon_minutes: int = 15,
+) -> Dict[str, Any]:
+    """Trains, validates, and serializes the N-minute arterial speed forecaster."""
+    if horizon_minutes not in SUPPORTED_TRAFFIC_HORIZONS:
+        raise ValueError(f"Unsupported traffic forecast horizon: {horizon_minutes}m")
+    target_col = get_target_column(horizon_minutes)
+    model_id = "traffic-xgb-v1" if horizon_minutes == 15 else f"traffic-xgb-v1-{horizon_minutes}m"
+    artifact_filename = "traffic_xgb_v1.joblib" if horizon_minutes == 15 else f"traffic_xgb_v1_{horizon_minutes}m.joblib"
 
-    # 1. Chronological Split (80% train, 10% val, 10% test)
-    train_df, val_df, test_df = chronological_split(featured_df, train_pct=0.80, val_pct=0.10)
+    print(f"[+] Generating {days}-day corridor traffic observation dataset ({horizon_minutes}m horizon)...")
+    raw_df = generate_corridor_traffic_history(days=days, seed=seed)
+    featured_df = build_traffic_features(raw_df, horizon_minutes=horizon_minutes)
+    print(f"[+] Total feature rows ({horizon_minutes}m): {len(featured_df)}")
+
+    # 1. Chronological Split (80% train, 10% val, 10% test) with horizon embargo
+    train_df, val_df, test_df = chronological_split(
+        featured_df,
+        train_pct=0.80,
+        val_pct=0.10,
+        horizon_minutes=horizon_minutes,
+    )
     print(f"[+] Split sizes - Train: {len(train_df)}, Val: {len(val_df)}, Test: {len(test_df)}")
 
     X_train = train_df[FEATURE_COLUMNS]
-    y_train = train_df[TARGET_COLUMN]
+    y_train = train_df[target_col]
 
     X_val = val_df[FEATURE_COLUMNS]
-    y_val = val_df[TARGET_COLUMN]
+    y_val = val_df[target_col]
 
     X_test = test_df[FEATURE_COLUMNS]
-    y_test = test_df[TARGET_COLUMN]
+    y_test = test_df[target_col]
 
     # 2. Baseline Evaluation
-    baseline_metrics = evaluate_baselines(train_df, test_df)
+    baseline_metrics = evaluate_baselines(train_df, test_df, target_column=target_col)
     persist_mae = baseline_metrics["persistence"]["mae"]
     print(f"[+] Baseline (Persistence)  - Test MAE: {persist_mae:.3f} km/h, RMSE: {baseline_metrics['persistence']['rmse']:.3f} km/h")
     print(f"[+] Baseline (Historical)   - Test MAE: {baseline_metrics['historical_average']['mae']:.3f} km/h, RMSE: {baseline_metrics['historical_average']['rmse']:.3f} km/h")
 
     # 3. Train Primary XGBoost Regressor (Mean Estimate)
-    print("[+] Training primary XGBoost regressor (traffic-xgb-v1)...")
+    print(f"[+] Training primary XGBoost regressor ({model_id})...")
     xgb_model = XGBRegressor(
         n_estimators=150,
         max_depth=5,
@@ -168,11 +185,11 @@ def train_traffic_forecaster(days: int = 21, seed: int = 42) -> Dict[str, Any]:
 
     # 7. Package and Serialize Artifact
     artifact = {
-        "model_id": "traffic-xgb-v1",
+        "model_id": model_id,
         "domain": "TRAFFIC",
         "target_metric": "averageSpeedKmh",
         "target_entity": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01",
-        "horizon_minutes": 15,
+        "horizon_minutes": horizon_minutes,
         "unit": "km/h",
         "model": xgb_model,
         "model_p10": p10_model,
@@ -192,7 +209,7 @@ def train_traffic_forecaster(days: int = 21, seed: int = 42) -> Dict[str, Any]:
         "locality_caveat": "Prototype model evaluated on calibrated corridor simulation/replay series. Does not establish uncalibrated field accuracy for Pune Municipal Corporation."
     }
 
-    artifact_path = MODELS_DIR / "traffic_xgb_v1.joblib"
+    artifact_path = MODELS_DIR / artifact_filename
     joblib.dump(artifact, artifact_path)
     print(f"[OK] Saved model artifact to: {artifact_path}")
 
@@ -201,13 +218,13 @@ def train_traffic_forecaster(days: int = 21, seed: int = 42) -> Dict[str, Any]:
         from ml.training.mlflow_tracker import MLflowTracker
         tracker = MLflowTracker(experiment_name="Traffic_Speed_Forecasting")
         tracker.log_training_run(
-            run_name="traffic-xgb-v1-15m-speed",
+            run_name=f"{model_id}-{horizon_minutes}m-speed",
             parameters={
                 "model_type": "XGBRegressor",
                 "n_estimators": 150,
                 "max_depth": 5,
                 "learning_rate": 0.06,
-                "horizon_minutes": 15,
+                "horizon_minutes": horizon_minutes,
                 "training_days": days,
                 "random_seed": seed,
                 "train_pct": 0.80,
@@ -233,7 +250,7 @@ def train_traffic_forecaster(days: int = 21, seed: int = 42) -> Dict[str, Any]:
             },
             tags={
                 "domain": "TRAFFIC",
-                "model_id": "traffic-xgb-v1",
+                "model_id": model_id,
                 "target_entity": "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01",
                 "locality_caveat": "Prototype model evaluated on calibrated corridor simulation/replay series.",
                 "source_mode": "PREDICTED"
@@ -247,5 +264,13 @@ def train_traffic_forecaster(days: int = 21, seed: int = 42) -> Dict[str, Any]:
     return artifact
 
 
+def train_all_traffic_horizons(days: int = 21, seed: int = 42) -> Dict[int, Dict[str, Any]]:
+    """Trains and saves the 15m, 30m, and 60m arterial speed forecasting artifacts."""
+    return {
+        horizon: train_traffic_forecaster(days=days, seed=seed, horizon_minutes=horizon)
+        for horizon in SUPPORTED_TRAFFIC_HORIZONS
+    }
+
+
 if __name__ == "__main__":
-    train_traffic_forecaster()
+    train_all_traffic_horizons()

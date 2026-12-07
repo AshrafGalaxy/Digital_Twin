@@ -50,6 +50,11 @@ class CorridorForecaster:
 
     def __init__(self):
         self.traffic_artifact = self._load_model("traffic_xgb_v1.joblib")
+        self.traffic_artifacts: Dict[int, Optional[Dict[str, Any]]] = {
+            15: self.traffic_artifact,
+            30: self._load_model("traffic_xgb_v1_30m.joblib"),
+            60: self._load_model("traffic_xgb_v1_60m.joblib"),
+        }
         self.energy_artifact = self._load_model("energy_xgb_v1.joblib")
 
     def _load_model(self, filename: str) -> Optional[Dict[str, Any]]:
@@ -72,13 +77,21 @@ class CorridorForecaster:
         utc_offset_minutes: Optional[int] = None,
         max_speed_kmh: Optional[float] = None,
         min_speed_kmh: float = 5.0,
+        horizon_minutes: int = 15,
     ) -> Dict[str, Any]:
         """
-        Generates a 15-minute ahead speed prediction for a road segment.
+        Generates an N-minute ahead speed prediction (15m, 30m, or 60m) for a road segment.
         Returns point estimate, quantile bounds, conformal intervals, lag provenance, and PREDICTED provenance.
         """
+        if horizon_minutes not in (15, 30, 60):
+            raise ValueError(f"Unsupported traffic speed forecast horizon: {horizon_minutes}m. Choose 15, 30, or 60.")
+        active_artifact = (
+            self.traffic_artifact
+            if horizon_minutes == 15
+            else self.traffic_artifacts.get(horizon_minutes)
+        )
         now_utc = ensure_utc_datetime(now_utc)
-        target_utc = now_utc + timedelta(minutes=15)
+        target_utc = now_utc + timedelta(minutes=horizon_minutes)
         offset_minutes = get_corridor_utc_offset_minutes(utc_offset_minutes)
 
         lower_bound = float(max(0.0, min_speed_kmh))
@@ -143,7 +156,7 @@ class CorridorForecaster:
         }
 
         # Fallback if artifact is not loaded
-        if not self.traffic_artifact:
+        if not active_artifact:
             fallback_upper = upper_bound if max_speed_kmh is not None else 50.0
             fallback_lower = max(lower_bound, 10.0) if fallback_upper > 10.0 else lower_bound
             pred = float(np.clip(effective_speed * 0.95, fallback_lower, fallback_upper))
@@ -168,7 +181,7 @@ class CorridorForecaster:
                 "sourceMode": "PREDICTED",
                 "generatedAt": now_utc.isoformat(),
                 "targetTimestamp": target_utc.isoformat(),
-                "horizonMinutes": 15,
+                "horizonMinutes": horizon_minutes,
                 "predictedValue": round(pred, 2),
                 "confidenceLower": c_lower,
                 "confidenceUpper": c_upper,
@@ -194,9 +207,9 @@ class CorridorForecaster:
         X_input = pd.DataFrame([row_dict])[FEATURE_COLUMNS]
         
         # Primary prediction & Quantile bounds
-        raw_pred = float(self.traffic_artifact["model"].predict(X_input)[0])
-        raw_p10 = float(self.traffic_artifact["model_p10"].predict(X_input)[0])
-        raw_p90 = float(self.traffic_artifact["model_p90"].predict(X_input)[0])
+        raw_pred = float(active_artifact["model"].predict(X_input)[0])
+        raw_p10 = float(active_artifact["model_p10"].predict(X_input)[0])
+        raw_p90 = float(active_artifact["model_p90"].predict(X_input)[0])
 
         # Physical feasibility clamp parameterized by segment free-flow / speed limit
         pred = float(np.clip(raw_pred, lower_bound, upper_bound))
@@ -219,10 +232,10 @@ class CorridorForecaster:
         # Conformal prediction intervals & local feature attributions
         conformal = ConformalPredictionCalibrator.get_traffic_intervals(
             pred,
-            calibration=self.traffic_artifact.get("conformal_calibration"),
+            calibration=active_artifact.get("conformal_calibration"),
         )
         explanation = LocalModelExplainer.explain_prediction(
-            self.traffic_artifact["model"],
+            active_artifact["model"],
             X_input,
             FEATURE_COLUMNS,
             top_k=5,
@@ -241,7 +254,7 @@ class CorridorForecaster:
                 "Lag provenance degraded: speed lag history was synthesized."
             )
         else:
-            base_caveat = str(self.traffic_artifact.get("locality_caveat", "")).strip()
+            base_caveat = str(active_artifact.get("locality_caveat", "")).strip()
             if lag_degraded:
                 lag_note = (
                     "Lag provenance degraded: recent multi-point speed history unavailable; "
@@ -257,7 +270,7 @@ class CorridorForecaster:
             "sourceMode": "PREDICTED",
             "generatedAt": now_utc.isoformat(),
             "targetTimestamp": target_utc.isoformat(),
-            "horizonMinutes": 15,
+            "horizonMinutes": horizon_minutes,
             "predictedValue": round(pred, 2),
             "confidenceLower": round(p10, 2),
             "confidenceUpper": round(p90, 2),
@@ -269,13 +282,13 @@ class CorridorForecaster:
             "lagProvenance": lag_provenance,
             "explanation": explanation,
             "unit": "km/h",
-            "modelVersion": self.traffic_artifact.get("model_id", "traffic-xgb-v1"),
+            "modelVersion": active_artifact.get("model_id", "traffic-xgb-v1"),
             "inputQualityStatus": quality_status,
             "baselineComparison": {
                 "persistenceValue": None if input_omitted else round(effective_speed, 2),
-                "modelTestMae": self.traffic_artifact["metrics"]["test_mae"],
-                "persistenceMae": self.traffic_artifact["metrics"]["persistence_mae"],
-                "accuracyGainPct": self.traffic_artifact["metrics"]["improvement_vs_persistence_pct"]
+                "modelTestMae": active_artifact["metrics"]["test_mae"],
+                "persistenceMae": active_artifact["metrics"]["persistence_mae"],
+                "accuracyGainPct": active_artifact["metrics"]["improvement_vs_persistence_pct"]
             },
             "localityNotice": locality_notice
         }

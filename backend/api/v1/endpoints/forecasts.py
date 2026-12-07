@@ -56,15 +56,30 @@ def get_queue_forecast(
 @router.get("/traffic/{segment_id}", response_model=TrafficForecastResponse)
 def get_traffic_forecast(
     segment_id: str,
-    current_speed: Optional[float] = Query(None, description="Optional current observed speed in km/h")
+    current_speed: Optional[float] = Query(None, description="Optional current observed speed in km/h"),
+    horizon_minutes: int = Query(15, description="Forecast horizon in minutes (15, 30, or 60)"),
 ):
     """
-    Returns a 15-minute ahead vehicle speed forecast for a corridor road segment.
-    Includes 80% prediction interval (p10 to p90), baseline comparison, and model version.
+    Returns a 15m, 30m, or 60m ahead vehicle speed forecast for a corridor road segment.
+    Includes 80%/90% conformal calibration intervals, baseline comparison, and model version.
     """
+    if horizon_minutes not in (15, 30, 60):
+        raise HTTPException(
+            status_code=422,
+            detail="Unsupported horizon_minutes. Supported traffic speed horizons are 15, 30, or 60.",
+        )
     try:
-        forecast = forecast_service.get_traffic_forecast(segment_id, current_speed=current_speed)
+        if horizon_minutes == 15:
+            forecast = forecast_service.get_traffic_forecast(segment_id, current_speed=current_speed)
+        else:
+            forecast = forecast_service.get_traffic_forecast(
+                segment_id,
+                current_speed=current_speed,
+                horizon_minutes=horizon_minutes,
+            )
         return forecast
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         logger.error("Traffic forecast generation failed for segment %s: %s", segment_id, e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to generate traffic forecast.")

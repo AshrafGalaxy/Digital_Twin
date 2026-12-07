@@ -212,8 +212,9 @@ class ForecastService:
         speed_history: Optional[List[float]] = None,
         max_speed_kmh: Optional[float] = None,
         ambient_temp_c: Optional[float] = None,
+        horizon_minutes: int = 15,
     ) -> Dict[str, Any]:
-        """Generates 15-minute ahead speed forecast for a road segment using observed lag history."""
+        """Generates an N-minute ahead speed forecast (15m, 30m, or 60m) for a road segment using observed lag history."""
         ctx: Dict[str, Any] = {}
         if speed_history is None or max_speed_kmh is None or ambient_temp_c is None:
             ctx = self._fetch_segment_forecast_context(segment_id)
@@ -225,12 +226,16 @@ class ForecastService:
         resolved_max_speed = max_speed_kmh if max_speed_kmh is not None else ctx.get("max_speed_kmh")
         resolved_temp = ambient_temp_c if ambient_temp_c is not None else ctx.get("ambient_temp_c")
 
+        extra_kwargs: Dict[str, Any] = (
+            {"horizon_minutes": horizon_minutes} if horizon_minutes != 15 else {}
+        )
         return self.forecaster.predict_traffic_speed(
             segment_id=segment_id,
             current_speed=current_speed,
             speed_history=resolved_history,
             ambient_temp_c=resolved_temp,
             max_speed_kmh=resolved_max_speed,
+            **extra_kwargs,
         )
 
     DEFAULT_FACILITY_BASELINES: Dict[str, float] = {
@@ -459,6 +464,25 @@ class ForecastService:
                 "trainedAt": "",
                 "localityCaveat": "Heuristic fallback: model artifact unavailable. No holdout metrics computed."
             })
+
+        if self.forecaster.traffic_artifact is not None:
+            extra_traffic_artifacts = getattr(self.forecaster, "traffic_artifacts", {}) or {}
+            for horizon in (30, 60):
+                art = extra_traffic_artifacts.get(horizon)
+                if art:
+                    models.append({
+                        "modelId": art.get("model_id", f"traffic-xgb-v1-{horizon}m"),
+                        "domain": art.get("domain", "TRAFFIC"),
+                        "targetMetric": art.get("target_metric", "averageSpeedKmh"),
+                        "horizonMinutes": art.get("horizon_minutes", horizon),
+                        "unit": art.get("unit", "km/h"),
+                        "status": art.get("status", "APPROVED_FOR_DEMO"),
+                        "testMae": art["metrics"]["test_mae"],
+                        "testRmse": art["metrics"]["test_rmse"],
+                        "improvementVsPersistencePct": art["metrics"]["improvement_vs_persistence_pct"],
+                        "trainedAt": art.get("trained_at", ""),
+                        "localityCaveat": art.get("locality_caveat", "")
+                    })
 
         if self.forecaster.energy_artifact:
             art = self.forecaster.energy_artifact

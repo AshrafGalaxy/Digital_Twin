@@ -94,6 +94,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
 }) => {
   const [trafficForecast, setTrafficForecast] = useState<TrafficForecast | null>(null);
   const [energyForecast, setEnergyForecast] = useState<EnergyForecast | null>(null);
+  const [selectedHorizon, setSelectedHorizon] = useState<15 | 30 | 60>(15);
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true);
   const [isPulsing, setIsPulsing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +116,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
 
     const debounceTimer = setTimeout(() => {
       if (entityType === 'RoadSegment') {
-        fetchTrafficForecast(entityId, currentValue)
+        fetchTrafficForecast(entityId, currentValue, selectedHorizon)
           .then((data) => {
             if (!isSubscribed) return;
             setTrafficForecast(data);
@@ -155,7 +156,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
       isSubscribed = false;
       clearTimeout(debounceTimer);
     };
-  }, [entityType, entityId, currentValue]);
+  }, [entityType, entityId, currentValue, selectedHorizon]);
 
   if (isInitialLoading && !trafficForecast && !energyForecast) {
     return (
@@ -186,19 +187,41 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
     return (
       <div className="forecast-container">
         {/* Header */}
-        <div className="forecast-header">
+        <div className="forecast-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             <TrendingUp size={16} color="#2DD4BF" />
-            <span className="forecast-title">15-Min Speed Forecast</span>
+            <span className="forecast-title">{selectedHorizon}-Min Speed Forecast</span>
           </div>
-          <span className="provenance-badge badge-predicted">PREDICTED</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div role="group" aria-label="Speed forecast horizon" style={{ display: 'inline-flex', borderRadius: 4, border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+              {([15, 30, 60] as const).map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => setSelectedHorizon(h)}
+                  style={{
+                    padding: '2px 7px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: selectedHorizon === h ? 'var(--color-primary)' : 'var(--bg-surface)',
+                    color: selectedHorizon === h ? '#FFFFFF' : 'var(--text-muted)'
+                  }}
+                >
+                  {h}m
+                </button>
+              ))}
+            </div>
+            <span className="provenance-badge badge-predicted">PREDICTED</span>
+          </div>
         </div>
 
         {/* Prediction Hero Card */}
         <div className="forecast-hero-card">
           <div className="forecast-metric-row">
             <div>
-              <div className="forecast-label">Projected Speed (t + 15m)</div>
+              <div className="forecast-label">Projected Speed (t + {selectedHorizon}m)</div>
               <div className={`forecast-main-val ${isPulsing ? 'metric-pulse' : ''}`}>
                 {typeof trafficForecast.predictedValue === 'number' ? trafficForecast.predictedValue.toFixed(1) : '--'}
                 <span className="forecast-unit"> km/h</span>

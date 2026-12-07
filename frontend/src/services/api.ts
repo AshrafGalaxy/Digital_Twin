@@ -320,10 +320,16 @@ export async function fetchRecentScenarioRuns(studyAreaId?: string | null): Prom
   }
 }
 
-export async function fetchTrafficForecast(segmentId: string, currentSpeed?: number): Promise<any> {
-  const url = currentSpeed !== undefined
-    ? `${API_BASE}/forecasts/traffic/${encodeURIComponent(segmentId)}?current_speed=${currentSpeed}`
-    : `${API_BASE}/forecasts/traffic/${encodeURIComponent(segmentId)}`;
+export async function fetchTrafficForecast(
+  segmentId: string,
+  currentSpeed?: number,
+  horizonMinutes = 15
+): Promise<any> {
+  const params = new URLSearchParams();
+  if (currentSpeed !== undefined) params.set('current_speed', String(currentSpeed));
+  if (horizonMinutes !== 15) params.set('horizon_minutes', String(horizonMinutes));
+  const qs = params.toString();
+  const url = `${API_BASE}/forecasts/traffic/${encodeURIComponent(segmentId)}${qs ? `?${qs}` : ''}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Failed to fetch traffic forecast');
   return res.json();

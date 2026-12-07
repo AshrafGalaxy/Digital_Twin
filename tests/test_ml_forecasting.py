@@ -1112,6 +1112,53 @@ def test_forecaster_parameterized_bounds_and_synthesized_lag_provenance():
         forecaster.traffic_artifact = saved_art
 
 
+def test_multi_horizon_30m_and_60m_traffic_speed_models_and_api():
+    """Verify ENH-10: saved 30m/60m speed models, conformal intervals, ForecastService, and REST API."""
+    from fastapi.testclient import TestClient
+    from backend.main import app
+
+    models_dir = BASE_DIR / "artifacts" / "models"
+    for horizon, fname, expected_model_id in (
+        (30, "traffic_xgb_v1_30m.joblib", "traffic-xgb-v1-30m"),
+        (60, "traffic_xgb_v1_60m.joblib", "traffic-xgb-v1-60m"),
+    ):
+        artifact = joblib.load(models_dir / fname)
+        assert artifact["horizon_minutes"] == horizon
+        assert artifact["model_id"] == expected_model_id
+        assert artifact["metrics"]["improvement_vs_persistence_pct"] > 0.0
+        cal = artifact.get("conformal_calibration")
+        assert isinstance(cal, dict) and cal["available"] is True
+
+    service = ForecastService()
+    for horizon, expected_id in ((15, "traffic-xgb-v1"), (30, "traffic-xgb-v1-30m"), (60, "traffic-xgb-v1-60m")):
+        res = service.get_traffic_forecast(
+            "urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01",
+            current_speed=28.0,
+            horizon_minutes=horizon,
+        )
+        assert res["horizonMinutes"] == horizon
+        assert res["modelVersion"] == expected_id
+        assert res["sourceMode"] == "PREDICTED"
+        assert res["conformalIntervals"]["available"] is True
+
+    model_ids = {m["modelId"] for m in service.list_models()}
+    assert {"traffic-xgb-v1", "traffic-xgb-v1-30m", "traffic-xgb-v1-60m"}.issubset(model_ids)
+
+    api_client = TestClient(app)
+    r30 = api_client.get("/api/v1/forecasts/traffic/urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01?horizon_minutes=30&current_speed=26.0")
+    assert r30.status_code == 200
+    assert r30.json()["horizonMinutes"] == 30
+    assert r30.json()["modelVersion"] == "traffic-xgb-v1-30m"
+
+    r60 = api_client.get("/api/v1/forecasts/traffic/urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01?horizon_minutes=60&current_speed=26.0")
+    assert r60.status_code == 200
+    assert r60.json()["horizonMinutes"] == 60
+    assert r60.json()["modelVersion"] == "traffic-xgb-v1-60m"
+
+    r_bad = api_client.get("/api/v1/forecasts/traffic/urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01?horizon_minutes=45")
+    assert r_bad.status_code == 422
+
+
 if __name__ == "__main__":
     test_traffic_chronological_split_no_leakage()
     test_energy_chronological_split_no_leakage()
