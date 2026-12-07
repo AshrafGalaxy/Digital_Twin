@@ -611,6 +611,7 @@ SQLITE_TABLE_DDL = [
     """
     CREATE TABLE IF NOT EXISTS building_thermal_zones (
         id TEXT PRIMARY KEY,
+        study_area_id TEXT REFERENCES study_areas(id),
         building_id TEXT NOT NULL,
         zone_name TEXT NOT NULL,
         floor_number INTEGER NOT NULL,
@@ -647,6 +648,7 @@ SQLITE_TABLE_DDL = [
     """
     CREATE TABLE IF NOT EXISTS solar_pv_arrays (
         id TEXT PRIMARY KEY,
+        study_area_id TEXT REFERENCES study_areas(id),
         facility_id TEXT NOT NULL,
         inverter_id TEXT NOT NULL,
         collector_area_sqm REAL NOT NULL,
@@ -792,6 +794,7 @@ SQLITE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_advisory_audit_time ON advisory_audit_log (created_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_advisory_recs_status ON advisory_recommendations (is_fixture, domain, status, updated_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_energy_nodes_parent ON energy_network_nodes (parent_node_id);",
+    "CREATE INDEX IF NOT EXISTS idx_energy_nodes_study_area ON energy_network_nodes (study_area_id);",
     "CREATE INDEX IF NOT EXISTS idx_energy_nodes_type ON energy_network_nodes (node_type);",
     "CREATE INDEX IF NOT EXISTS idx_energy_telemetry_asset_time ON energy_asset_telemetry (asset_id, observed_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_energy_telemetry_obs ON energy_asset_telemetry (observed_at DESC);",
@@ -806,6 +809,8 @@ SQLITE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_shm_span_time ON shm_telemetry (span_id, observed_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_zone_occ_zone_time ON zone_occupancy_telemetry (zone_id, observed_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_thermal_zones_bld ON building_thermal_zones (building_id);",
+    "CREATE INDEX IF NOT EXISTS idx_thermal_zones_study_area ON building_thermal_zones (study_area_id);",
+    "CREATE INDEX IF NOT EXISTS idx_solar_arrays_study_area ON solar_pv_arrays (study_area_id);",
     "CREATE INDEX IF NOT EXISTS idx_env_obs_station_time ON environment_observations (station_id, observed_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_road_segments_study_area ON road_segments (study_area_id);",
     "CREATE INDEX IF NOT EXISTS idx_road_segments_from_intersection ON road_segments (from_intersection);",
@@ -835,6 +840,27 @@ async def _migrate_sqlite(session: AsyncSession) -> int:
             await session.execute(text("ALTER TABLE traffic_15m_aggregates ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'REPLAY'"))
     except Exception:
         pass
+    for tbl_name, col_match in (
+        ("building_thermal_zones", "building_id"),
+        ("solar_pv_arrays", "facility_id"),
+    ):
+        try:
+            tbl_info = await session.execute(text(f"PRAGMA table_info({tbl_name})"))
+            tbl_cols = [r[1] for r in tbl_info.fetchall()]
+            if tbl_cols and "study_area_id" not in tbl_cols:
+                await session.execute(text(f"ALTER TABLE {tbl_name} ADD COLUMN study_area_id TEXT REFERENCES study_areas(id)"))
+            if tbl_cols:
+                await session.execute(
+                    text(
+                        f"UPDATE {tbl_name} SET study_area_id = COALESCE("
+                        f"(SELECT study_area_id FROM building_zones bz WHERE bz.id = {tbl_name}.{col_match} LIMIT 1), "
+                        f"CASE WHEN {tbl_name}.{col_match} LIKE '%:PUNE:%' "
+                        f"THEN 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' ELSE NULL END"
+                        f") WHERE study_area_id IS NULL"
+                    )
+                )
+        except Exception:
+            pass
     await session.commit()
     return tables_count
 
@@ -854,6 +880,18 @@ async def _migrate_postgres(session: AsyncSession) -> int:
                 except Exception as ex:
                     await session.rollback()
                     logger.debug("PostgreSQL statement notice: %s", ex)
+    for pg_stmt in (
+        "ALTER TABLE building_thermal_zones ADD COLUMN IF NOT EXISTS study_area_id VARCHAR(128);",
+        "ALTER TABLE solar_pv_arrays ADD COLUMN IF NOT EXISTS study_area_id VARCHAR(128);",
+        "UPDATE building_thermal_zones SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND building_id LIKE '%:PUNE:%';",
+        "UPDATE solar_pv_arrays SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND facility_id LIKE '%:PUNE:%';",
+    ):
+        try:
+            await session.execute(text(pg_stmt))
+            await session.commit()
+        except Exception as ex:
+            await session.rollback()
+            logger.debug("PostgreSQL study_area_id migration notice: %s", ex)
     return 31
 
 
@@ -1793,30 +1831,31 @@ async def _seed_building_thermal_zones(session: AsyncSession, is_pg: bool) -> in
         if is_pg:
             stmt_zone = text("""
                 INSERT INTO building_thermal_zones (
-                    id, building_id, zone_name, floor_number, floor_area_sqm,
+                    id, study_area_id, building_id, zone_name, floor_number, floor_area_sqm,
                     thermal_capacitance_cin, thermal_capacitance_cenv,
                     thermal_resistance_r1, thermal_resistance_r2,
                     chiller_cooling_cop, nominal_setpoint_c
                 ) VALUES (
-                    :id, :building_id, :zone_name, :floor_number, :floor_area_sqm,
+                    :id, :study_area_id, :building_id, :zone_name, :floor_number, :floor_area_sqm,
                     :cin, :cenv, :r1, :r2, :cop, :setpoint
                 ) ON CONFLICT (id) DO NOTHING;
             """)
         else:
             stmt_zone = text("""
                 INSERT OR IGNORE INTO building_thermal_zones (
-                    id, building_id, zone_name, floor_number, floor_area_sqm,
+                    id, study_area_id, building_id, zone_name, floor_number, floor_area_sqm,
                     thermal_capacitance_cin, thermal_capacitance_cenv,
                     thermal_resistance_r1, thermal_resistance_r2,
                     chiller_cooling_cop, nominal_setpoint_c
                 ) VALUES (
-                    :id, :building_id, :zone_name, :floor_number, :floor_area_sqm,
+                    :id, :study_area_id, :building_id, :zone_name, :floor_number, :floor_area_sqm,
                     :cin, :cenv, :r1, :r2, :cop, :setpoint
                 );
             """)
 
         await session.execute(stmt_zone, {
             "id": z["id"],
+            "study_area_id": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
             "building_id": z["building_id"],
             "zone_name": z["zone_name"],
             "floor_number": z["floor_number"],
@@ -1933,6 +1972,7 @@ async def _seed_solar_pv_arrays(session: AsyncSession, is_pg: bool) -> int:
     arrays: List[Dict[str, Any]] = [
         {
             "id": "AST-PV-PHOENIX-01",
+            "study_area_id": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
             "facility_id": "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01",
             "inverter_id": "INV-PHOENIX-ROOF-01",
             "collector_area_sqm": 6486.49,
@@ -1944,6 +1984,7 @@ async def _seed_solar_pv_arrays(session: AsyncSession, is_pg: bool) -> int:
         },
         {
             "id": "AST-PV-SOLITAIRE-01",
+            "study_area_id": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
             "facility_id": "urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-01",
             "inverter_id": "INV-SOLITAIRE-ROOF-01",
             "collector_area_sqm": 4324.32,
@@ -1955,6 +1996,7 @@ async def _seed_solar_pv_arrays(session: AsyncSession, is_pg: bool) -> int:
         },
         {
             "id": "AST-PV-HYATT-01",
+            "study_area_id": "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
             "facility_id": "urn:ngsi-ld:Building:PUNE:BLD-HYATT-01",
             "inverter_id": "INV-HYATT-ROOF-01",
             "collector_area_sqm": 2432.43,
@@ -1971,11 +2013,11 @@ async def _seed_solar_pv_arrays(session: AsyncSession, is_pg: bool) -> int:
         if is_pg:
             stmt = text("""
                 INSERT INTO solar_pv_arrays (
-                    id, facility_id, inverter_id, collector_area_sqm,
+                    id, study_area_id, facility_id, inverter_id, collector_area_sqm,
                     nominal_efficiency, thermal_derating_coeff,
                     tilt_degrees, azimuth_degrees, rated_peak_power_kw
                 ) VALUES (
-                    :id, :facility_id, :inverter_id, :collector_area_sqm,
+                    :id, :study_area_id, :facility_id, :inverter_id, :collector_area_sqm,
                     :nominal_efficiency, :thermal_derating_coeff,
                     :tilt_degrees, :azimuth_degrees, :rated_peak_power_kw
                 ) ON CONFLICT (id) DO NOTHING;
@@ -1983,11 +2025,11 @@ async def _seed_solar_pv_arrays(session: AsyncSession, is_pg: bool) -> int:
         else:
             stmt = text("""
                 INSERT OR IGNORE INTO solar_pv_arrays (
-                    id, facility_id, inverter_id, collector_area_sqm,
+                    id, study_area_id, facility_id, inverter_id, collector_area_sqm,
                     nominal_efficiency, thermal_derating_coeff,
                     tilt_degrees, azimuth_degrees, rated_peak_power_kw
                 ) VALUES (
-                    :id, :facility_id, :inverter_id, :collector_area_sqm,
+                    :id, :study_area_id, :facility_id, :inverter_id, :collector_area_sqm,
                     :nominal_efficiency, :thermal_derating_coeff,
                     :tilt_degrees, :azimuth_degrees, :rated_peak_power_kw
                 );

@@ -431,6 +431,24 @@ export const App: React.FC = () => {
     };
   }, [isConsoleSessionActive]);
 
+  // Synchronize energy entity catalog whenever active study area scope changes
+  useEffect(() => {
+    if (!isConsoleSessionActive || !hasLoadedAssetsRef.current) return;
+    let isCancelled = false;
+    fetchEnergyEntities(activeStudyArea?.studyAreaId || null)
+      .then((list) => {
+        if (!isCancelled) {
+          setEnergyEntities(Array.isArray(list) ? list : []);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) setEnergyEntities([]);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isConsoleSessionActive, activeStudyArea?.studyAreaId]);
+
   // Connect to Real-Time State Stream only during active desktop console sessions
   useEffect(() => {
     if (!isConsoleSessionActive) {
@@ -834,6 +852,7 @@ export const App: React.FC = () => {
             <EnergyAnalyticsView
               sourceMode={effectiveMode}
               energyEntities={energyEntities}
+              activeStudyArea={activeStudyArea}
               liveStates={effectiveStates}
             />
           </Suspense>

@@ -126,7 +126,9 @@ def test_view_integration_in_energy_analytics_view() -> None:
     assert "Thermal Comfort & Dynamic Setback Heatmap" in view_content
 
     # Rendered block
-    assert "<ThermalComfortHeatmap sourceMode={sourceMode} />" in view_content
+    assert "<ThermalComfortHeatmap" in view_content
+    assert "sourceMode={sourceMode}" in view_content
+    assert "studyAreaId={activeStudyAreaId}" in view_content
 
 
 def test_api_service_endpoints() -> None:

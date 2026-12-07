@@ -12,6 +12,8 @@ vi.mock('../../services/api', async (importOriginal) => {
     fetchLiveEnergyTelemetry: vi.fn(),
     fetchMicrogridSummary: vi.fn(),
     fetchFeederThermalMargins: vi.fn(),
+    fetchEnergyAdvisories: vi.fn(),
+    fetchThermalZones: vi.fn(),
     fetchEnergyForecast: vi.fn(),
     fetchMultiHorizonLoadForecast: vi.fn(),
     fetchSolarArrays: vi.fn(),
@@ -66,6 +68,8 @@ describe('EnergyAnalyticsView non-fabrication and honest telemetry state', () =>
       observedAt: '2026-10-23T12:00:00Z',
     });
     vi.mocked(api.fetchFeederThermalMargins).mockResolvedValue([]);
+    vi.mocked(api.fetchEnergyAdvisories).mockResolvedValue([]);
+    vi.mocked(api.fetchThermalZones).mockResolvedValue([]);
     vi.mocked(api.fetchEnergyForecast).mockResolvedValue({
       entityId: SAMPLE_BUILDING.id,
       entityType: 'Building',
@@ -116,5 +120,81 @@ describe('EnergyAnalyticsView non-fabrication and honest telemetry state', () =>
     await waitFor(() => {
       expect(api.fetchEnergyForecast).toHaveBeenCalledWith(SAMPLE_BUILDING.id, undefined);
     });
+  });
+
+  it('scopes all energy API calls by activeStudyArea and hides Pune fallback facilities for non-reference corridors', async () => {
+    vi.mocked(api.fetchEnergyTopology).mockResolvedValue({
+      studyAreaId: 'SA-LONDON-CUSTOM',
+      totalNodes: 0,
+      generatedAt: '2026-10-23T12:00:00Z',
+      substation: null,
+    });
+    vi.mocked(api.fetchMicrogridSummary).mockResolvedValue({
+      gridImportKw: 0,
+      solarGenerationKw: 0,
+      bessPowerKw: 0,
+      bessStateOfChargePct: 0,
+      evChargingLoadKw: 0,
+      buildingLoadKw: 0,
+      netPowerFactor: 0,
+      frequencyHz: null,
+      evActivePlugs: null,
+      evTotalPlugs: null,
+      solarIrradianceWm2: null,
+      renewableSelfConsumptionPct: 0,
+      carbonOffsetKgPerHour: 0,
+      sourceMode: 'SIMULATION',
+      qualityStatus: 'DEGRADED',
+      observedAt: '2026-10-23T12:00:00Z',
+    });
+
+    render(
+      <EnergyAnalyticsView
+        sourceMode="SIMULATION"
+        energyEntities={[]}
+        activeStudyArea={{
+          topologyId: 'topo-london',
+          studyAreaId: 'SA-LONDON-CUSTOM',
+          version: '1.0.0',
+          networkGeojson: { type: 'FeatureCollection', features: [] },
+          intersectionsCount: 2,
+          roadSegmentsCount: 4,
+          isVerified: true,
+          canPromoteToAdvisory: true,
+          verificationLayers: {},
+          calibrationParams: {},
+          centerLatitude: 51.5074,
+          centerLongitude: -0.1278,
+          timezone: 'Europe/London',
+          status: 'ACTIVE',
+          createdAt: '2026-10-23T12:00:00Z',
+        }}
+        liveStates={{}}
+      />
+    );
+
+    await waitFor(() => {
+      expect(api.fetchEnergyTopology).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
+      expect(api.fetchLiveEnergyTelemetry).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
+      expect(api.fetchMicrogridSummary).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
+      expect(api.fetchFeederThermalMargins).toHaveBeenCalledWith(undefined, 'SA-LONDON-CUSTOM');
+    });
+
+    expect(
+      await screen.findByText(/No electrical distribution nodes are registered for study area/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Thermal Comfort & Dynamic Setback Heatmap/i }));
+    await waitFor(() => {
+      expect(api.fetchThermalZones).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
+    });
+    expect(screen.queryByRole('button', { name: 'Phoenix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Solitaire' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Commercial Demand Forecasting/i }));
+    await waitFor(() => {
+      expect(api.fetchSolarArrays).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
+    });
+    expect(screen.getByText(/No registered building facilities available in active energy context/i)).toBeInTheDocument();
   });
 });

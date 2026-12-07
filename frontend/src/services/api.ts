@@ -132,8 +132,9 @@ export async function fetchSensors(): Promise<TrafficSensorAsset[]> {
   return res.json();
 }
 
-export async function fetchEnergyEntities(): Promise<BuildingAsset[]> {
-  const res = await resilientFetch(`${API_BASE}/assets/energy`);
+export async function fetchEnergyEntities(studyAreaId?: string | null): Promise<BuildingAsset[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/assets/energy${query}`);
   if (!res.ok) throw new Error('Failed to fetch energy entities');
   return res.json();
 }
@@ -985,20 +986,23 @@ export async function fetchIntersectionOptimalTiming(
   return res.json();
 }
 
-export async function fetchEnergyTopology(): Promise<EnergyTopologyTreeResponse> {
-  const res = await resilientFetch(`${API_BASE}/energy/topology`);
+export async function fetchEnergyTopology(studyAreaId?: string | null): Promise<EnergyTopologyTreeResponse> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/energy/topology${query}`);
   if (!res.ok) throw new Error('Failed to fetch electrical network topology');
   return res.json();
 }
 
-export async function fetchLiveEnergyTelemetry(): Promise<EnergyAssetTelemetry[]> {
-  const res = await resilientFetch(`${API_BASE}/energy/telemetry/live`);
+export async function fetchLiveEnergyTelemetry(studyAreaId?: string | null): Promise<EnergyAssetTelemetry[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/energy/telemetry/live${query}`);
   if (!res.ok) throw new Error('Failed to fetch live energy telemetry');
   return res.json();
 }
 
-export async function fetchMicrogridSummary(): Promise<MicrogridSummary> {
-  const res = await resilientFetch(`${API_BASE}/energy/summary`);
+export async function fetchMicrogridSummary(studyAreaId?: string | null): Promise<MicrogridSummary> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/energy/summary${query}`);
   if (!res.ok) throw new Error('Failed to fetch microgrid summary');
   return res.json();
 }
@@ -1013,10 +1017,12 @@ export async function fetchEnergyHistory(assetId: string, limit: number = 40): P
   }
 }
 
-export async function triggerEnergyTick(stepSeconds: number = 5): Promise<any[]> {
+export async function triggerEnergyTick(stepSeconds: number = 5, studyAreaId?: string | null): Promise<any[]> {
   const clampedStep = Math.max(1, Math.min(3600, Math.round(stepSeconds)));
+  const params = new URLSearchParams({ step_seconds: String(clampedStep) });
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
   const res = await resilientFetch(
-    `${API_BASE}/energy/telemetry/tick?step_seconds=${encodeURIComponent(clampedStep)}`,
+    `${API_BASE}/energy/telemetry/tick?${params.toString()}`,
     {
       method: 'POST',
       headers: getAuthHeaders()
@@ -1032,8 +1038,8 @@ export async function triggerEnergyTick(stepSeconds: number = 5): Promise<any[]>
   return res.json();
 }
 
-export async function advanceEnergyTelemetry(stepSeconds: number = 60): Promise<any[]> {
-  return triggerEnergyTick(stepSeconds);
+export async function advanceEnergyTelemetry(stepSeconds: number = 60, studyAreaId?: string | null): Promise<any[]> {
+  return triggerEnergyTick(stepSeconds, studyAreaId);
 }
 
 export interface FeederThermalMargin {
@@ -1078,29 +1084,37 @@ export interface PowerBalanceResponse {
   };
 }
 
-export async function fetchPowerBalance(substationId?: string): Promise<PowerBalanceResponse> {
-  const url = substationId
-    ? `${API_BASE}/energy/power-balance?substation_id=${encodeURIComponent(substationId)}`
-    : `${API_BASE}/energy/power-balance`;
+export async function fetchPowerBalance(substationId?: string, studyAreaId?: string | null): Promise<PowerBalanceResponse> {
+  const params = new URLSearchParams();
+  if (substationId) params.set('substation_id', substationId);
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  const qs = params.toString();
+  const url = `${API_BASE}/energy/power-balance${qs ? `?${qs}` : ''}`;
   const res = await resilientFetch(url);
-  if (!res.ok) throw new Error('Failed to fetch electrical power balance');
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.detail || `Failed to fetch electrical power balance (${res.status})`);
+  }
   return res.json();
 }
 
-export async function fetchFeederThermalMargins(substationId?: string): Promise<FeederThermalMargin[]> {
-  const url = substationId
-    ? `${API_BASE}/energy/feeders/thermal-margins?substation_id=${encodeURIComponent(substationId)}`
-    : `${API_BASE}/energy/feeders/thermal-margins`;
+export async function fetchFeederThermalMargins(substationId?: string, studyAreaId?: string | null): Promise<FeederThermalMargin[]> {
+  const params = new URLSearchParams();
+  if (substationId) params.set('substation_id', substationId);
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  const qs = params.toString();
+  const url = `${API_BASE}/energy/feeders/thermal-margins${qs ? `?${qs}` : ''}`;
   const res = await resilientFetch(url);
   if (!res.ok) throw new Error('Failed to fetch feeder thermal margins');
   return res.json();
 }
 
-export async function fetchPowerBalanceHistory(substationId?: string, limit: number = 30): Promise<any[]> {
+export async function fetchPowerBalanceHistory(substationId?: string, limit: number = 30, studyAreaId?: string | null): Promise<any[]> {
   try {
-    const url = substationId
-      ? `${API_BASE}/energy/power-balance/history?substation_id=${encodeURIComponent(substationId)}&limit=${limit}`
-      : `${API_BASE}/energy/power-balance/history?limit=${limit}`;
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (substationId) params.set('substation_id', substationId);
+    if (studyAreaId) params.set('study_area_id', studyAreaId);
+    const url = `${API_BASE}/energy/power-balance/history?${params.toString()}`;
     const res = await resilientFetch(url);
     if (!res.ok) return [];
     return res.json();
@@ -1224,9 +1238,12 @@ export async function redeemMagicLink(token: string): Promise<AuthUser> {
   return res.json();
 }
 
-export async function fetchEnergyAdvisories(status?: string): Promise<EnergyAdvisoryDossier[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : '';
-  const res = await resilientFetch(`${API_BASE}/energy/advisories${query}`);
+export async function fetchEnergyAdvisories(status?: string, studyAreaId?: string | null): Promise<EnergyAdvisoryDossier[]> {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  const qs = params.toString();
+  const res = await resilientFetch(`${API_BASE}/energy/advisories${qs ? `?${qs}` : ''}`);
   if (!res.ok) throw new Error('Failed to fetch energy demand-response advisories');
   return res.json();
 }
@@ -1324,8 +1341,9 @@ export interface PrecoolingSimulationResult {
   nonActuationDisclaimer: string;
 }
 
-export async function fetchThermalZones(): Promise<BuildingZoneThermalState[]> {
-  const res = await resilientFetch(`${API_BASE}/energy/zones`);
+export async function fetchThermalZones(studyAreaId?: string | null): Promise<BuildingZoneThermalState[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/energy/zones${query}`);
   if (!res.ok) throw new Error('Failed to fetch building thermal zones');
   return res.json();
 }
@@ -1524,8 +1542,9 @@ export interface SolarPerformanceEvaluationResponse {
   nonActuationDisclaimer: string;
 }
 
-export async function fetchSolarArrays(): Promise<SolarPVArrayInfo[]> {
-  const res = await resilientFetch(`${API_BASE}/energy/solar/arrays`);
+export async function fetchSolarArrays(studyAreaId?: string | null): Promise<SolarPVArrayInfo[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/energy/solar/arrays${query}`);
   if (!res.ok) throw new Error('Failed to fetch solar PV arrays');
   return res.json();
 }
@@ -1785,8 +1804,10 @@ export async function optimizeBessSchedule(payload: {
   return res.json();
 }
 
-export async function fetchBessSchedule(facilityId: string): Promise<BessOptimizationResult> {
-  const res = await resilientFetch(`${API_BASE}/energy/bess/schedule?facility_id=${encodeURIComponent(facilityId)}`);
+export async function fetchBessSchedule(facilityId: string, studyAreaId?: string | null): Promise<BessOptimizationResult> {
+  const params = new URLSearchParams({ facility_id: facilityId });
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  const res = await resilientFetch(`${API_BASE}/energy/bess/schedule?${params.toString()}`);
   if (!res.ok) throw new Error(`Failed to fetch active BESS schedule (${res.status})`);
   return res.json();
 }

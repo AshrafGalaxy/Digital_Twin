@@ -107,7 +107,8 @@ class PowerBalanceService:
     async def calculate_power_balance(
         self,
         substation_id: Optional[str] = None,
-        session: Optional[AsyncSession] = None
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Evaluates live Kirchhoff active power conservation and branch thermal margins
@@ -120,11 +121,24 @@ class PowerBalanceService:
             close_session = True
 
         try:
-            # 1. Fetch latest telemetry and registered nodes
-            telemetry_list = await energy_topology_service.get_live_telemetry(session=session)
-            nodes_res = await session.execute(
-                text("SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, rated_capacity_kva, rated_current_amps, properties FROM energy_network_nodes ORDER BY node_id ASC")
+            # 1. Fetch latest telemetry and registered nodes (scoped by study_area_id when supplied)
+            telemetry_list = await energy_topology_service.get_live_telemetry(
+                session=session,
+                study_area_id=study_area_id,
             )
+            if study_area_id:
+                nodes_res = await session.execute(
+                    text(
+                        "SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, "
+                        "rated_capacity_kva, rated_current_amps, properties "
+                        "FROM energy_network_nodes WHERE study_area_id = :study_area_id ORDER BY node_id ASC"
+                    ),
+                    {"study_area_id": study_area_id},
+                )
+            else:
+                nodes_res = await session.execute(
+                    text("SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, rated_capacity_kva, rated_current_amps, properties FROM energy_network_nodes ORDER BY node_id ASC")
+                )
             raw_nodes = nodes_res.fetchall()
 
             # Build map by asset ID
@@ -333,7 +347,8 @@ class PowerBalanceService:
     async def record_power_balance_snapshot(
         self,
         substation_id: Optional[str] = None,
-        session: Optional[AsyncSession] = None
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Calculates power balance and persists an authoritative snapshot to Table 34 (energy_power_balance_history).
@@ -344,7 +359,11 @@ class PowerBalanceService:
             close_session = True
 
         try:
-            snapshot = await self.calculate_power_balance(substation_id=substation_id, session=session)
+            snapshot = await self.calculate_power_balance(
+                substation_id=substation_id,
+                session=session,
+                study_area_id=study_area_id,
+            )
             now_utc = datetime.now(timezone.utc)
             is_pg = get_active_backend() == "postgresql"
 
@@ -402,19 +421,30 @@ class PowerBalanceService:
     async def get_feeder_thermal_margins(
         self,
         substation_id: Optional[str] = None,
-        session: Optional[AsyncSession] = None
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Retrieves feeder branch thermal ampacity loading margins and available headroom.
         """
-        balance = await self.calculate_power_balance(substation_id=substation_id, session=session)
-        return balance.get("feeders", [])
+        try:
+            balance = await self.calculate_power_balance(
+                substation_id=substation_id,
+                session=session,
+                study_area_id=study_area_id,
+            )
+            return balance.get("feeders", [])
+        except LookupError:
+            if study_area_id and not substation_id:
+                return []
+            raise
 
     async def get_power_balance_history(
         self,
         substation_id: Optional[str] = None,
         limit: int = 50,
-        session: Optional[AsyncSession] = None
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Retrieves historical power balance snapshots from Table 34.
@@ -432,10 +462,18 @@ class PowerBalanceService:
                        critical_feeder_id, thermal_alert_status, source_mode, quality_status
                 FROM energy_power_balance_history
             """
+            clauses: List[str] = []
             params: Dict[str, Any] = {"limit": limit}
             if substation_id:
-                query += " WHERE substation_id = :substation_id"
+                clauses.append("substation_id = :substation_id")
                 params["substation_id"] = substation_id
+            if study_area_id:
+                clauses.append(
+                    "substation_id IN (SELECT node_id FROM energy_network_nodes WHERE study_area_id = :study_area_id)"
+                )
+                params["study_area_id"] = study_area_id
+            if clauses:
+                query += " WHERE " + " AND ".join(clauses)
             query += " ORDER BY observed_at DESC LIMIT :limit"
 
             res = await session.execute(text(query), params)

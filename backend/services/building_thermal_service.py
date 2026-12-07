@@ -811,30 +811,58 @@ class BuildingThermalService:
     # Database Persistence & API Integration
     # =========================================================================
 
-    async def get_all_thermal_zones(self, session: AsyncSession) -> List[Dict[str, Any]]:
+    async def get_all_thermal_zones(
+        self,
+        session: AsyncSession,
+        study_area_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        Retrieves all thermal zones with their physical configuration and latest telemetry state.
+        Retrieves thermal zones with their physical configuration and latest telemetry state,
+        optionally filtered by study_area_id.
         """
         try:
-            query = text("""
-                SELECT 
-                    z.id, z.building_id, z.zone_name, z.floor_number, z.floor_area_sqm,
-                    z.thermal_capacitance_cin, z.thermal_capacitance_cenv,
-                    z.thermal_resistance_r1, z.thermal_resistance_r2,
-                    z.chiller_cooling_cop, z.nominal_setpoint_c,
-                    t.observed_at, t.occupant_count, t.co2_ppm, t.occupancy_density_pax_sqm,
-                    t.hvac_mode, t.current_temp_c, t.envelope_temp_c, t.cooling_kw_th,
-                    t.chiller_electrical_kw, t.ashrae55_compliant
-                FROM building_thermal_zones z
-                LEFT JOIN zone_occupancy_telemetry t ON t.id = (
-                    SELECT id FROM zone_occupancy_telemetry
-                    WHERE zone_id = z.id
-                    ORDER BY observed_at DESC
-                    LIMIT 1
-                )
-                ORDER BY z.id ASC;
-            """)
-            res = await session.execute(query)
+            if study_area_id:
+                query = text("""
+                    SELECT 
+                        z.id, z.building_id, z.zone_name, z.floor_number, z.floor_area_sqm,
+                        z.thermal_capacitance_cin, z.thermal_capacitance_cenv,
+                        z.thermal_resistance_r1, z.thermal_resistance_r2,
+                        z.chiller_cooling_cop, z.nominal_setpoint_c,
+                        t.observed_at, t.occupant_count, t.co2_ppm, t.occupancy_density_pax_sqm,
+                        t.hvac_mode, t.current_temp_c, t.envelope_temp_c, t.cooling_kw_th,
+                        t.chiller_electrical_kw, t.ashrae55_compliant
+                    FROM building_thermal_zones z
+                    LEFT JOIN building_zones bz ON bz.id = z.building_id
+                    LEFT JOIN zone_occupancy_telemetry t ON t.id = (
+                        SELECT id FROM zone_occupancy_telemetry
+                        WHERE zone_id = z.id
+                        ORDER BY observed_at DESC
+                        LIMIT 1
+                    )
+                    WHERE COALESCE(z.study_area_id, bz.study_area_id) = :study_area_id
+                    ORDER BY z.id ASC;
+                """)
+                res = await session.execute(query, {"study_area_id": study_area_id})
+            else:
+                query = text("""
+                    SELECT 
+                        z.id, z.building_id, z.zone_name, z.floor_number, z.floor_area_sqm,
+                        z.thermal_capacitance_cin, z.thermal_capacitance_cenv,
+                        z.thermal_resistance_r1, z.thermal_resistance_r2,
+                        z.chiller_cooling_cop, z.nominal_setpoint_c,
+                        t.observed_at, t.occupant_count, t.co2_ppm, t.occupancy_density_pax_sqm,
+                        t.hvac_mode, t.current_temp_c, t.envelope_temp_c, t.cooling_kw_th,
+                        t.chiller_electrical_kw, t.ashrae55_compliant
+                    FROM building_thermal_zones z
+                    LEFT JOIN zone_occupancy_telemetry t ON t.id = (
+                        SELECT id FROM zone_occupancy_telemetry
+                        WHERE zone_id = z.id
+                        ORDER BY observed_at DESC
+                        LIMIT 1
+                    )
+                    ORDER BY z.id ASC;
+                """)
+                res = await session.execute(query)
             rows = res.fetchall()
 
             if not rows:

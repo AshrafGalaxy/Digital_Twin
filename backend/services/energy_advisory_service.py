@@ -64,6 +64,7 @@ class EnergyAdvisoryService:
         # Canonical Demand Response Advisory for Commercial Retail Complex
         adv_phoenix = EnergyAdvisoryDossier(
             advisoryId="ADVISORY-DR-20261023-001",
+            studyAreaId="urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR",
             facilityId="urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01",
             facilityName="Commercial Retail Complex & Zone",
             feederId="FDR-11KV-01",
@@ -101,12 +102,18 @@ class EnergyAdvisoryService:
         )
         self._advisories[adv_phoenix.advisoryId] = adv_phoenix
 
-    def list_advisories(self, status: Optional[AdvisoryStatus] = None) -> List[EnergyAdvisoryDossier]:
-        """Returns all registered energy demand response dossiers, optionally filtered by status."""
+    def list_advisories(
+        self,
+        status: Optional[AdvisoryStatus] = None,
+        study_area_id: Optional[str] = None,
+    ) -> List[EnergyAdvisoryDossier]:
+        """Returns registered energy demand response dossiers, filtered by optional status and study_area_id."""
         with self._lock:
             items = list(self._advisories.values())
             if status:
                 items = [a for a in items if a.status == status]
+            if study_area_id:
+                items = [a for a in items if a.studyAreaId == study_area_id]
             return sorted(items, key=lambda a: a.generatedAt, reverse=True)
 
     def get_advisory(self, advisory_id: str) -> Optional[EnergyAdvisoryDossier]:

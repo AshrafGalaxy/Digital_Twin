@@ -175,4 +175,27 @@ describe('ThermalComfortHeatmap', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Failed to step zone thermal simulation (HTTP 500)');
   });
+
+  it('does not leak hardcoded Pune facilities when an onboarded non-reference studyAreaId is active', async () => {
+    vi.mocked(api.fetchThermalZones).mockResolvedValueOnce([]);
+
+    render(
+      <ThermalComfortHeatmap
+        sourceMode="SIMULATION"
+        studyAreaId="SA-LONDON-CUSTOM"
+        timezone="Europe/London"
+      />
+    );
+
+    await waitFor(() => {
+      expect(api.fetchThermalZones).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
+    });
+
+    expect(await screen.findByText('No thermal facilities registered')).toBeInTheDocument();
+    expect(screen.getByText('Study Area: SA-LONDON-CUSTOM')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Phoenix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Solitaire' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hyatt' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/ZONE-PHOENIX-RETAIL-01/)).not.toBeInTheDocument();
+  });
 });

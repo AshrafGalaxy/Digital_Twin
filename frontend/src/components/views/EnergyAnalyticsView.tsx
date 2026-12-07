@@ -26,7 +26,8 @@ import {
   EnergyNodeAsset,
   EnergyAssetTelemetry,
   MicrogridSummary,
-  EnergyAdvisoryDossier
+  EnergyAdvisoryDossier,
+  StudyAreaTopology
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
@@ -51,14 +52,18 @@ import {
 interface EnergyAnalyticsViewProps {
   sourceMode: SourceMode;
   energyEntities?: BuildingAsset[];
+  activeStudyArea?: StudyAreaTopology | null;
   liveStates?: Record<string, EntityCurrentState>;
 }
 
 export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   sourceMode,
   energyEntities,
+  activeStudyArea = null,
   liveStates
 }) => {
+  const activeStudyAreaId = activeStudyArea?.studyAreaId ?? null;
+  const activeTimezone = activeStudyArea?.timezone ?? null;
   // Navigation Sub-tab
   const [activeSubTab, setActiveSubTab] = useState<'TOPOLOGY' | 'THERMAL_ZONES' | 'FORECASTING'>('TOPOLOGY');
 
@@ -82,17 +87,17 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   const handleOpenDemandResponse = useCallback(async () => {
     try {
       setActionError(null);
-      const list = await fetchEnergyAdvisories();
+      const list = await fetchEnergyAdvisories(undefined, activeStudyAreaId);
       if (list && list.length > 0) {
         setSelectedAdvisory(list[0]);
         setShowDossierModal(true);
       } else {
-        setActionError('No active demand-response advisory dossiers found for this corridor.');
+        setActionError('No active demand-response advisory dossiers found for this study area.');
       }
     } catch (err: any) {
       setActionError(err?.message || 'Failed to load energy demand-response advisory dossiers.');
     }
-  }, []);
+  }, [activeStudyAreaId]);
 
   // Facility Forecasting State (sourced strictly from registered catalog entities)
   const facilities = useMemo(() => {
@@ -113,22 +118,39 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
     }
   }, [facilities, selectedFacilityId]);
 
-  // Load Topology and Telemetry
+  // Reset scoped energy selection state whenever activeStudyArea switches
+  useEffect(() => {
+    setSelectedNode(null);
+    setTopology(null);
+    setLiveTelemetryMap({});
+    setMicrogridSummary(null);
+    setFeederThermalMargins([]);
+    setSelectedAdvisory(null);
+    setShowDossierModal(false);
+    setActionError(null);
+    setIsTopologyLoading(true);
+  }, [activeStudyAreaId]);
+
+  // Load Topology and Telemetry (scoped by activeStudyAreaId when active)
   const loadNetworkData = useCallback(async () => {
     try {
       const [topoData, telemData, summaryData, marginsData] = await Promise.all([
-        fetchEnergyTopology().catch(() => null),
-        fetchLiveEnergyTelemetry().catch(() => [] as EnergyAssetTelemetry[]),
-        fetchMicrogridSummary().catch(() => null),
-        fetchFeederThermalMargins().catch(() => [] as FeederThermalMargin[])
+        fetchEnergyTopology(activeStudyAreaId).catch(() => null),
+        fetchLiveEnergyTelemetry(activeStudyAreaId).catch(() => [] as EnergyAssetTelemetry[]),
+        fetchMicrogridSummary(activeStudyAreaId).catch(() => null),
+        fetchFeederThermalMargins(undefined, activeStudyAreaId).catch(() => [] as FeederThermalMargin[])
       ]);
 
       if (topoData) {
         setTopology(topoData);
-        if (!selectedNode && topoData.substation) {
-          // Default selection: rooftop solar PV or first feeder child
-          const solarNode = topoData.substation.children?.[0]?.children?.find(c => c.nodeType === 'SOLAR_PV');
-          setSelectedNode(solarNode || topoData.substation.children?.[0] || topoData.substation);
+        if (!topoData.substation) {
+          setSelectedNode(null);
+        } else {
+          setSelectedNode((prev) => {
+            if (prev) return prev;
+            const solarNode = topoData.substation?.children?.[0]?.children?.find(c => c.nodeType === 'SOLAR_PV');
+            return solarNode || topoData.substation?.children?.[0] || topoData.substation;
+          });
         }
       }
       if (telemData && Array.isArray(telemData)) {
@@ -138,9 +160,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         }
         setLiveTelemetryMap(mapping);
       }
-      if (summaryData) {
-        setMicrogridSummary(summaryData);
-      }
+      setMicrogridSummary(summaryData || null);
       if (marginsData && Array.isArray(marginsData)) {
         setFeederThermalMargins(marginsData);
       }
@@ -149,9 +169,9 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
     } finally {
       setIsTopologyLoading(false);
     }
-  }, [selectedNode]);
+  }, [activeStudyAreaId]);
 
-  // Initial load
+  // Initial load & study area change reload
   useEffect(() => {
     loadNetworkData();
   }, [loadNetworkData]);
@@ -159,7 +179,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   // Periodic Telemetry Refresh (every 15 seconds while tab is visible)
   useEffect(() => {
     const pollEnergyTelemetry = () => {
-      fetchLiveEnergyTelemetry().then((list) => {
+      fetchLiveEnergyTelemetry(activeStudyAreaId).then((list) => {
         if (Array.isArray(list)) {
           const mapping: Record<string, EnergyAssetTelemetry> = {};
           for (const item of list) {
@@ -168,8 +188,8 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           setLiveTelemetryMap(mapping);
         }
       }).catch(() => {});
-      fetchMicrogridSummary().then(setMicrogridSummary).catch(() => {});
-      fetchFeederThermalMargins().then((margins) => {
+      fetchMicrogridSummary(activeStudyAreaId).then(setMicrogridSummary).catch(() => {});
+      fetchFeederThermalMargins(undefined, activeStudyAreaId).then((margins) => {
         if (Array.isArray(margins)) setFeederThermalMargins(margins);
       }).catch(() => {});
       setRefreshTick((t) => t + 1);
@@ -195,7 +215,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         document.removeEventListener('visibilitychange', handleVisibility);
       }
     };
-  }, []);
+  }, [activeStudyAreaId]);
 
   // Auto-advance loop when enabled (every 10 seconds while tab is visible steps simulation forward 60 seconds)
   useEffect(() => {
@@ -204,7 +224,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         setActionError(null);
-        await advanceEnergyTelemetry(60);
+        await advanceEnergyTelemetry(60, activeStudyAreaId);
         await loadNetworkData();
         setRefreshTick((t) => t + 1);
       } catch (err: any) {
@@ -213,14 +233,14 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       }
     }, 10000);
     return () => clearInterval(interval);
-  }, [autoAdvance, loadNetworkData]);
+  }, [autoAdvance, loadNetworkData, activeStudyAreaId]);
 
   // Manual Step Advance Handler
   const handleAdvanceStep = async () => {
     setIsAdvancing(true);
     setActionError(null);
     try {
-      await advanceEnergyTelemetry(60);
+      await advanceEnergyTelemetry(60, activeStudyAreaId);
       await loadNetworkData();
       setRefreshTick((t) => t + 1);
     } catch (err: any) {
@@ -686,6 +706,14 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           {/* Mode A: Interactive Single-Line Diagram (SLD) Canvas */}
           {topologyViewMode === 'SCHEMATIC' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {activeStudyAreaId && topology && !topology.substation && topology.totalNodes === 0 && (
+                <div className="analytics-notice-box" role="status">
+                  <ShieldAlert size={14} className="text-muted" />
+                  <span>
+                    No electrical distribution nodes are registered for study area <strong>{activeStudyAreaId}</strong> in <code>energy_network_nodes</code>. The SLD schematic awaits corridor electrical node registration.
+                  </span>
+                </div>
+              )}
               <MicrogridSLDCanvas
                 topology={topology}
                 liveTelemetryMap={liveTelemetryMap}
@@ -710,6 +738,8 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
                 <div>
                   <FeederThermalLoadingCard
                     substationId={selectedNode?.nodeType === 'SUBSTATION' ? selectedNode.nodeId : undefined}
+                    studyAreaId={activeStudyAreaId}
+                    hasRegisteredTopology={topology ? Boolean(topology.substation) : true}
                     refreshTrigger={refreshTick}
                     onOpenDemandResponse={handleOpenDemandResponse}
                   />
@@ -752,6 +782,8 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
               {/* Feeder Thermal Loading & Ampacity Margins Panel */}
               <FeederThermalLoadingCard
                 substationId={selectedNode?.nodeType === 'SUBSTATION' ? selectedNode.nodeId : undefined}
+                studyAreaId={activeStudyAreaId}
+                hasRegisteredTopology={topology ? Boolean(topology.substation) : true}
                 refreshTrigger={refreshTick}
                 onOpenDemandResponse={handleOpenDemandResponse}
               />
@@ -763,7 +795,12 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       {/* TAB 2: Thermal Comfort & Dynamic Setback Heatmap (TASK-09 / ENERGY-09) */}
       {activeSubTab === 'THERMAL_ZONES' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <ThermalComfortHeatmap sourceMode={sourceMode} />
+          <ThermalComfortHeatmap
+            sourceMode={sourceMode}
+            studyAreaId={activeStudyAreaId}
+            timezone={activeTimezone}
+            energyEntities={facilities}
+          />
         </div>
       )}
 
@@ -1054,6 +1091,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           {/* Solar PV Physical Generation & Performance Ratio Panel (ENERGY-05) */}
           <SolarPVForecastPanel
             activeFacilityId={activeFacility?.id}
+            studyAreaId={activeStudyAreaId}
             liveTelemetryMap={liveTelemetryMap}
           />
         </div>
@@ -1062,6 +1100,8 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       {showDossierModal && selectedAdvisory && (
         <DemandResponseDossierModal
           advisory={selectedAdvisory}
+          studyAreaId={activeStudyAreaId}
+          timezone={activeTimezone}
           onClose={() => setShowDossierModal(false)}
           onAuthorized={(ticket) => {
             setSelectedAdvisory((prev) =>

@@ -11,18 +11,23 @@ import {
 
 interface FeederThermalLoadingCardProps {
   substationId?: string;
+  studyAreaId?: string | null;
+  hasRegisteredTopology?: boolean;
   refreshTrigger?: number;
   onOpenDemandResponse?: () => void;
 }
 
 export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> = ({
   substationId,
+  studyAreaId = null,
+  hasRegisteredTopology = true,
   refreshTrigger,
   onOpenDemandResponse
 }) => {
   const [data, setData] = useState<PowerBalanceResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [uninstrumented, setUninstrumented] = useState<boolean>(false);
   const residualBalanced = !!data
     && Math.abs(data.powerBalanceResidualKw) <= 0.05
     && data.provenance.qualityStatus === 'VALID'
@@ -38,13 +43,28 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
           : 'Not closed';
 
   const loadData = async () => {
+    if (studyAreaId && !hasRegisteredTopology) {
+      setData(null);
+      setError(null);
+      setUninstrumented(true);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
-      const res = await fetchPowerBalance(substationId);
+      setUninstrumented(false);
+      const res = await fetchPowerBalance(substationId, studyAreaId);
       setData(res);
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch feeder thermal loading metrics.');
+      const msg = String(err?.message || 'Failed to fetch feeder thermal loading metrics.');
+      if (msg.toLowerCase().includes('no substation is registered')) {
+        setData(null);
+        setUninstrumented(true);
+        setError(null);
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -52,7 +72,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
 
   useEffect(() => {
     loadData();
-  }, [substationId, refreshTrigger]);
+  }, [substationId, studyAreaId, hasRegisteredTopology, refreshTrigger]);
 
   const getStatusBadge = (status: string, compact = false) => {
     const cls = compact ? 'feeder-status-chip compact' : 'feeder-status-chip';
@@ -137,6 +157,10 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
       {error ? (
         <div style={{ padding: '12px', borderRadius: '4px', backgroundColor: 'var(--color-danger-subtle)', color: 'var(--color-danger)', fontSize: '12px' }}>
           {error}
+        </div>
+      ) : uninstrumented ? (
+        <div style={{ padding: '16px', borderRadius: '6px', backgroundColor: 'var(--color-surface-subtle)', border: '1px solid var(--color-border)', color: 'var(--color-text-muted)', fontSize: '12px' }}>
+          No electrical substation or feeder branches are registered for {studyAreaId ? `study area ${studyAreaId}` : 'this corridor'}.
         </div>
       ) : !data ? (
         <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '12px' }}>

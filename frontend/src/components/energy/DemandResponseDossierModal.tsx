@@ -35,6 +35,8 @@ import {
 
 interface DemandResponseDossierModalProps {
   advisory: EnergyAdvisoryDossier;
+  studyAreaId?: string | null;
+  timezone?: string | null;
   initialReviewerName?: string;
   onClose: () => void;
   onAuthorized?: (workOrder: EnergyDispatchWorkOrder) => void;
@@ -42,10 +44,14 @@ interface DemandResponseDossierModalProps {
 
 export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProps> = ({
   advisory,
+  studyAreaId = null,
+  timezone = null,
   initialReviewerName = 'Chief Facility Energy Manager',
   onClose,
   onAuthorized
 }) => {
+  const isIndiaRegion = !timezone || timezone === 'Asia/Kolkata';
+  const savingsUnitLabel = isIndiaRegion ? 'INR' : 'Cost Units';
   // Dual-control credentials: Primary Initiating Facility Engineer
   const [primaryOfficerName, setPrimaryOfficerName] = useState<string>(initialReviewerName);
   const [primaryBadgeId, setPrimaryBadgeId] = useState<string>('FAC-ENG-8021');
@@ -99,7 +105,9 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
     let active = true;
     Promise.allSettled([
       fetchGridGatewayStatus(),
-      advisory.facilityId ? fetchBessSchedule(advisory.facilityId) : Promise.reject(new Error('No facilityId'))
+      advisory.facilityId
+        ? (studyAreaId ? fetchBessSchedule(advisory.facilityId, studyAreaId) : fetchBessSchedule(advisory.facilityId))
+        : Promise.reject(new Error('No facilityId'))
     ]).then(([gwRes, bessRes]) => {
       if (!active) return;
       if (gwRes.status === 'fulfilled' && gwRes.value) setGatewayStatus(gwRes.value);
@@ -108,7 +116,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
     return () => {
       active = false;
     };
-  }, [advisory.facilityId]);
+  }, [advisory.facilityId, studyAreaId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -327,7 +335,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                 <span style={{ fontSize: '11px', color: 'var(--color-text-secondary, #C9D1D9)' }}>Net Cost Savings</span>
               </div>
               <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--color-success, #238636)' }}>
-                INR {advisory.projectedSavingsInr.toLocaleString()}
+                {savingsUnitLabel} {advisory.projectedSavingsInr.toLocaleString()}
               </div>
               <div style={{ fontSize: '10px', color: 'var(--color-text-muted, #8B949E)', marginTop: '2px' }}>
                 Avoided peak demand tariff
@@ -584,7 +592,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                     24h BESS Peak-Shaving LP Optimizer
                   </div>
                   <div className="font-mono" style={{ color: 'var(--color-primary, #2F81F7)' }}>
-                    Peak Shave: -{(bessSchedule.peakShavingReductionKw ?? 0).toFixed(0)} kW | Savings: INR {(bessSchedule.projectedCostSavingsInr ?? 0).toLocaleString()} ({(bessSchedule.costSavingsPct ?? 0).toFixed(1)}%)
+                    Peak Shave: -{(bessSchedule.peakShavingReductionKw ?? 0).toFixed(0)} kW | Savings: {savingsUnitLabel} {(bessSchedule.projectedCostSavingsInr ?? 0).toLocaleString()} ({(bessSchedule.costSavingsPct ?? 0).toFixed(1)}%)
                   </div>
                 </div>
               )}

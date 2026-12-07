@@ -624,6 +624,7 @@ CREATE INDEX IF NOT EXISTS idx_shm_span_time ON shm_telemetry (span_id, observed
 -- 36. Building Thermal Zones (Energy TASK-03 / ENERGY-03)
 CREATE TABLE IF NOT EXISTS building_thermal_zones (
     id VARCHAR(128) PRIMARY KEY,
+    study_area_id VARCHAR(128) REFERENCES study_areas(id),
     building_id VARCHAR(128) NOT NULL,
     zone_name VARCHAR(128) NOT NULL,
     floor_number INTEGER NOT NULL,
@@ -660,6 +661,7 @@ CREATE INDEX IF NOT EXISTS idx_zone_occ_zone_time ON zone_occupancy_telemetry (z
 -- 38. Solar PV Arrays (Energy TASK-05 / ENERGY-05)
 CREATE TABLE IF NOT EXISTS solar_pv_arrays (
     id VARCHAR(128) PRIMARY KEY,
+    study_area_id VARCHAR(128) REFERENCES study_areas(id),
     facility_id VARCHAR(128) NOT NULL,
     inverter_id VARCHAR(128) NOT NULL,
     collector_area_sqm DOUBLE PRECISION NOT NULL,

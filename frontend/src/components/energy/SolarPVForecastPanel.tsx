@@ -21,11 +21,13 @@ import {
 
 interface SolarPVForecastPanelProps {
   activeFacilityId?: string;
+  studyAreaId?: string | null;
   liveTelemetryMap?: Record<string, EnergyAssetTelemetry>;
 }
 
 export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
   activeFacilityId,
+  studyAreaId = null,
   liveTelemetryMap
 }) => {
   const [arrays, setArrays] = useState<SolarPVArrayInfo[]>([]);
@@ -40,7 +42,7 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    fetchSolarArrays()
+    (studyAreaId ? fetchSolarArrays(studyAreaId) : fetchSolarArrays())
       .then((list) => {
         if (!mounted) return;
         setArrays(list);
@@ -67,7 +69,7 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
     return () => {
       mounted = false;
     };
-  }, [activeFacilityId]);
+  }, [activeFacilityId, studyAreaId]);
 
   const observedPvSample = useMemo(() => {
     if (!selectedArrayId || !liveTelemetryMap) return null;

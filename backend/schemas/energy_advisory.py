@@ -39,6 +39,7 @@ class DispatchScheduleSlot(BaseModel):
 
 class EnergyAdvisoryDossier(BaseModel):
     advisoryId: str = Field(..., description="Unique advisory identifier e.g. ADVISORY-DR-20261023-001")
+    studyAreaId: Optional[str] = Field(None, description="Associated study area scope identifier")
     facilityId: str = Field(..., description="Target facility entity ID")
     facilityName: str = Field(..., description="Human readable facility name")
     feederId: Optional[str] = Field(None, description="Associated distribution feeder ID")

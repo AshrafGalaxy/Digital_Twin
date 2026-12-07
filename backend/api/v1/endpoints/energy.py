@@ -167,13 +167,19 @@ class MicrogridSummaryModel(BaseModel):
 
 
 @router.get("/topology", response_model=Dict[str, Any])
-async def get_energy_topology(session: AsyncSession = Depends(get_db)):
+async def get_energy_topology(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    session: AsyncSession = Depends(get_db),
+):
     """
     Retrieves the hierarchical single-line electrical network tree:
     Primary Substation -> 11kV Feeders -> Solar PV, BESS, Building Loads, EV Charging Hubs.
     """
     try:
-        return await energy_topology_service.get_topology_tree(session=session)
+        return await energy_topology_service.get_topology_tree(
+            session=session,
+            study_area_id=study_area_id,
+        )
     except Exception as e:
         logger.error("Failed to retrieve energy topology: %s", e)
         raise HTTPException(
@@ -183,12 +189,18 @@ async def get_energy_topology(session: AsyncSession = Depends(get_db)):
 
 
 @router.get("/telemetry/live", response_model=List[EnergyTelemetryModel])
-async def get_live_energy_telemetry(session: AsyncSession = Depends(get_db)):
+async def get_live_energy_telemetry(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    session: AsyncSession = Depends(get_db),
+):
     """
-    Returns latest 3-phase AC telemetry across all canonical microgrid assets.
+    Returns latest 3-phase AC telemetry across canonical microgrid assets.
     """
     try:
-        return await energy_topology_service.get_live_telemetry(session=session)
+        return await energy_topology_service.get_live_telemetry(
+            session=session,
+            study_area_id=study_area_id,
+        )
     except Exception as e:
         logger.error("Failed to retrieve live energy telemetry: %s", e)
         raise HTTPException(
@@ -198,12 +210,18 @@ async def get_live_energy_telemetry(session: AsyncSession = Depends(get_db)):
 
 
 @router.get("/summary", response_model=MicrogridSummaryModel)
-async def get_microgrid_summary(session: AsyncSession = Depends(get_db)):
+async def get_microgrid_summary(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    session: AsyncSession = Depends(get_db),
+):
     """
     Returns corridor-wide microgrid power balance KPIs and renewable self-consumption ratios.
     """
     try:
-        return await energy_topology_service.get_microgrid_summary(session=session)
+        return await energy_topology_service.get_microgrid_summary(
+            session=session,
+            study_area_id=study_area_id,
+        )
     except Exception as e:
         logger.error("Failed to compute microgrid summary: %s", e)
         raise HTTPException(
@@ -268,17 +286,19 @@ async def get_asset_telemetry_history(
 @router.post("/telemetry/tick", response_model=List[Dict[str, Any]])
 async def trigger_telemetry_tick(
     step_seconds: float = Query(5.0, ge=1.0, le=3600.0, description="Simulated time step in seconds"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     session: AsyncSession = Depends(get_db),
     _officer: Dict[str, Any] = Depends(require_operational_officer)
 ):
     """
-    Manually triggers a simulated 3-phase AC telemetry tick across all canonical microgrid assets.
+    Manually triggers a simulated 3-phase AC telemetry tick across canonical microgrid assets.
     Requires operational officer credentials (TASK-10 / BUG-22).
     """
     try:
         records = await energy_topology_service.generate_telemetry_tick(
             session=session,
             step_seconds=step_seconds,
+            study_area_id=study_area_id,
         )
         return records
     except Exception as e:
@@ -292,6 +312,7 @@ async def trigger_telemetry_tick(
 @router.get("/power-balance", response_model=PowerBalanceResponseModel)
 async def get_power_balance(
     substation_id: Optional[str] = Query(None, description="Substation / PCC node identifier"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     session: AsyncSession = Depends(get_db)
 ):
     """
@@ -301,7 +322,8 @@ async def get_power_balance(
     try:
         return await power_balance_service.calculate_power_balance(
             substation_id=substation_id,
-            session=session
+            session=session,
+            study_area_id=study_area_id,
         )
     except Exception as e:
         _raise_power_balance_error(e, "Failed to calculate power balance")
@@ -310,6 +332,7 @@ async def get_power_balance(
 @router.post("/power-balance/snapshot", response_model=PowerBalanceResponseModel)
 async def create_power_balance_snapshot(
     substation_id: Optional[str] = Query(None, description="Substation / PCC node identifier"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     session: AsyncSession = Depends(get_db)
 ):
     """
@@ -318,7 +341,8 @@ async def create_power_balance_snapshot(
     try:
         return await power_balance_service.record_power_balance_snapshot(
             substation_id=substation_id,
-            session=session
+            session=session,
+            study_area_id=study_area_id,
         )
     except Exception as e:
         _raise_power_balance_error(e, "Failed to record power balance snapshot")
@@ -327,6 +351,7 @@ async def create_power_balance_snapshot(
 @router.get("/feeders/thermal-margins", response_model=List[FeederThermalMarginModel])
 async def get_feeder_thermal_margins(
     substation_id: Optional[str] = Query(None, description="Substation / PCC node identifier"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     session: AsyncSession = Depends(get_db)
 ):
     """
@@ -336,7 +361,8 @@ async def get_feeder_thermal_margins(
     try:
         return await power_balance_service.get_feeder_thermal_margins(
             substation_id=substation_id,
-            session=session
+            session=session,
+            study_area_id=study_area_id,
         )
     except Exception as e:
         _raise_power_balance_error(e, "Failed to query feeder thermal margins")
@@ -345,6 +371,7 @@ async def get_feeder_thermal_margins(
 @router.get("/power-balance/history", response_model=List[Dict[str, Any]])
 async def get_power_balance_history(
     substation_id: Optional[str] = Query(None, description="Substation / PCC node identifier"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     limit: int = Query(50, ge=1, le=500, description="Max historical points to return"),
     session: AsyncSession = Depends(get_db)
 ):
@@ -355,7 +382,8 @@ async def get_power_balance_history(
         return await power_balance_service.get_power_balance_history(
             substation_id=substation_id,
             limit=limit,
-            session=session
+            session=session,
+            study_area_id=study_area_id,
         )
     except Exception as e:
         logger.error("Failed to retrieve power balance history: %s", e)
@@ -367,12 +395,16 @@ async def get_power_balance_history(
 
 @router.get("/advisories", response_model=List[EnergyAdvisoryDossier])
 async def list_energy_advisories(
-    status_filter: Optional[AdvisoryStatus] = Query(None, alias="status", description="Filter by advisory status")
+    status_filter: Optional[AdvisoryStatus] = Query(None, alias="status", description="Filter by advisory status"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
 ):
     """
     Returns active or historical energy demand-response advisory dossiers.
     """
-    return energy_advisory_service.list_advisories(status=status_filter)
+    return energy_advisory_service.list_advisories(
+        status=status_filter,
+        study_area_id=study_area_id,
+    )
 
 
 @router.get("/advisories/{advisory_id}", response_model=EnergyAdvisoryDossier)
@@ -500,12 +532,30 @@ async def optimize_bess_schedule(
 async def get_active_bess_schedule(
     facility_id: Optional[str] = Query(None, description="Target facility entity identifier"),
     facilityId: Optional[str] = Query(None, description="Target facility entity identifier camelCase alias"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    session: AsyncSession = Depends(get_db),
 ) -> BessOptimizationResult:
     """
     Retrieves active 24-hour BESS battery arbitrage and peak shaving schedule for the requested facility.
     If no active schedule is cached, automatically generates an advisory optimization schedule.
     """
-    target_facility_id = facility_id or facilityId or "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01"
+    target_facility_id = facility_id or facilityId
+    if not target_facility_id:
+        if study_area_id:
+            bld_res = await session.execute(
+                text("SELECT id FROM building_zones WHERE study_area_id = :study_area_id ORDER BY id ASC LIMIT 1"),
+                {"study_area_id": study_area_id},
+            )
+            bld_row = bld_res.fetchone()
+            if bld_row is not None:
+                target_facility_id = str(bld_row[0])
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"No registered BESS facility found for study area '{study_area_id}'.",
+                )
+        else:
+            target_facility_id = "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01"
     try:
         schedule = bess_optimizer.get_active_schedule(facility_id=target_facility_id, auto_generate=True)
         if not schedule:
@@ -717,13 +767,19 @@ async def get_grid_safety_gateway_status(
 # =========================================================================
 
 @router.get("/zones", response_model=List[Dict[str, Any]])
-async def list_thermal_zones(session: AsyncSession = Depends(get_db)) -> List[Dict[str, Any]]:
+async def list_thermal_zones(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    session: AsyncSession = Depends(get_db),
+) -> List[Dict[str, Any]]:
     """
-    Returns list of all configured building thermal zones with current temperatures,
+    Returns configured building thermal zones with current temperatures,
     occupancy, setback status, and ASHRAE 55 compliance indicators.
     """
     try:
-        return await building_thermal_service.get_all_thermal_zones(session)
+        return await building_thermal_service.get_all_thermal_zones(
+            session,
+            study_area_id=study_area_id,
+        )
     except Exception as exc:
         logger.error("Failed to list thermal zones: %s", exc)
         raise HTTPException(
@@ -1153,11 +1209,15 @@ async def _resolve_solar_array_config(
 
 @router.get("/solar/arrays", response_model=List[SolarPVArrayConfig])
 async def list_solar_pv_arrays(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
     session: AsyncSession = Depends(get_db),
 ) -> List[SolarPVArrayConfig]:
-    """Lists all registered rooftop solar PV arrays and physical collector parameters."""
+    """Lists registered rooftop solar PV arrays and physical collector parameters."""
     try:
-        return await solar_forecast_service.list_solar_arrays(session)
+        return await solar_forecast_service.list_solar_arrays(
+            session,
+            study_area_id=study_area_id,
+        )
     except Exception as exc:
         logger.error("Failed to list solar PV arrays: %s", exc, exc_info=True)
         raise HTTPException(

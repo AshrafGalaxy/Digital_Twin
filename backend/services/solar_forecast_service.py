@@ -420,14 +420,29 @@ class SolarForecastService:
             ),
         )
 
-    async def list_solar_arrays(self, session: AsyncSession) -> List[SolarPVArrayConfig]:
-        stmt = text("""
-            SELECT id, facility_id, inverter_id, collector_area_sqm, nominal_efficiency,
-                   thermal_derating_coeff, tilt_degrees, azimuth_degrees, rated_peak_power_kw
-            FROM solar_pv_arrays
-            ORDER BY rated_peak_power_kw DESC
-        """)
-        res = await session.execute(stmt)
+    async def list_solar_arrays(
+        self,
+        session: AsyncSession,
+        study_area_id: Optional[str] = None,
+    ) -> List[SolarPVArrayConfig]:
+        if study_area_id:
+            stmt = text("""
+                SELECT a.id, a.facility_id, a.inverter_id, a.collector_area_sqm, a.nominal_efficiency,
+                       a.thermal_derating_coeff, a.tilt_degrees, a.azimuth_degrees, a.rated_peak_power_kw
+                FROM solar_pv_arrays a
+                LEFT JOIN building_zones bz ON bz.id = a.facility_id
+                WHERE COALESCE(a.study_area_id, bz.study_area_id) = :study_area_id
+                ORDER BY a.rated_peak_power_kw DESC
+            """)
+            res = await session.execute(stmt, {"study_area_id": study_area_id})
+        else:
+            stmt = text("""
+                SELECT id, facility_id, inverter_id, collector_area_sqm, nominal_efficiency,
+                       thermal_derating_coeff, tilt_degrees, azimuth_degrees, rated_peak_power_kw
+                FROM solar_pv_arrays
+                ORDER BY rated_peak_power_kw DESC
+            """)
+            res = await session.execute(stmt)
         rows = res.fetchall()
         arrays: List[SolarPVArrayConfig] = []
         for r in rows:

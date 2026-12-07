@@ -440,7 +440,11 @@ class EnergyTopologyService:
                 "smartThrottlingActive": False
             }
 
-    async def get_topology_tree(self, session: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def get_topology_tree(
+        self,
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
         Returns the hierarchical single-line diagram graph:
         Substation -> Feeders -> Connected Distributed Energy Resources and Loads.
@@ -451,27 +455,61 @@ class EnergyTopologyService:
             close_session = True
 
         try:
-            # Query all energy network nodes
-            nodes_res = await session.execute(
-                text("SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, rated_capacity_kva, rated_current_amps, coordinates, properties FROM energy_network_nodes ORDER BY nominal_voltage_kv DESC, node_id ASC")
-            )
+            # Query energy network nodes (scoped by study_area_id when supplied)
+            if study_area_id:
+                nodes_res = await session.execute(
+                    text(
+                        "SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, "
+                        "rated_capacity_kva, rated_current_amps, coordinates, properties "
+                        "FROM energy_network_nodes WHERE study_area_id = :study_area_id "
+                        "ORDER BY nominal_voltage_kv DESC, node_id ASC"
+                    ),
+                    {"study_area_id": study_area_id},
+                )
+            else:
+                nodes_res = await session.execute(
+                    text(
+                        "SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, "
+                        "rated_capacity_kva, rated_current_amps, coordinates, properties "
+                        "FROM energy_network_nodes ORDER BY nominal_voltage_kv DESC, node_id ASC"
+                    )
+                )
             raw_nodes = nodes_res.fetchall()
 
-            # Query latest telemetry for each node
-            telem_res = await session.execute(
-                text("""
-                    SELECT t.asset_id, t.active_power_kw, t.reactive_power_kvar, t.apparent_power_kva,
-                           t.power_factor, t.voltage_v, t.current_a, t.frequency_hz,
-                           t.voltage_unbalance_pct, t.current_unbalance_pct, t.device_metrics_json,
-                           t.observed_at, t.source_mode, t.quality_status
-                    FROM energy_asset_telemetry t
-                    INNER JOIN (
-                        SELECT asset_id, MAX(id) AS max_id
-                        FROM energy_asset_telemetry
-                        GROUP BY asset_id
-                    ) m ON t.id = m.max_id
-                """)
-            )
+            # Query latest telemetry for matching nodes
+            if study_area_id:
+                telem_res = await session.execute(
+                    text("""
+                        SELECT t.asset_id, t.active_power_kw, t.reactive_power_kvar, t.apparent_power_kva,
+                               t.power_factor, t.voltage_v, t.current_a, t.frequency_hz,
+                               t.voltage_unbalance_pct, t.current_unbalance_pct, t.device_metrics_json,
+                               t.observed_at, t.source_mode, t.quality_status
+                        FROM energy_asset_telemetry t
+                        INNER JOIN energy_network_nodes n ON t.asset_id = n.node_id
+                        INNER JOIN (
+                            SELECT asset_id, MAX(id) AS max_id
+                            FROM energy_asset_telemetry
+                            GROUP BY asset_id
+                        ) m ON t.id = m.max_id
+                        WHERE n.study_area_id = :study_area_id
+                    """),
+                    {"study_area_id": study_area_id},
+                )
+            else:
+                telem_res = await session.execute(
+                    text("""
+                        SELECT t.asset_id, t.active_power_kw, t.reactive_power_kvar, t.apparent_power_kva,
+                               t.power_factor, t.voltage_v, t.current_a, t.frequency_hz,
+                               t.voltage_unbalance_pct, t.current_unbalance_pct, t.device_metrics_json,
+                               t.observed_at, t.source_mode, t.quality_status
+                        FROM energy_asset_telemetry t
+                        INNER JOIN (
+                            SELECT asset_id, MAX(id) AS max_id
+                            FROM energy_asset_telemetry
+                            GROUP BY asset_id
+                        ) m ON t.id = m.max_id
+                    """)
+                )
             telem_map: Dict[str, Any] = {}
             for row in telem_res.fetchall():
                 metrics_raw = row[10]
@@ -545,16 +583,17 @@ class EnergyTopologyService:
                 if not node_obj.get("parentNodeId"):
                     root_nodes.append(node_obj)
 
-            # Resolve active study area ID dynamically from spatial registry
-            study_area_id = "urn:ngsi-ld:StudyArea:CORRIDOR"
-            try:
-                from backend.services.spatial_registry_service import spatial_service
-                study_area_id = spatial_service.catalog.studyAreaId
-            except Exception as e:
-                logger.debug("Spatial registry study area resolution fallback: %s", e)
+            # Resolve active study area ID from parameter or spatial registry fallback
+            resolved_study_area_id = study_area_id or "urn:ngsi-ld:StudyArea:CORRIDOR"
+            if not study_area_id:
+                try:
+                    from backend.services.spatial_registry_service import spatial_service
+                    resolved_study_area_id = spatial_service.catalog.studyAreaId
+                except Exception as e:
+                    logger.debug("Spatial registry study area resolution fallback: %s", e)
 
             return {
-                "studyAreaId": study_area_id,
+                "studyAreaId": resolved_study_area_id,
                 "substation": root_nodes[0] if root_nodes else None,
                 "totalNodes": len(raw_nodes),
                 "generatedAt": datetime.now(timezone.utc).isoformat()
@@ -563,9 +602,13 @@ class EnergyTopologyService:
             if close_session:
                 await session.close()
 
-    async def get_live_telemetry(self, session: Optional[AsyncSession] = None) -> List[Dict[str, Any]]:
+    async def get_live_telemetry(
+        self,
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        Returns flat latest 3-phase AC telemetry for all assets.
+        Returns flat latest 3-phase AC telemetry for matching assets.
         """
         close_session = False
         if session is None:
@@ -573,8 +616,10 @@ class EnergyTopologyService:
             close_session = True
 
         try:
+            where_clause = "WHERE n.study_area_id = :study_area_id" if study_area_id else ""
+            params = {"study_area_id": study_area_id} if study_area_id else {}
             res = await session.execute(
-                text("""
+                text(f"""
                     SELECT t.asset_id, n.name, n.node_type, n.nominal_voltage_kv,
                            n.rated_capacity_kva, n.rated_current_amps,
                            t.active_power_kw, t.reactive_power_kvar, t.apparent_power_kva,
@@ -588,8 +633,10 @@ class EnergyTopologyService:
                         FROM energy_asset_telemetry
                         GROUP BY asset_id
                     ) m ON t.id = m.max_id
+                    {where_clause}
                     ORDER BY t.asset_id ASC
-                """)
+                """),
+                params,
             )
             items = []
             for r in res.fetchall():
@@ -627,13 +674,17 @@ class EnergyTopologyService:
             if close_session:
                 await session.close()
 
-    async def get_microgrid_summary(self, session: Optional[AsyncSession] = None) -> Dict[str, Any]:
+    async def get_microgrid_summary(
+        self,
+        session: Optional[AsyncSession] = None,
+        study_area_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
         Calculates corridor-wide aggregate microgrid KPIs:
         Net Grid Import, Total Solar Generation, BESS Power & SOC, Total EV Power,
         Total Building Load, Net Corridor Power Factor, and Renewable Self-Consumption.
         """
-        telemetry = await self.get_live_telemetry(session)
+        telemetry = await self.get_live_telemetry(session, study_area_id=study_area_id)
 
         solar_kw = 0.0
         bess_kw = 0.0
@@ -641,7 +692,7 @@ class EnergyTopologyService:
         building_kw = 0.0
         substation_kw = 0.0
         substation_kvar = 0.0
-        bess_soc = self._bess_soc_pct if telemetry else 0.0
+        bess_soc = self._bess_soc_pct if any(item.get("nodeType") == "BESS" for item in telemetry) else 0.0
         freq_hz: Optional[float] = None
         ev_active_plugs: Optional[int] = None
         ev_total_plugs: Optional[int] = None
@@ -849,9 +900,11 @@ class EnergyTopologyService:
                 nid, _name, ntype, _pid, v_kv, _cap_kva = r[0], r[1], r[2], r[3], float(r[4]), float(r[5])
                 if ntype == "SUBSTATION":
                     v_nom = v_kv * 1000.0 if v_kv > 0 else 22000.0
-                    feeder_sum_p = sum(float(f["p"]) for f in feeder_readings.values())
+                    child_feeders = [feeder_readings[child[0]] for child in db_nodes if child[3] == nid and child[0] in feeder_readings]
+                    feeder_sum_p = sum(float(f["p"]) for f in child_feeders)
+                    feeder_sum_q = sum(float(f["q"]) for f in child_feeders)
                     sub_p = feeder_sum_p * 1.025
-                    sub_q = sum(float(f["q"]) for f in feeder_readings.values()) * 1.035
+                    sub_q = feeder_sum_q * 1.035
                     transformer_loss_kw = round(sub_p - feeder_sum_p, 1)
                     substation_readings[nid] = {
                         "id": nid,
@@ -974,6 +1027,7 @@ class EnergyTopologyService:
         session: Optional[AsyncSession] = None,
         commit: bool = True,
         step_seconds: float = 5.0,
+        study_area_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Generates a fresh real-time telemetry tick across all canonical microgrid assets,
@@ -1029,13 +1083,25 @@ class EnergyTopologyService:
         """)
 
         try:
-            nodes_res = await session.execute(
-                text(
-                    "SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, rated_capacity_kva, properties "
-                    "FROM energy_network_nodes ORDER BY nominal_voltage_kv ASC, node_id ASC"
+            if study_area_id:
+                nodes_res = await session.execute(
+                    text(
+                        "SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, rated_capacity_kva, properties "
+                        "FROM energy_network_nodes WHERE study_area_id = :study_area_id "
+                        "ORDER BY nominal_voltage_kv ASC, node_id ASC"
+                    ),
+                    {"study_area_id": study_area_id},
                 )
-            )
+            else:
+                nodes_res = await session.execute(
+                    text(
+                        "SELECT node_id, name, node_type, parent_node_id, nominal_voltage_kv, rated_capacity_kva, properties "
+                        "FROM energy_network_nodes ORDER BY nominal_voltage_kv ASC, node_id ASC"
+                    )
+                )
             db_nodes = list(nodes_res.fetchall())
+            if study_area_id and not db_nodes:
+                return []
 
             telemetry_rows, state_rows, generated_records = await asyncio.to_thread(
                 self._compute_asset_telemetry_batch,

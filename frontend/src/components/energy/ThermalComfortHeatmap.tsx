@@ -22,10 +22,15 @@ import {
   simulateZonePrecooling,
   normalizeZoneThermalState
 } from '../../services/api';
-import { SourceMode } from '../../types/twin';
+import { BuildingAsset, SourceMode } from '../../types/twin';
+
+const REFERENCE_CORRIDOR_ID = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR';
 
 export interface ThermalComfortHeatmapProps {
   sourceMode?: SourceMode;
+  studyAreaId?: string | null;
+  timezone?: string | null;
+  energyEntities?: BuildingAsset[];
 }
 
 interface FacilityConfig {
@@ -37,7 +42,7 @@ interface FacilityConfig {
   totalAreaSqm: number;
 }
 
-const FACILITIES: FacilityConfig[] = [
+const REFERENCE_FACILITIES: FacilityConfig[] = [
   {
     facilityId: 'urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01',
     primaryZoneId: 'ZONE-PHOENIX-RETAIL-01',
@@ -65,11 +70,14 @@ const FACILITIES: FacilityConfig[] = [
 ];
 
 export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
-  sourceMode = 'SIMULATION'
+  sourceMode = 'SIMULATION',
+  studyAreaId = null,
+  timezone = null,
+  energyEntities = []
 }) => {
   const [selectedFacilityIdx, setSelectedFacilityIdx] = useState<number>(0);
   const [zonesStateMap, setZonesStateMap] = useState<Record<string, BuildingZoneThermalState>>({});
-  const [selectedZoneId, setSelectedZoneId] = useState<string>('ZONE-PHOENIX-RETAIL-01');
+  const [selectedZoneId, setSelectedZoneId] = useState<string>('');
   const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isAdvancing, setIsAdvancing] = useState<boolean>(false);
@@ -78,14 +86,56 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
   const [isPrecoolLoading, setIsPrecoolLoading] = useState<boolean>(false);
   const [zoneError, setZoneError] = useState<string | null>(null);
 
-  const activeFacility = FACILITIES[selectedFacilityIdx];
+  const isReferenceCorridor = !studyAreaId || studyAreaId === REFERENCE_CORRIDOR_ID;
+  const isIndiaTimezone = !timezone || timezone === 'Asia/Kolkata';
+  const currencyCode = isIndiaTimezone ? 'INR' : 'Currency Units';
+  const currencyPrefix = isIndiaTimezone ? '₹' : 'Cost ';
+  const tzDisplay = isIndiaTimezone ? 'IST' : (timezone || 'Local Time');
 
-  // Fetch thermal zone telemetry from API
+  // Derive facility list from registered DB zones / energy entities, falling back to reference list only on reference corridor
+  const facilities: FacilityConfig[] = useMemo(() => {
+    const byId = new Map<string, FacilityConfig>();
+    if (isReferenceCorridor) {
+      for (const rf of REFERENCE_FACILITIES) {
+        byId.set(rf.facilityId, rf);
+      }
+    }
+    for (const ent of energyEntities) {
+      if (!byId.has(ent.id)) {
+        const matchedZone = Object.values(zonesStateMap).find((z) => z.buildingId === ent.id);
+        byId.set(ent.id, {
+          facilityId: ent.id,
+          primaryZoneId: matchedZone?.zoneId || ent.id,
+          name: ent.name,
+          floorLabel: matchedZone ? `Level ${matchedZone.floorNumber}` : 'Floor Level 1',
+          category: ent.category || 'Commercial Facility',
+          totalAreaSqm: ent.grossFloorAreaSqMeters || matchedZone?.floorAreaSqm || 0
+        });
+      }
+    }
+    for (const z of Object.values(zonesStateMap)) {
+      if (!byId.has(z.buildingId)) {
+        byId.set(z.buildingId, {
+          facilityId: z.buildingId,
+          primaryZoneId: z.zoneId,
+          name: z.zoneName,
+          floorLabel: `Level ${z.floorNumber}`,
+          category: 'Thermal Zone',
+          totalAreaSqm: z.floorAreaSqm
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [isReferenceCorridor, energyEntities, zonesStateMap]);
+
+  const activeFacility: FacilityConfig | null = facilities[selectedFacilityIdx] || facilities[0] || null;
+
+  // Fetch thermal zone telemetry from API scoped by studyAreaId
   const loadZones = useCallback(async () => {
     setIsLoading(true);
     setZoneError(null);
     try {
-      const data = await fetchThermalZones();
+      const data = studyAreaId ? await fetchThermalZones(studyAreaId) : await fetchThermalZones();
       const map: Record<string, BuildingZoneThermalState> = {};
       for (const z of data) {
         map[z.zoneId] = z;
@@ -96,19 +146,25 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [studyAreaId]);
 
   useEffect(() => {
+    setSelectedFacilityIdx(0);
+    setZonesStateMap({});
+    setSelectedZoneId('');
+    setPrecoolResult(null);
+    setIsPrecoolingOpen(false);
     loadZones();
   }, [loadZones]);
 
   // Synchronize selected zone when facility switches
   useEffect(() => {
-    setSelectedZoneId(activeFacility.primaryZoneId);
+    setSelectedZoneId(activeFacility?.primaryZoneId || '');
   }, [activeFacility]);
 
   // Real instrumented DB zones matching active facility (never fabricate synthetic sub-zones)
   const facilityZones = useMemo(() => {
+    if (!activeFacility) return [];
     const matched = Object.values(zonesStateMap).filter(
       (z) => z.buildingId === activeFacility.facilityId || z.zoneId === activeFacility.primaryZoneId
     );
@@ -212,16 +268,22 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
         {/* Facility Selector Buttons */}
         <div className="thermal-facility-tabs">
           <Building2 size={15} color="var(--color-text-muted)" style={{ marginLeft: '4px' }} />
-          {FACILITIES.map((fac, idx) => (
-            <button
-              key={fac.facilityId}
-              type="button"
-              onClick={() => setSelectedFacilityIdx(idx)}
-              className={`preset-pill-btn ${selectedFacilityIdx === idx ? 'active' : ''}`}
-            >
-              {fac.name.split(' ')[0]}
-            </button>
-          ))}
+          {facilities.length === 0 ? (
+            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', padding: '0 6px' }}>
+              No thermal facilities registered
+            </span>
+          ) : (
+            facilities.map((fac, idx) => (
+              <button
+                key={fac.facilityId}
+                type="button"
+                onClick={() => setSelectedFacilityIdx(idx)}
+                className={`preset-pill-btn ${selectedFacilityIdx === idx ? 'active' : ''}`}
+              >
+                {fac.name.split(' ')[0]}
+              </button>
+            ))
+          )}
         </div>
 
         {/* Action Controls */}
@@ -229,7 +291,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
           <button
             type="button"
             onClick={handleAdvanceStep}
-            disabled={isAdvancing}
+            disabled={isAdvancing || !activeZoneState}
             className="btn btn-secondary btn-sm"
             title="Advance 2R-2C simulation by 15 minutes"
           >
@@ -240,6 +302,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
           <button
             type="button"
             onClick={handleOpenPrecooling}
+            disabled={!activeZoneState}
             className="btn btn-primary btn-sm"
             title="Simulate 24-hour diurnal pre-cooling strategy"
           >
@@ -304,14 +367,16 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <Layers size={15} color="var(--color-success)" />
               <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text)' }}>
-                {activeFacility.name}
+                {activeFacility ? activeFacility.name : `Study Area: ${studyAreaId || 'Active Corridor'}`}
               </span>
-              <span className="font-mono" style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                ({activeFacility.floorLabel})
-              </span>
+              {activeFacility && (
+                <span className="font-mono" style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                  ({activeFacility.floorLabel})
+                </span>
+              )}
             </div>
             <div className="font-mono" style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-              Total Area: {activeFacility.totalAreaSqm.toLocaleString()} m²
+              Total Area: {activeFacility ? activeFacility.totalAreaSqm.toLocaleString() : '0'} m²
             </div>
           </div>
 
@@ -322,7 +387,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
               className="thermal-svg-canvas"
               xmlns="http://www.w3.org/2000/svg"
               role="img"
-              aria-label={`${activeFacility.name} thermal comfort floorplan`}
+              aria-label={`${activeFacility ? activeFacility.name : (studyAreaId || 'Corridor')} thermal comfort floorplan`}
             >
               {/* Floorplate Boundary Outline */}
               <rect
@@ -376,7 +441,9 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   >
                     {isLoading
                       ? 'Querying building_thermal_zones registry...'
-                      : `No persisted zone telemetry loaded for ${activeFacility.primaryZoneId}.`}
+                      : activeFacility
+                        ? `No persisted zone telemetry loaded for ${activeFacility.primaryZoneId}.`
+                        : `No instrumented thermal facilities registered for ${studyAreaId || 'this study area'}.`}
                   </text>
                 </g>
               ) : (
@@ -807,9 +874,9 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                 {/* Quantified Savings Metric Badges */}
                 <div className="thermal-kpi-strip">
                   <div className="thermal-stat-tile">
-                    <div className="thermal-stat-label">Cost Savings (INR):</div>
+                    <div className="thermal-stat-label">Cost Savings ({currencyCode}):</div>
                     <div className="thermal-stat-value" style={{ color: 'var(--color-success)' }}>
-                      ₹{precoolResult.costSavingsInr.toFixed(2)}
+                      {currencyPrefix}{precoolResult.costSavingsInr.toFixed(2)}
                     </div>
                     <div className="thermal-stat-sub" style={{ color: 'var(--color-success)' }}>
                       +{precoolResult.costSavingsPct.toFixed(1)}% vs Baseline
@@ -829,10 +896,10 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                   <div className="thermal-stat-tile">
                     <div className="thermal-stat-label">Pre-Cooling Total Cost:</div>
                     <div className="thermal-stat-value">
-                      ₹{precoolResult.precoolingTotalCostInr.toFixed(2)}
+                      {currencyPrefix}{precoolResult.precoolingTotalCostInr.toFixed(2)}
                     </div>
                     <div className="thermal-stat-sub">
-                      Baseline: ₹{precoolResult.baselineTotalCostInr.toFixed(2)}
+                      Baseline: {currencyPrefix}{precoolResult.baselineTotalCostInr.toFixed(2)}
                     </div>
                   </div>
 
@@ -851,8 +918,8 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                 <div className="thermal-mechanism-note">
                   <div style={{ fontWeight: 700, color: 'var(--color-primary)' }}>Physics Pre-Cooling Mechanism:</div>
                   <p style={{ margin: '4px 0 0' }}>
-                    Between 02:00 and 06:00 IST (off-peak tariff: ₹4.50/kWh), chillers pull envelope structural mass down to 22.0°C.
-                    During peak tariff hours (18:00 to 22:00 IST: ₹11.50/kWh), chilled structural thermal mass absorbs internal heat gains,
+                    Between 02:00 and 06:00 {tzDisplay} (off-peak tariff window), chillers pull envelope structural mass down to 22.0°C.
+                    During peak tariff hours (18:00 to 22:00 {tzDisplay}), chilled structural thermal mass absorbs internal heat gains,
                     allowing chillers to throttle within ASHRAE 55 comfort bounds (25.0°C max).
                   </p>
                 </div>
