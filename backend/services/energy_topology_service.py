@@ -901,10 +901,10 @@ class EnergyTopologyService:
                 if ntype == "SUBSTATION":
                     v_nom = v_kv * 1000.0 if v_kv > 0 else 22000.0
                     child_feeders = [feeder_readings[child[0]] for child in db_nodes if child[3] == nid and child[0] in feeder_readings]
-                    feeder_sum_p = sum(float(f["p"]) for f in child_feeders)
-                    feeder_sum_q = sum(float(f["q"]) for f in child_feeders)
-                    sub_p = feeder_sum_p * 1.025
-                    sub_q = feeder_sum_q * 1.035
+                    feeder_sum_p = sum(round(float(f["p"]), 2) for f in child_feeders)
+                    feeder_sum_q = sum(round(float(f["q"]), 2) for f in child_feeders)
+                    sub_p = round(feeder_sum_p * 1.025, 2)
+                    sub_q = round(feeder_sum_q * 1.035, 2)
                     transformer_loss_kw = round(sub_p - feeder_sum_p, 1)
                     substation_readings[nid] = {
                         "id": nid,

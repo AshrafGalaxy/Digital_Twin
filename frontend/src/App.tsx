@@ -864,6 +864,7 @@ export const App: React.FC = () => {
             <EnvironmentContextView
               sourceMode={effectiveMode}
               environmentData={currentEnvironment}
+              activeStudyArea={activeStudyArea}
             />
           </Suspense>
         )}

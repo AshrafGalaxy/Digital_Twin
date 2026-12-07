@@ -247,105 +247,446 @@ async def get_data_quality_report():
         "dataHonestyStatus": "Validated and compliant with AGENTS.md provenance invariants"
     }
 
-# 10. GET /api/v1/environment/stations & GET /api/v1/environment/current
+# 10. GET /api/v1/environment/stations, GET /api/v1/environment/current, & POST /api/v1/environment/anomaly-evaluate
+from pydantic import BaseModel, Field
+import numpy as np
 from backend.ingestion.weather_client import OpenMeteoWeatherClient, compute_india_naaqs_aqi
+from backend.services.anomaly_detector import EnvironmentalAnomalyDetector
 
 env_weather_client = OpenMeteoWeatherClient()
 
+REFERENCE_ENV_STUDY_AREA_ID = "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR"
+
+_REFERENCE_ENVIRONMENT_STATIONS: List[Dict[str, Any]] = [
+    {
+        "id": "urn:ngsi-ld:AirQualityStation:PUNE:STATION-AIRPORT-01",
+        "name": "Airport Sector Regional CAAQMS",
+        "type": "CAAQMS_CONTINUOUS",
+        "agency": "CPCB / MPCB Reference",
+        "coordinates": [73.9180, 18.5720],
+        "distanceKm": 2.4,
+        "direction": "NORTH",
+        "status": "ONLINE",
+        "studyAreaId": REFERENCE_ENV_STUDY_AREA_ID,
+    },
+    {
+        "id": "urn:ngsi-ld:AirQualityStation:PUNE:STATION-CENTRAL-01",
+        "name": "Central Sector Regional CAAQMS",
+        "type": "CAAQMS_CONTINUOUS",
+        "agency": "MPCB Continuous Network",
+        "coordinates": [73.8500, 18.5300],
+        "distanceKm": 7.8,
+        "direction": "WEST",
+        "status": "ONLINE",
+        "studyAreaId": REFERENCE_ENV_STUDY_AREA_ID,
+    },
+    {
+        "id": "urn:ngsi-ld:AirQualityStation:PUNE:STATION-CORRIDOR-AQI-01",
+        "name": "Corridor Micro-Climate & Atmospheric Station",
+        "type": "MICRO_CLIMATE_SENSOR",
+        "agency": "Municipal Digital Twin IoT Network",
+        "coordinates": [73.9168, 18.5620],
+        "distanceKm": 0.0,
+        "direction": "ON_CORRIDOR",
+        "status": "ONLINE",
+        "studyAreaId": REFERENCE_ENV_STUDY_AREA_ID,
+    },
+]
+
+
+class EnvironmentAnomalyEvaluateRequest(BaseModel):
+    sensorId: str = Field(..., description="Station or sensor URN")
+    pm25: float = Field(..., ge=0.0, description="Observed PM2.5 in ug/m3")
+    pm10: Optional[float] = Field(None, ge=0.0, description="Observed PM10 in ug/m3")
+    aqi: Optional[float] = Field(None, ge=0.0, description="Composite AQI")
+    ambientTempC: Optional[float] = Field(None, description="Ambient temperature in deg C")
+
+
+async def _resolve_stations_for_study_area(
+    session: AsyncSession,
+    study_area_id: Optional[str],
+) -> List[Dict[str, Any]]:
+    if not study_area_id or study_area_id == REFERENCE_ENV_STUDY_AREA_ID:
+        stations = [dict(st) for st in _REFERENCE_ENVIRONMENT_STATIONS]
+        known_ids = {s["id"] for s in stations}
+        try:
+            obs_res = await session.execute(
+                text(
+                    "SELECT DISTINCT station_id FROM environment_observations "
+                    "WHERE station_id LIKE '%:PUNE:%' ORDER BY station_id ASC"
+                )
+            )
+            for row in obs_res.fetchall():
+                st_id = str(row[0])
+                if st_id not in known_ids:
+                    known_ids.add(st_id)
+                    stations.append({
+                        "id": st_id,
+                        "name": f"Telemetry Monitor ({st_id.split(':')[-1]})",
+                        "type": "MICRO_CLIMATE_SENSOR",
+                        "agency": "Corridor Observation Stream",
+                        "coordinates": [73.9168, 18.5620],
+                        "distanceKm": 0.0,
+                        "direction": "ON_CORRIDOR",
+                        "status": "ONLINE",
+                        "studyAreaId": REFERENCE_ENV_STUDY_AREA_ID,
+                    })
+        except Exception:
+            pass
+        return stations
+
+    stations_out: List[Dict[str, Any]] = []
+    seen_ids = set()
+    try:
+        sensor_res = await session.execute(
+            text(
+                "SELECT id, name, sensor_type, geom FROM sensors "
+                "WHERE study_area_id = :sa_id AND ("
+                "UPPER(sensor_type) LIKE '%AIR%' OR UPPER(sensor_type) LIKE '%ENV%' OR UPPER(sensor_type) LIKE '%WEATHER%'"
+                ") ORDER BY id ASC"
+            ),
+            {"sa_id": study_area_id},
+        )
+        for r in sensor_res.fetchall():
+            st_id = str(r[0])
+            geom = json.loads(r[3]) if isinstance(r[3], str) else (r[3] or {})
+            coords = geom.get("coordinates", [0.0, 0.0]) if isinstance(geom, dict) else [0.0, 0.0]
+            seen_ids.add(st_id)
+            stations_out.append({
+                "id": st_id,
+                "name": str(r[1]),
+                "type": str(r[2] or "ENVIRONMENTAL_SENSOR"),
+                "agency": "Corridor Atmospheric Network",
+                "coordinates": coords if len(coords) >= 2 else [0.0, 0.0],
+                "distanceKm": 0.0,
+                "direction": "ON_CORRIDOR",
+                "status": "ONLINE",
+                "studyAreaId": study_area_id,
+            })
+    except Exception:
+        pass
+
+    if stations_out:
+        return stations_out
+
+    try:
+        area_res = await session.execute(
+            text(
+                "SELECT sa.name, sa.city, topo.center_latitude, topo.center_longitude "
+                "FROM study_areas sa "
+                "LEFT JOIN study_area_topologies topo ON topo.study_area_id = sa.id "
+                "WHERE sa.id = :sa_id ORDER BY topo.created_at DESC LIMIT 1"
+            ),
+            {"sa_id": study_area_id},
+        )
+        area_row = area_res.fetchone()
+        if area_row is not None:
+            area_name = str(area_row[0] or study_area_id)
+            city = str(area_row[1] or "")
+            lat = float(area_row[2]) if area_row[2] is not None else 0.0
+            lon = float(area_row[3]) if area_row[3] is not None else 0.0
+            label = f"{city} Regional Atmospheric Reference ({area_name})" if city else f"{area_name} Regional Atmospheric Reference"
+            stations_out.append({
+                "id": f"urn:ngsi-ld:AirQualityStation:{study_area_id}:OPENMETEO-REF-01",
+                "name": label,
+                "type": "OPENMETEO_GRID_REFERENCE",
+                "agency": "Open-Meteo Coordinate Feed",
+                "coordinates": [lon, lat],
+                "distanceKm": 0.0,
+                "direction": "ON_CORRIDOR",
+                "status": "ONLINE",
+                "studyAreaId": study_area_id,
+            })
+    except Exception:
+        pass
+
+    return stations_out
+
+
+async def _build_anomaly_detector(
+    session: AsyncSession,
+    station_id: Optional[str] = None,
+) -> EnvironmentalAnomalyDetector:
+    rows: List[Any] = []
+    try:
+        if station_id:
+            res = await session.execute(
+                text(
+                    "SELECT pm25, pm10, aqi_value, temperature_c FROM environment_observations "
+                    "WHERE station_id = :st_id AND pm25 IS NOT NULL AND pm10 IS NOT NULL "
+                    "AND aqi_value IS NOT NULL AND temperature_c IS NOT NULL "
+                    "ORDER BY observed_at DESC LIMIT 200"
+                ),
+                {"st_id": station_id},
+            )
+            rows = list(res.fetchall())
+        if len(rows) < 10:
+            res_all = await session.execute(
+                text(
+                    "SELECT pm25, pm10, aqi_value, temperature_c FROM environment_observations "
+                    "WHERE pm25 IS NOT NULL AND pm10 IS NOT NULL "
+                    "AND aqi_value IS NOT NULL AND temperature_c IS NOT NULL "
+                    "ORDER BY observed_at DESC LIMIT 200"
+                )
+            )
+            rows = list(res_all.fetchall())
+    except Exception:
+        rows = []
+
+    if len(rows) >= 10:
+        obs_arr = np.array(
+            [[float(r[0]), float(r[1]), float(r[2]), float(r[3])] for r in rows],
+            dtype=float,
+        )
+        return EnvironmentalAnomalyDetector(empirical_observations=obs_arr)
+    return EnvironmentalAnomalyDetector()
+
+
+def _format_anomaly_evaluation(eval_res: Dict[str, Any]) -> Dict[str, Any]:
+    out = dict(eval_res)
+    out["modelVersion"] = "ANOMALY-ISO-V1"
+    out["contaminationRatio"] = 0.03
+    return out
+
+
 @router.get("/environment/stations", response_model=List[Dict[str, Any]])
-async def list_environment_stations():
-    """Lists available ambient air quality reference stations across the corridor sector."""
-    return [
-        {
-            "id": "urn:ngsi-ld:AirQualityStation:PUNE:STATION-AIRPORT-01",
-            "name": "Airport Sector Regional CAAQMS",
-            "type": "CAAQMS_CONTINUOUS",
-            "agency": "CPCB / MPCB Reference",
-            "coordinates": [73.9180, 18.5720],
-            "distanceKm": 2.4,
-            "direction": "NORTH",
-            "status": "ONLINE"
-        },
-        {
-            "id": "urn:ngsi-ld:AirQualityStation:PUNE:STATION-CENTRAL-01",
-            "name": "Central Sector Regional CAAQMS",
-            "type": "CAAQMS_CONTINUOUS",
-            "agency": "MPCB Continuous Network",
-            "coordinates": [73.8500, 18.5300],
-            "distanceKm": 7.8,
-            "direction": "WEST",
-            "status": "ONLINE"
-        },
-        {
-            "id": "urn:ngsi-ld:AirQualityStation:PUNE:STATION-CORRIDOR-AQI-01",
-            "name": "Corridor Micro-Climate & Atmospheric Station",
-            "type": "MICRO_CLIMATE_SENSOR",
-            "agency": "Municipal Digital Twin IoT Network",
-            "coordinates": [73.9168, 18.5620],
-            "distanceKm": 0.0,
-            "direction": "ON_CORRIDOR",
-            "status": "ONLINE"
-        }
-    ]
+async def list_environment_stations(
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Lists ambient air quality stations registered for the active study area."""
+    return await _resolve_stations_for_study_area(session, study_area_id)
+
+
+@router.post("/environment/anomaly-evaluate", response_model=Dict[str, Any])
+async def evaluate_environment_anomaly(
+    payload: EnvironmentAnomalyEvaluateRequest,
+    session: AsyncSession = Depends(get_db_session),
+):
+    """Evaluates an environmental sensor reading via backend Isolation Forest and calibrated Z-score detector."""
+    detector = await _build_anomaly_detector(session, station_id=payload.sensorId)
+    eval_res = detector.evaluate_reading(
+        sensor_id=payload.sensorId,
+        pm25=payload.pm25,
+        pm10=payload.pm10,
+        aqi=payload.aqi,
+        ambient_temp_c=payload.ambientTempC,
+    )
+    return _format_anomaly_evaluation(eval_res)
+
 
 @router.get("/environment/current", response_model=Dict[str, Any])
 async def get_current_environment(
-    station_id: Optional[str] = Query(None, description="Optional reference station URN")
+    station_id: Optional[str] = Query(None, description="Optional reference station URN"),
+    study_area_id: Optional[str] = Query(None, description="Optional study area scope filter"),
+    force_refresh: bool = Query(False, description="Bypass 60-second weather cache and cached DB state"),
+    session: AsyncSession = Depends(get_db_session),
 ):
-    """Returns real-time meteorological and atmospheric air quality telemetry."""
-    reading = await env_weather_client.get_current_weather()
+    """Returns station-specific meteorological and atmospheric air quality telemetry plus Isolation Forest diagnostics."""
+    stations = await _resolve_stations_for_study_area(session, study_area_id)
+    selected_station = next((s for s in stations if station_id and s["id"] == station_id), None)
 
-    station_name = "Airport Sector Regional CAAQMS"
-    selected_id = station_id or "urn:ngsi-ld:AirQualityStation:PUNE:STATION-AIRPORT-01"
+    if selected_station is None:
+        if station_id:
+            # Allow direct query if station exists in environment_observations or entity_current_state
+            obs_exists = False
+            try:
+                chk = await session.execute(
+                    text("SELECT 1 FROM environment_observations WHERE station_id = :st_id LIMIT 1"),
+                    {"st_id": station_id},
+                )
+                obs_exists = chk.fetchone() is not None
+                if not obs_exists:
+                    chk2 = await session.execute(
+                        text("SELECT 1 FROM entity_current_state WHERE entity_id = :st_id LIMIT 1"),
+                        {"st_id": station_id},
+                    )
+                    obs_exists = chk2.fetchone() is not None
+            except Exception:
+                obs_exists = False
+            if not obs_exists:
+                if study_area_id and not stations:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"No atmospheric stations registered for study area '{study_area_id}'.",
+                    )
+                selected_station = stations[0] if stations else None
+            else:
+                selected_station = {
+                    "id": station_id,
+                    "name": f"Telemetry Station ({station_id.split(':')[-1]})",
+                    "agency": "Corridor Observation Stream",
+                    "coordinates": [73.9168, 18.5620],
+                }
+        else:
+            selected_station = stations[0] if stations else None
 
-    pm25 = reading["pm25"]
-    pm10 = reading["pm10"]
-    no2 = reading["no2"]
-    temp = reading["temperature_c"]
-    humidity = reading["humidity_pct"]
-    wind_spd = reading["wind_speed_kmh"]
-    wind_dir = reading["wind_direction_cardinal"]
+    if selected_station is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No atmospheric stations registered for study area '{study_area_id or 'default'}'.",
+        )
 
-    if "CENTRAL" in selected_id.upper():
-        station_name = "Central Sector Regional CAAQMS"
-        pm25 = round(pm25 * 1.08, 1)
-        pm10 = round(pm10 * 1.05, 1)
-        no2 = round(no2 * 1.12, 1)
-        wind_spd = max(3.0, round(wind_spd * 0.85, 1))
-    elif "CORRIDOR" in selected_id.upper():
-        station_name = "Corridor Micro-Climate & Atmospheric Station"
-        pm25 = round(pm25 * 1.15, 1)
-        pm10 = round(pm10 * 1.10, 1)
-        no2 = round(no2 * 1.20, 1)
-        temp = round(temp + 0.6, 1)
+    selected_id = str(selected_station["id"])
+    station_name = str(selected_station["name"])
+    station_agency = str(selected_station.get("agency") or "Environmental Monitoring Network")
+    coords = selected_station.get("coordinates") or [73.9168, 18.5620]
+    station_lon = float(coords[0]) if len(coords) >= 2 else None
+    station_lat = float(coords[1]) if len(coords) >= 2 else None
 
-    naaqs = compute_india_naaqs_aqi(pm25, pm10)
+    telemetry_payload: Optional[Dict[str, Any]] = None
+
+    # 1. Prefer real persisted DB telemetry when force_refresh is False
+    if not force_refresh:
+        try:
+            state_res = await session.execute(
+                text(
+                    "SELECT source_mode, observed_at, metrics "
+                    "FROM entity_current_state WHERE entity_id = :st_id LIMIT 1"
+                ),
+                {"st_id": selected_id},
+            )
+            st_row = state_res.fetchone()
+            if st_row is not None:
+                raw_m = json.loads(st_row[2]) if isinstance(st_row[2], str) else (st_row[2] or {})
+                if isinstance(raw_m, dict) and raw_m.get("pm25") is not None and raw_m.get("temperatureC") is not None:
+                    pm25_val = float(raw_m["pm25"])
+                    pm10_val = float(raw_m.get("pm10") if raw_m.get("pm10") is not None else pm25_val * 1.6)
+                    naaqs = compute_india_naaqs_aqi(pm25_val, pm10_val)
+                    obs_iso = st_row[1].isoformat() if hasattr(st_row[1], "isoformat") else str(st_row[1])
+                    telemetry_payload = {
+                        "temperature_c": round(float(raw_m["temperatureC"]), 1),
+                        "humidity_pct": round(float(raw_m.get("humidityPct") or raw_m.get("relativeHumidityPct") or 0.0), 1),
+                        "apparent_temp_c": round(float(raw_m["apparentTempC"]), 1) if raw_m.get("apparentTempC") is not None else None,
+                        "surface_pressure_hpa": round(float(raw_m["surfacePressureHpa"]), 1) if raw_m.get("surfacePressureHpa") is not None else None,
+                        "wind_speed_kmh": round(float(raw_m.get("windSpeedKmh") or 0.0), 1),
+                        "wind_direction_cardinal": str(raw_m.get("windDirection") or raw_m.get("windDir") or "N/A"),
+                        "wind_direction_deg": float(raw_m["windDirectionDeg"]) if raw_m.get("windDirectionDeg") is not None else None,
+                        "pm25": round(pm25_val, 1),
+                        "pm10": round(pm10_val, 1),
+                        "no2": round(float(raw_m.get("no2") or 0.0), 1),
+                        "co": round(float(raw_m["co"]), 1) if raw_m.get("co") is not None else None,
+                        "so2": round(float(raw_m["so2"]), 1) if raw_m.get("so2") is not None else None,
+                        "o3": round(float(raw_m["o3"]), 1) if raw_m.get("o3") is not None else None,
+                        "aqi": int(raw_m.get("aqi") if raw_m.get("aqi") is not None else naaqs["aqi"]),
+                        "aqi_category": str(raw_m.get("aqiCategory") or naaqs["category"]),
+                        "determining_pollutant": str(raw_m.get("determiningPollutant") or naaqs["determiningPollutant"]),
+                        "source_mode": str(st_row[0] or "REPLAY"),
+                        "source_id": f"db-state:{selected_id}",
+                        "observed_at": obs_iso,
+                    }
+        except Exception:
+            telemetry_payload = None
+
+        if telemetry_payload is None:
+            try:
+                obs_res = await session.execute(
+                    text(
+                        "SELECT observed_at, source_mode, aqi_value, pm25, pm10, temperature_c, relative_humidity_pct "
+                        "FROM environment_observations WHERE station_id = :st_id "
+                        "AND pm25 IS NOT NULL AND temperature_c IS NOT NULL "
+                        "ORDER BY observed_at DESC LIMIT 1"
+                    ),
+                    {"st_id": selected_id},
+                )
+                obs_row = obs_res.fetchone()
+                if obs_row is not None:
+                    pm25_val = float(obs_row[3])
+                    pm10_val = float(obs_row[4]) if obs_row[4] is not None else 0.0
+                    naaqs = compute_india_naaqs_aqi(pm25_val, pm10_val)
+                    obs_iso = obs_row[0].isoformat() if hasattr(obs_row[0], "isoformat") else str(obs_row[0])
+                    telemetry_payload = {
+                        "temperature_c": round(float(obs_row[5]), 1),
+                        "humidity_pct": round(float(obs_row[6]), 1) if obs_row[6] is not None else None,
+                        "apparent_temp_c": None,
+                        "surface_pressure_hpa": None,
+                        "wind_speed_kmh": None,
+                        "wind_direction_cardinal": "N/A",
+                        "wind_direction_deg": None,
+                        "pm25": round(pm25_val, 1),
+                        "pm10": round(pm10_val, 1),
+                        "no2": None,
+                        "co": None,
+                        "so2": None,
+                        "o3": None,
+                        "aqi": int(round(float(obs_row[2]))) if obs_row[2] is not None else naaqs["aqi"],
+                        "aqi_category": naaqs["category"],
+                        "determining_pollutant": naaqs["determiningPollutant"],
+                        "source_mode": str(obs_row[1] or "REPLAY"),
+                        "source_id": f"db-observations:{selected_id}",
+                        "observed_at": obs_iso,
+                    }
+            except Exception:
+                telemetry_payload = None
+
+    # 2. Fetch coordinate-scoped Open-Meteo or diurnal fallback when DB observation absent or force_refresh=True
+    if telemetry_payload is None:
+        source_suffix = (
+            f"study-area:{study_area_id}"
+            if study_area_id and study_area_id != REFERENCE_ENV_STUDY_AREA_ID
+            else selected_id.split(":")[-1].lower()
+        )
+        telemetry_payload = await env_weather_client.get_current_weather(
+            force_refresh=force_refresh,
+            latitude=station_lat,
+            longitude=station_lon,
+            source_id_suffix=source_suffix,
+        )
+
+    pm25_out = float(telemetry_payload["pm25"])
+    pm10_out = float(telemetry_payload["pm10"]) if telemetry_payload.get("pm10") is not None else None
+    aqi_out = int(telemetry_payload["aqi"])
+    temp_out = float(telemetry_payload["temperature_c"])
+
+    detector = await _build_anomaly_detector(session, station_id=selected_id)
+    anomaly_eval = _format_anomaly_evaluation(
+        detector.evaluate_reading(
+            sensor_id=selected_id,
+            pm25=pm25_out,
+            pm10=pm10_out,
+            aqi=float(aqi_out),
+            ambient_temp_c=temp_out,
+        )
+    )
+
+    mode_str = str(telemetry_payload["source_mode"])
+    if mode_str == "LIVE":
+        caveat = (
+            "Live regional meteorological and atmospheric observations sourced from Open-Meteo "
+            "or continuous station feeds at station coordinates."
+        )
+    elif mode_str == "SIMULATION":
+        caveat = (
+            "Upstream Open-Meteo or station feed unavailable; displaying deterministic diurnal "
+            "atmospheric simulation fallback."
+        )
+    else:
+        caveat = "Persisted station atmospheric observation replayed from corridor telemetry store."
 
     return {
         "stationId": selected_id,
         "stationName": station_name,
-        "temperatureC": temp,
-        "humidityPct": humidity,
-        "apparentTempC": reading.get("apparent_temp_c", temp + 1.2),
-        "surfacePressureHpa": reading.get("surface_pressure_hpa", 948.0),
-        "windSpeedKmh": wind_spd,
-        "windDir": wind_dir,
-        "windDirectionDeg": reading.get("wind_direction_deg", 240.0),
-        "pm25": pm25,
-        "pm10": pm10,
-        "no2": no2,
-        "co": reading.get("co", 410.0),
-        "so2": reading.get("so2", 11.5),
-        "o3": reading.get("o3", 42.0),
-        "aqi": naaqs["aqi"],
-        "aqiCategory": naaqs["category"],
-        "determiningPollutant": naaqs["determiningPollutant"],
-        "sourceMode": reading["source_mode"],
-        "sourceId": reading["source_id"],
-        "observedAt": reading["observed_at"],
-        "lastSynced": "Just now",
-        "dataHonestyCaveat": (
-            "Regional meteorological and atmospheric observations sourced from Open-Meteo "
-            "environmental services and calibrated to the dual arterial corridor."
-        )
+        "stationAgency": station_agency,
+        "temperatureC": temp_out,
+        "humidityPct": telemetry_payload.get("humidity_pct"),
+        "apparentTempC": telemetry_payload.get("apparent_temp_c"),
+        "surfacePressureHpa": telemetry_payload.get("surface_pressure_hpa"),
+        "windSpeedKmh": telemetry_payload.get("wind_speed_kmh"),
+        "windDir": telemetry_payload.get("wind_direction_cardinal"),
+        "windDirectionDeg": telemetry_payload.get("wind_direction_deg"),
+        "pm25": pm25_out,
+        "pm10": pm10_out,
+        "no2": telemetry_payload.get("no2"),
+        "co": telemetry_payload.get("co"),
+        "so2": telemetry_payload.get("so2"),
+        "o3": telemetry_payload.get("o3"),
+        "aqi": aqi_out,
+        "aqiCategory": telemetry_payload["aqi_category"],
+        "determiningPollutant": telemetry_payload["determining_pollutant"],
+        "sourceMode": mode_str,
+        "sourceId": telemetry_payload["source_id"],
+        "observedAt": telemetry_payload["observed_at"],
+        "lastSynced": telemetry_payload["observed_at"],
+        "dataHonestyCaveat": caveat,
+        "anomalyEvaluation": anomaly_eval,
     }

@@ -84,9 +84,9 @@ def compute_india_naaqs_aqi(pm25: float, pm10: float) -> Dict[str, Any]:
 
 class OpenMeteoWeatherClient:
     """
-    Fetches real-time ambient weather and air quality for the corridor
-    (Latitude: 18.5679° N, Longitude: 73.9143° E).
-    Implements a 60-second in-memory cache and automatic diurnal fallback.
+    Fetches real-time ambient weather and air quality for a target coordinate pair.
+    Defaults to reference corridor coordinates (18.5679 N, 73.9143 E) when omitted.
+    Implements a coordinate-keyed 60-second in-memory cache and deterministic diurnal fallback.
     """
 
     LATITUDE: float = 18.5679
@@ -99,23 +99,35 @@ class OpenMeteoWeatherClient:
         self.timeout_seconds = timeout_seconds
         self._cached_reading: Optional[Dict[str, Any]] = None
         self._cache_timestamp: float = 0.0
+        self._cache_by_coord: Dict[tuple[float, float], tuple[float, Dict[str, Any]]] = {}
 
-    async def get_current_weather(self, force_refresh: bool = False) -> Dict[str, Any]:
+    async def get_current_weather(
+        self,
+        force_refresh: bool = False,
+        latitude: Optional[float] = None,
+        longitude: Optional[float] = None,
+        source_id_suffix: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
-        Retrieves current ambient weather and air quality conditions.
-        Returns cached value if within TTL, otherwise attempts live API fetch.
+        Retrieves ambient weather and air quality conditions for `(latitude, longitude)`.
+        Returns coordinate-keyed cached value within TTL unless `force_refresh=True`.
         Falls back to deterministic diurnal curve on network timeout or failure.
         """
         now = datetime.now(timezone.utc)
         now_epoch = now.timestamp()
+        target_lat = float(latitude) if latitude is not None else self.LATITUDE
+        target_lon = float(longitude) if longitude is not None else self.LONGITUDE
+        coord_key = (round(target_lat, 3), round(target_lon, 3))
 
-        if not force_refresh and self._cached_reading and (now_epoch - self._cache_timestamp) < self.CACHE_TTL_SECONDS:
-            return self._cached_reading
+        if not force_refresh and coord_key in self._cache_by_coord:
+            cached_ts, cached_val = self._cache_by_coord[coord_key]
+            if (now_epoch - cached_ts) < self.CACHE_TTL_SECONDS:
+                return cached_val
 
         try:
             weather_params = {
-                "latitude": self.LATITUDE,
-                "longitude": self.LONGITUDE,
+                "latitude": target_lat,
+                "longitude": target_lon,
                 "current": (
                     "temperature_2m,relative_humidity_2m,apparent_temperature,"
                     "precipitation,surface_pressure,wind_speed_10m,wind_direction_10m"
@@ -123,8 +135,8 @@ class OpenMeteoWeatherClient:
                 "timezone": "UTC"
             }
             aq_params = {
-                "latitude": self.LATITUDE,
-                "longitude": self.LONGITUDE,
+                "latitude": target_lat,
+                "longitude": target_lon,
                 "current": "pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone",
                 "timezone": "UTC"
             }
@@ -137,61 +149,74 @@ class OpenMeteoWeatherClient:
                     w_data = weather_resp.json().get("current", {})
                     aq_data = aq_resp.json().get("current", {}) if aq_resp.status_code == 200 else {}
 
-                    temp_c = float(w_data.get("temperature_2m", 29.5))
-                    humidity = float(w_data.get("relative_humidity_2m", 56.0))
-                    apparent_temp = float(w_data.get("apparent_temperature", 30.5))
-                    pressure = float(w_data.get("surface_pressure", 948.0))
-                    precip = float(w_data.get("precipitation", 0.0))
-                    wind_speed = float(w_data.get("wind_speed_10m", 11.5))
-                    wind_dir_deg = float(w_data.get("wind_direction_10m", 240.0))
+                    temp_c = float(w_data["temperature_2m"]) if w_data.get("temperature_2m") is not None else None
+                    humidity = float(w_data["relative_humidity_2m"]) if w_data.get("relative_humidity_2m") is not None else None
+                    apparent_temp = (
+                        round(float(w_data["apparent_temperature"]), 1)
+                        if w_data.get("apparent_temperature") is not None
+                        else None
+                    )
+                    pressure = (
+                        round(float(w_data["surface_pressure"]), 1)
+                        if w_data.get("surface_pressure") is not None
+                        else None
+                    )
+                    precip = float(w_data.get("precipitation") or 0.0)
+                    wind_speed = float(w_data["wind_speed_10m"]) if w_data.get("wind_speed_10m") is not None else 0.0
+                    wind_dir_deg = float(w_data["wind_direction_10m"]) if w_data.get("wind_direction_10m") is not None else 0.0
 
-                    pm25 = float(aq_data.get("pm2_5", 48.5))
-                    pm10 = float(aq_data.get("pm10", 92.0))
-                    no2 = float(aq_data.get("nitrogen_dioxide", 36.0))
-                    co = float(aq_data.get("carbon_monoxide", 420.0))
-                    so2 = float(aq_data.get("sulphur_dioxide", 12.0))
-                    o3 = float(aq_data.get("ozone", 45.0))
+                    if temp_c is not None and humidity is not None:
+                        pm25 = float(aq_data.get("pm2_5") if aq_data.get("pm2_5") is not None else 0.0)
+                        pm10 = float(aq_data.get("pm10") if aq_data.get("pm10") is not None else 0.0)
+                        no2 = float(aq_data.get("nitrogen_dioxide") if aq_data.get("nitrogen_dioxide") is not None else 0.0)
+                        co = round(float(aq_data["carbon_monoxide"]), 1) if aq_data.get("carbon_monoxide") is not None else None
+                        so2 = round(float(aq_data["sulphur_dioxide"]), 1) if aq_data.get("sulphur_dioxide") is not None else None
+                        o3 = round(float(aq_data["ozone"]), 1) if aq_data.get("ozone") is not None else None
 
-                    naaqs = compute_india_naaqs_aqi(pm25, pm10)
+                        naaqs = compute_india_naaqs_aqi(pm25, pm10)
 
-                    reading = {
-                        "temperature_c": round(temp_c, 1),
-                        "humidity_pct": round(humidity, 1),
-                        "apparent_temp_c": round(apparent_temp, 1),
-                        "surface_pressure_hpa": round(pressure, 1),
-                        "precipitation_mm": round(precip, 2),
-                        "wind_speed_kmh": round(wind_speed, 1),
-                        "wind_direction_deg": round(wind_dir_deg, 1),
-                        "wind_direction_cardinal": deg_to_cardinal(wind_dir_deg),
-                        "pm25": round(pm25, 1),
-                        "pm10": round(pm10, 1),
-                        "no2": round(no2, 1),
-                        "co": round(co, 1),
-                        "so2": round(so2, 1),
-                        "o3": round(o3, 1),
-                        "aqi": naaqs["aqi"],
-                        "aqi_category": naaqs["category"],
-                        "determining_pollutant": naaqs["determiningPollutant"],
-                        "source_mode": "LIVE",
-                        "source_id": "openmeteo:corridor-atmospheric-feed",
-                        "observed_at": now.isoformat(),
-                        "data_quality_score": 1.0,
-                        "data_quality_status": "valid"
-                    }
-                    self._cached_reading = reading
-                    self._cache_timestamp = now_epoch
-                    return reading
+                        reading = {
+                            "temperature_c": round(temp_c, 1),
+                            "humidity_pct": round(humidity, 1),
+                            "apparent_temp_c": apparent_temp,
+                            "surface_pressure_hpa": pressure,
+                            "precipitation_mm": round(precip, 2),
+                            "wind_speed_kmh": round(wind_speed, 1),
+                            "wind_direction_deg": round(wind_dir_deg, 1),
+                            "wind_direction_cardinal": deg_to_cardinal(wind_dir_deg),
+                            "pm25": round(pm25, 1),
+                            "pm10": round(pm10, 1),
+                            "no2": round(no2, 1),
+                            "co": co,
+                            "so2": so2,
+                            "o3": o3,
+                            "aqi": naaqs["aqi"],
+                            "aqi_category": naaqs["category"],
+                            "determining_pollutant": naaqs["determiningPollutant"],
+                            "source_mode": "LIVE",
+                            "source_id": f"openmeteo:{source_id_suffix or 'corridor-atmospheric-feed'}",
+                            "observed_at": now.isoformat(),
+                            "data_quality_score": 1.0,
+                            "data_quality_status": "valid"
+                        }
+                        self._cached_reading = reading
+                        self._cache_timestamp = now_epoch
+                        self._cache_by_coord[coord_key] = (now_epoch, reading)
+                        return reading
         except Exception:
             # Non-blocking fallback to documented diurnal model on network dropout/timeout
             pass
 
-        return self._compute_diurnal_fallback(now)
+        return self._compute_diurnal_fallback(now, source_id_suffix=source_id_suffix)
 
-    def _compute_diurnal_fallback(self, now: datetime) -> Dict[str, Any]:
+    def _compute_diurnal_fallback(
+        self,
+        now: datetime,
+        source_id_suffix: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
-        Computes realistic diurnal ambient weather & air quality for Pune when offline.
-        Temperature varies between 22°C and 34°C, humidity between 45% and 75%,
-        and PM2.5/PM10 fluctuate with diurnal traffic and atmospheric boundary layer height.
+        Computes deterministic diurnal ambient weather and air quality curve when upstream feeds are offline.
+        Omits fabricated surface pressure or apparent temperature sensors.
         """
         hour = now.hour + (now.minute / 60.0)
         temp_c = 24.0 + 8.0 * math.sin((hour - 8.0) * math.pi / 12.0)
@@ -207,11 +232,12 @@ class OpenMeteoWeatherClient:
 
         naaqs = compute_india_naaqs_aqi(pm25, pm10)
 
+        suffix = source_id_suffix or "pune-corridor"
         fallback = {
             "temperature_c": round(temp_c, 1),
             "humidity_pct": round(max(30.0, min(95.0, humidity)), 1),
-            "apparent_temp_c": round(temp_c + 1.2, 1),
-            "surface_pressure_hpa": 948.5,
+            "apparent_temp_c": None,
+            "surface_pressure_hpa": None,
             "precipitation_mm": 0.0,
             "wind_speed_kmh": round(max(3.0, wind_speed), 1),
             "wind_direction_deg": round(wind_dir % 360, 1),
@@ -226,7 +252,7 @@ class OpenMeteoWeatherClient:
             "aqi_category": naaqs["category"],
             "determining_pollutant": naaqs["determiningPollutant"],
             "source_mode": "SIMULATION",
-            "source_id": "diurnal-atmospheric-model:pune-corridor",
+            "source_id": f"diurnal-atmospheric-model:{suffix}",
             "observed_at": now.isoformat(),
             "data_quality_score": 0.88,
             "data_quality_status": "valid"

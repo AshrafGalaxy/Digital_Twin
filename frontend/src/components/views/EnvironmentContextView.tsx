@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Wind,
   AlertTriangle,
@@ -9,72 +9,140 @@ import {
   RefreshCw,
   ChevronDown
 } from 'lucide-react';
-import { SourceMode, EnvironmentState } from '../../types/twin';
-import { fetchCurrentEnvironment } from '../../services/api';
+import {
+  SourceMode,
+  EnvironmentState,
+  AirQualityStationAsset,
+  EnvironmentalAnomalyEvaluation,
+  StudyAreaTopology
+} from '../../types/twin';
+import {
+  fetchCurrentEnvironment,
+  fetchEnvironmentStations,
+  evaluateEnvironmentAnomaly
+} from '../../services/api';
 import { ProvenanceBadge } from '../ProvenanceBadge';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
 interface EnvironmentContextViewProps {
   sourceMode: SourceMode;
   environmentData?: EnvironmentState | null;
+  activeStudyArea?: StudyAreaTopology | null;
 }
-
-const AVAILABLE_STATIONS = [
-  {
-    id: 'urn:ngsi-ld:AirQualityStation:PUNE:STATION-AIRPORT-01',
-    name: 'Airport Sector Regional CAAQMS (CPCB Reference #MH012, 2.4 km N)',
-    agency: 'CPCB / MPCB Continuous Monitoring'
-  },
-  {
-    id: 'urn:ngsi-ld:AirQualityStation:PUNE:STATION-CENTRAL-01',
-    name: 'Central Sector Regional CAAQMS (MPCB Station #MH004, 7.8 km W)',
-    agency: 'MPCB Continuous Monitoring'
-  },
-  {
-    id: 'urn:ngsi-ld:AirQualityStation:PUNE:STATION-CORRIDOR-AQI-01',
-    name: 'Dual Arterial Corridor Micro-Climate Station (On-Corridor)',
-    agency: 'Municipal Digital Twin IoT Network'
-  }
-];
 
 export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
   sourceMode,
-  environmentData
+  environmentData,
+  activeStudyArea = null
 }) => {
-  const [selectedStationId, setSelectedStationId] = useState<string>(
-    'urn:ngsi-ld:AirQualityStation:PUNE:STATION-AIRPORT-01'
-  );
+  const activeStudyAreaId = activeStudyArea?.studyAreaId ?? null;
+  const [stations, setStations] = useState<AirQualityStationAsset[]>([]);
+  const [selectedStationId, setSelectedStationId] = useState<string>('');
+  const [stationsLoading, setStationsLoading] = useState<boolean>(true);
   const [stationTelemetry, setStationTelemetry] = useState<EnvironmentState | null>(null);
+  const [fallbackAnomaly, setFallbackAnomaly] = useState<EnvironmentalAnomalyEvaluation | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const loadStationData = (stationId: string) => {
-    setIsLoading(true);
+  // Load dynamic registered station catalog scoped to activeStudyAreaId
+  useEffect(() => {
+    let active = true;
+    setStationsLoading(true);
+    setStationTelemetry(null);
+    setFallbackAnomaly(null);
     setFetchError(null);
-    fetchCurrentEnvironment(stationId)
-      .then((data) => {
-        setStationTelemetry(data);
-        setFetchError(null);
+
+    fetchEnvironmentStations(activeStudyAreaId)
+      .then((list) => {
+        if (!active) return;
+        const safeList = Array.isArray(list) ? list : [];
+        setStations(safeList);
+        setSelectedStationId((prev) => {
+          if (prev && safeList.some((st) => st.id === prev)) return prev;
+          return safeList[0]?.id || '';
+        });
       })
       .catch(() => {
-        setFetchError('Station telemetry feed is currently unreachable. Awaiting continuous monitoring broadcast.');
+        if (!active) return;
+        setStations([]);
+        setSelectedStationId('');
+        setFetchError('Failed to load environmental monitoring station registry.');
       })
       .finally(() => {
-        setIsLoading(false);
+        if (active) setStationsLoading(false);
       });
-  };
 
-  // Fetch updated station telemetry when selection changes
+    return () => {
+      active = false;
+    };
+  }, [activeStudyAreaId]);
+
+  const loadStationData = useCallback(
+    (stationId: string, forceRefresh: boolean = false) => {
+      if (!stationId) {
+        setStationTelemetry(null);
+        return;
+      }
+      setIsLoading(true);
+      setFetchError(null);
+      fetchCurrentEnvironment(stationId, activeStudyAreaId, forceRefresh)
+        .then((data) => {
+          setStationTelemetry(data);
+          setFallbackAnomaly(data.anomalyEvaluation || null);
+          setFetchError(null);
+        })
+        .catch(() => {
+          setFetchError('Station telemetry feed is currently unreachable. Awaiting continuous monitoring broadcast.');
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    },
+    [activeStudyAreaId]
+  );
+
+  // Fetch updated station telemetry when selectedStationId changes
   useEffect(() => {
-    loadStationData(selectedStationId);
-  }, [selectedStationId]);
+    if (selectedStationId) {
+      loadStationData(selectedStationId, false);
+    }
+  }, [selectedStationId, loadStationData]);
 
   const handleRefresh = () => {
-    loadStationData(selectedStationId);
+    if (selectedStationId) {
+      loadStationData(selectedStationId, true);
+    }
   };
 
-  // Prefer station-specific telemetry if fetched, fallback to broadcast environmentData, otherwise null
-  const activeData: EnvironmentState | null = stationTelemetry || environmentData || null;
+  // Prefer station-specific telemetry; use broadcast fallback only when matching un-scoped corridor
+  const activeData: EnvironmentState | null =
+    stationTelemetry || (!activeStudyAreaId && environmentData ? environmentData : null);
+
+  // If telemetry came from WebSocket broadcast without backend anomalyEvaluation, invoke backend Isolation Forest API
+  useEffect(() => {
+    if (!activeData || activeData.anomalyEvaluation) return;
+    if (typeof activeData.pm25 !== 'number') return;
+    let active = true;
+    evaluateEnvironmentAnomaly({
+      sensorId: activeData.stationId || selectedStationId || 'CORRIDOR-ENV-01',
+      pm25: activeData.pm25,
+      pm10: activeData.pm10 ?? null,
+      aqi: activeData.aqi ?? null,
+      ambientTempC: activeData.temperatureC ?? null,
+    })
+      .then((res) => {
+        if (active) setFallbackAnomaly(res);
+      })
+      .catch(() => {
+        if (active) setFallbackAnomaly(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeData, selectedStationId]);
+
+  const anomalyEval: EnvironmentalAnomalyEvaluation | null =
+    activeData?.anomalyEvaluation || fallbackAnomaly || null;
 
   const hasReading = activeData !== null;
   const aqi = typeof activeData?.aqi === 'number' ? activeData.aqi : null;
@@ -91,12 +159,26 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
   const determiningPollutant = activeData?.determiningPollutant || 'PM2.5';
   const effectiveSourceMode = activeData ? (activeData.sourceMode || sourceMode) : null;
 
-  // Statistical anomaly evaluation (Isolation Forest + dynamic Z-score against 45.0 baseline)
-  const zScoreNum = (typeof pm25 === 'number') ? ((pm25 - 45.0) / 12.0) : null;
+  const zScoreNum = typeof anomalyEval?.zScore === 'number' ? anomalyEval.zScore : null;
   const zScore = zScoreNum !== null ? zScoreNum.toFixed(2) : null;
-  const isAnomaly = zScoreNum !== null
-    ? (Math.abs(zScoreNum) > 2.0 || (typeof aqi === 'number' && aqi > 200))
-    : false;
+  const isAnomaly = Boolean(anomalyEval?.isAnomaly);
+  const baselineMean = anomalyEval?.baselineStats?.pm25Mean ?? null;
+  const baselineStd = anomalyEval?.baselineStats?.pm25Std ?? null;
+
+  const sourceBadgeConfig = (() => {
+    if (!effectiveSourceMode) return null;
+    const isDiurnalModel = Boolean(activeData?.sourceId?.startsWith('diurnal-'));
+    if (effectiveSourceMode === 'LIVE' && !isDiurnalModel) {
+      return {
+        cls: 'badge-live',
+        label: activeData?.sourceId?.startsWith('openmeteo:') ? 'OPEN-METEO LIVE FEED' : 'STATION LIVE TELEMETRY',
+      };
+    }
+    if (effectiveSourceMode === 'REPLAY') {
+      return { cls: 'badge-replay', label: 'OBSERVATION REPLAY' };
+    }
+    return { cls: 'badge-simulation', label: 'DIURNAL MODEL FALLBACK' };
+  })();
 
   const getAqiColor = (val: number | null) => {
     if (val === null) return '#94A3B8';
@@ -115,7 +197,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
         <div>
           <h1 className="view-title">Corridor Environmental Context & Air Quality Monitoring</h1>
           <p className="view-subtitle">
-            Ambient atmospheric telemetry, particulate matter concentration, and regional air quality context for the dual arterial corridor.
+            Ambient atmospheric telemetry, particulate matter concentration, and regional air quality context for the active corridor.
           </p>
         </div>
         <div className="view-header-badges">
@@ -126,15 +208,18 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               AWAITING TELEMETRY
             </span>
           )}
-          {hasReading && (
-            <span className="provenance-badge badge-live">
-              OPEN-METEO / CAAQMS
+          {hasReading && sourceBadgeConfig && (
+            <span className={`provenance-badge ${sourceBadgeConfig.cls}`}>
+              {sourceBadgeConfig.label}
             </span>
           )}
           <CaveatNoticePill
             label="Regional Caveat"
             title="Mandatory Regional Caveat"
-            message="Regional atmospheric observations are sourced from Open-Meteo environmental services and regional continuous reference monitors. Micro-scale street-canyon conditions directly at the corridor pavement may vary with localized vehicle idling."
+            message={
+              activeData?.dataHonestyCaveat ||
+              'Regional atmospheric observations are sourced from Open-Meteo environmental services and registered continuous reference monitors. Micro-scale street-canyon conditions directly at the corridor pavement may vary with localized vehicle idling.'
+            }
           />
         </div>
       </div>
@@ -151,13 +236,20 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               id="environment-station-select"
               className="analytics-select"
               value={selectedStationId}
+              disabled={stationsLoading || stations.length === 0}
               onChange={(e) => setSelectedStationId(e.target.value)}
             >
-              {AVAILABLE_STATIONS.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.name}
-                </option>
-              ))}
+              {stationsLoading ? (
+                <option value="">Loading stations...</option>
+              ) : stations.length === 0 ? (
+                <option value="">No registered atmospheric stations</option>
+              ) : (
+                stations.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))
+              )}
             </select>
             <ChevronDown size={13} className="select-chevron-icon" aria-hidden="true" />
           </div>
@@ -169,10 +261,10 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             <span>
               {isLoading
                 ? 'Updating Telemetry...'
-                : fetchError && !environmentData
+                : fetchError && !activeData
                 ? 'Feed Offline | Awaiting Broadcast'
                 : hasReading
-                ? 'Continuous Feed | ONLINE'
+                ? (effectiveSourceMode === 'SIMULATION' ? 'Fallback Feed | SIMULATION' : 'Continuous Feed | ONLINE')
                 : 'Feed | Awaiting Telemetry'}
             </span>
             {activeData?.observedAt && (
@@ -189,7 +281,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             type="button"
             className="analytics-action-btn analytics-action-btn-neutral"
             onClick={handleRefresh}
-            disabled={isLoading}
+            disabled={isLoading || !selectedStationId}
             title="Refresh atmospheric station telemetry"
           >
             <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
@@ -228,12 +320,13 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           <Wind size={18} className="text-muted" style={{ flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '12px', flexWrap: 'wrap' }}>
             <span>
-              <strong>No Atmospheric Telemetry:</strong> Neither reference station sensors nor broadcast telemetry feeds have reported ambient observations yet. Awaiting fresh continuous monitoring packets.
+              <strong>No Atmospheric Telemetry:</strong> {stations.length === 0 ? 'No atmospheric stations are registered for this study area.' : 'Neither reference station sensors nor broadcast telemetry feeds have reported ambient observations yet.'}
             </span>
             <button
               type="button"
               className="analytics-action-btn analytics-action-btn-neutral"
               onClick={handleRefresh}
+              disabled={!selectedStationId}
             >
               <RefreshCw size={11} className={isLoading ? 'animate-spin' : ''} />
               <span>Refresh</span>
@@ -246,7 +339,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
       <div className="quick-metrics-row-four energy-kpi-grid">
         {/* AQI Composite */}
         <div className="metric-box">
-          <span className="metric-box-label">National AQI (India NAAQS)</span>
+          <span className="metric-box-label">Composite AQI (NAAQS Scale)</span>
           {typeof aqi === 'number' && aqiCategory ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: getAqiColor(aqi) }}>
@@ -277,7 +370,9 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
                 {temperatureC.toFixed(1)} <small>°C</small>
               </span>
               <span className="metric-box-sub">
-                Feels like {typeof apparentTempC === 'number' ? apparentTempC.toFixed(1) : (temperatureC + 1.2).toFixed(1)}°C
+                {typeof apparentTempC === 'number'
+                  ? `Feels like ${apparentTempC.toFixed(1)}°C`
+                  : 'Apparent temp: Not reported'}
               </span>
             </>
           ) : (
@@ -301,7 +396,9 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
                 {Math.round(humidityPct)} <small>%</small>
               </span>
               <span className="metric-box-sub">
-                Surface Pressure: {typeof surfacePressureHpa === 'number' ? surfacePressureHpa.toFixed(0) : '948'} hPa
+                {typeof surfacePressureHpa === 'number'
+                  ? `Surface Pressure: ${surfacePressureHpa.toFixed(0)} hPa`
+                  : 'Surface Pressure: Not reported'}
               </span>
             </>
           ) : (
@@ -354,7 +451,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             </div>
             {effectiveSourceMode ? (
               <span className={`provenance-badge badge-${effectiveSourceMode.toLowerCase()}`}>
-                {effectiveSourceMode} / CAAQMS
+                {effectiveSourceMode === 'SIMULATION' ? 'SIMULATION / MODEL' : `${effectiveSourceMode} / STATION FEED`}
               </span>
             ) : (
               <span className="analytics-meta-pill" style={{ height: '24px', fontSize: '11px' }}>
@@ -489,7 +586,11 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               </span>
               <span className="card-title">Atmospheric Anomaly Engine (Isolation Forest)</span>
             </div>
-            <span className="feeder-status-chip chip-success">ACTIVE ENGINE</span>
+            <span className={`feeder-status-chip ${anomalyEval?.isSyntheticBaseline === false ? 'chip-success' : 'chip-warning'}`}>
+              {anomalyEval
+                ? `${anomalyEval.sourceMode} (${anomalyEval.baselineSource === 'EMPIRICAL_OBSERVATIONS' ? 'EMPIRICAL' : 'SYNTHETIC'})`
+                : 'AWAITING ENGINE'}
+            </span>
           </div>
 
           {/* Anomaly Evaluation Verdict */}
@@ -498,7 +599,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             style={{
               background: 'var(--bg-surface-elevated)',
               border: `1px solid ${
-                zScoreNum === null
+                anomalyEval === null
                   ? 'var(--border-color)'
                   : isAnomaly
                   ? 'rgba(248, 81, 73, 0.4)'
@@ -508,16 +609,16 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           >
             <div>
               <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
-                SURGE STATUS
+                SURGE STATUS ({anomalyEval?.severity || 'N/A'})
               </div>
               <div
                 style={{
                   fontSize: 'var(--font-size-lg)',
                   fontWeight: 'bold',
-                  color: zScoreNum === null ? 'var(--text-muted)' : isAnomaly ? 'var(--color-danger)' : 'var(--color-success)'
+                  color: anomalyEval === null ? 'var(--text-muted)' : isAnomaly ? 'var(--color-danger)' : 'var(--color-success)'
                 }}
               >
-                {zScoreNum === null
+                {anomalyEval === null
                   ? 'AWAITING TELEMETRY'
                   : isAnomaly
                   ? 'ELEVATED CONCENTRATION SURGE'
@@ -526,13 +627,13 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
-                STATISTICAL Z-SCORE
+                BACKEND Z-SCORE / ISO-FOREST
               </div>
               <div style={{ fontFamily: 'var(--font-mono)', fontWeight: '600', color: 'var(--text-primary)' }}>
-                {zScoreNum === null ? (
-                  <span style={{ color: 'var(--text-muted)' }}>Z = N/A (Norm: ±2.0)</span>
+                {zScoreNum === null || anomalyEval === null ? (
+                  <span style={{ color: 'var(--text-muted)' }}>Z = N/A</span>
                 ) : (
-                  `Z = ${zScore} (Norm: ±2.0)`
+                  `Z = ${zScore} | Score = ${anomalyEval.isolationScore.toFixed(3)}`
                 )}
               </div>
             </div>
@@ -540,29 +641,36 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
 
           <div style={{ marginTop: '12px', fontSize: '12.5px', lineHeight: 1.55, color: 'var(--color-text-secondary)' }}>
             <p>
-              The digital twin evaluates real-time ambient particulate telemetry using an <strong>Isolation Forest anomaly detector</strong> and rolling Z-score filter against the 45.0 µg/m³ baseline (σ=12.0) to flag pollution surges or sensor drift before updating downstream twins.
+              Backend <code>EnvironmentalAnomalyDetector</code> evaluates multivariate particulate and ambient thermal observations using a trained <strong>Isolation Forest</strong> and Z-score baseline before updating downstream corridor state.
+              {anomalyEval?.reasons && anomalyEval.reasons.length > 0 ? ` Trigger: ${anomalyEval.reasons[0]}.` : ''}
             </p>
           </div>
 
           <div className="advisory-evidence-box" style={{ marginTop: '12px' }}>
             <div className="evidence-header">
               <span className="evidence-title">Model Diagnostics Snapshot</span>
-              <span className="provenance-tag prov-predicted">ANOMALY-ISO-V1</span>
+              <span className="provenance-tag prov-predicted">{anomalyEval?.modelVersion || 'ANOMALY-ISO-V1'}</span>
             </div>
             <div className="evidence-grid">
               <div className="evidence-item">
                 <span className="ev-label">Contamination Ratio:</span>
-                <span className="ev-val font-mono">0.03 (3% calibration)</span>
+                <span className="ev-val font-mono">
+                  {anomalyEval?.contaminationRatio ?? 0.03} (3% calibration)
+                </span>
               </div>
               <div className="evidence-item">
                 <span className="ev-label">Baseline Mean PM2.5:</span>
-                <span className="ev-val font-mono">45.0 µg/m³ (σ=12.0)</span>
+                <span className="ev-val font-mono">
+                  {baselineMean !== null && baselineStd !== null
+                    ? `${baselineMean.toFixed(1)} µg/m³ (σ=${baselineStd.toFixed(1)})`
+                    : 'Awaiting engine'}
+                </span>
               </div>
               <div className="evidence-item">
                 <span className="ev-label">Live PM2.5 Delta:</span>
                 <span className="ev-val font-mono">
-                  {typeof pm25 === 'number'
-                    ? (pm25 >= 45.0 ? `+${(pm25 - 45.0).toFixed(1)}` : (pm25 - 45.0).toFixed(1)) + ' µg/m³'
+                  {typeof pm25 === 'number' && baselineMean !== null
+                    ? (pm25 >= baselineMean ? `+${(pm25 - baselineMean).toFixed(1)}` : (pm25 - baselineMean).toFixed(1)) + ' µg/m³'
                     : 'N/A'}
                 </span>
               </div>
@@ -571,15 +679,15 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
                 <span
                   className="ev-val"
                   style={{
-                    color: zScoreNum === null ? '#94A3B8' : isAnomaly ? '#F85149' : '#10B981',
+                    color: anomalyEval === null ? '#94A3B8' : isAnomaly ? '#F85149' : '#10B981',
                     fontWeight: 600
                   }}
                 >
-                  {zScoreNum === null
+                  {anomalyEval === null
                     ? 'Awaiting Telemetry'
                     : isAnomaly
-                    ? 'Outlier Condition Detected'
-                    : 'No Outliers Detected'}
+                    ? `Outlier (${anomalyEval.severity})`
+                    : `Inlier (${anomalyEval.inputQualityStatus})`}
                 </span>
               </div>
             </div>

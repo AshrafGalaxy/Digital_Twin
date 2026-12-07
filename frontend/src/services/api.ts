@@ -855,18 +855,44 @@ export async function fetchMunicipalRoles(): Promise<{ roles: string[]; metadata
   return res.json();
 }
 
-export async function fetchCurrentEnvironment(stationId?: string): Promise<EnvironmentState> {
-  const url = stationId
-    ? `${API_BASE}/environment/current?station_id=${encodeURIComponent(stationId)}`
-    : `${API_BASE}/environment/current`;
+export async function fetchCurrentEnvironment(
+  stationId?: string,
+  studyAreaId?: string | null,
+  forceRefresh: boolean = false
+): Promise<EnvironmentState> {
+  const params = new URLSearchParams();
+  if (stationId) params.set('station_id', stationId);
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  if (forceRefresh) params.set('force_refresh', 'true');
+  const qs = params.toString();
+  const url = qs ? `${API_BASE}/environment/current?${qs}` : `${API_BASE}/environment/current`;
   const res = await resilientFetch(url);
   if (!res.ok) throw new Error('Failed to fetch environment state');
   return res.json();
 }
 
-export async function fetchEnvironmentStations(): Promise<AirQualityStationAsset[]> {
-  const res = await resilientFetch(`${API_BASE}/environment/stations`);
+export async function fetchEnvironmentStations(
+  studyAreaId?: string | null
+): Promise<AirQualityStationAsset[]> {
+  const query = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await resilientFetch(`${API_BASE}/environment/stations${query}`);
   if (!res.ok) throw new Error('Failed to fetch environment stations');
+  return res.json();
+}
+
+export async function evaluateEnvironmentAnomaly(payload: {
+  sensorId: string;
+  pm25: number;
+  pm10?: number | null;
+  aqi?: number | null;
+  ambientTempC?: number | null;
+}): Promise<import('../types/twin').EnvironmentalAnomalyEvaluation> {
+  const res = await resilientFetch(`${API_BASE}/environment/anomaly-evaluate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error('Failed to evaluate environmental anomaly');
   return res.json();
 }
 

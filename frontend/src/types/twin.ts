@@ -422,24 +422,47 @@ export interface AirQualityStationAsset {
   distanceKm: number;
   direction: string;
   status: string;
+  studyAreaId?: string;
+}
+
+export interface EnvironmentalAnomalyEvaluation {
+  sensorId: string;
+  sourceMode: string;
+  isSyntheticBaseline: boolean;
+  baselineSource: string;
+  inputQualityStatus: string;
+  hasImputedFeatures: boolean;
+  imputedFeatures: string[];
+  isAnomaly: boolean;
+  severity: string;
+  zScore: number;
+  isolationScore: number;
+  reasons: string[];
+  baselineStats: {
+    pm25Mean: number;
+    pm25Std: number;
+  };
+  modelVersion?: string;
+  contaminationRatio?: number;
 }
 
 export interface EnvironmentState {
   stationId: string;
   stationName: string;
+  stationAgency?: string;
   temperatureC: number;
-  humidityPct: number;
-  apparentTempC?: number;
-  surfacePressureHpa?: number;
-  windSpeedKmh: number;
-  windDir: string;
-  windDirectionDeg?: number;
+  humidityPct?: number | null;
+  apparentTempC?: number | null;
+  surfacePressureHpa?: number | null;
+  windSpeedKmh?: number | null;
+  windDir?: string | null;
+  windDirectionDeg?: number | null;
   pm25: number;
-  pm10: number;
-  no2: number;
-  co?: number;
-  so2?: number;
-  o3?: number;
+  pm10?: number | null;
+  no2?: number | null;
+  co?: number | null;
+  so2?: number | null;
+  o3?: number | null;
   aqi: number;
   aqiCategory: string;
   determiningPollutant?: string;
@@ -448,6 +471,7 @@ export interface EnvironmentState {
   observedAt: string;
   lastSynced?: string;
   dataHonestyCaveat?: string;
+  anomalyEvaluation?: EnvironmentalAnomalyEvaluation | null;
 }
 
 export type SignalColor = 'GREEN' | 'YELLOW' | 'RED' | 'FLASHING_YELLOW';
