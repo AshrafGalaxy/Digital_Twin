@@ -97,8 +97,12 @@ def check_staged_content() -> bool:
 
             # Rule: Zero shell escape corruption or ASCII control characters (AGENTS.md Section 2.11)
             if ext in TEXT_EXTENSIONS:
-                if "\x07" in added_text or "\x0c" in added_text:
-                    print(f"[GIT HOOK ERROR] Illegal ASCII control character (BEL or FF) in '{current_file}':")
+                if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]", added_text):
+                    print(f"[GIT HOOK ERROR] Illegal ASCII control character or replacement glyph in '{current_file}':")
+                    print(f"  Line: '{added_text.strip()}'")
+                    has_error = True
+                if ext == ".md" and "\t" in added_text:
+                    print(f"[GIT HOOK ERROR] Literal TAB character in Markdown diff in '{current_file}':")
                     print(f"  Line: '{added_text.strip()}'")
                     has_error = True
                 if ext == ".md" and re.search(r"\\[A-Z]+-[A-Z0-9-]+\\", added_text):

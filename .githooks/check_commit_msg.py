@@ -35,6 +35,77 @@ CONVENTIONAL_PATTERN = re.compile(
 PHASE_PATTERN = re.compile(r"(?i)\bphase\b|\bP\d+[A-Za-z0-9]*\b")
 
 
+# All dangerous non-printable ASCII control characters + Unicode replacement char U+FFFD + TAB
+CONTROL_AND_TAB_PATTERN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd\t]")
+TRUNCATED_NPM_PATTERN = re.compile(r"(?m)^\s*(?:[-*+]\s+)?pm(?:\s+--prefix|\s+run|\s+test|\s+ci|\s+install)\b")
+
+
+def validate_commit_message_text(full_message: str) -> tuple[bool, str]:
+    """Validates commit message subject and body against AGENTS.md hygiene and scoping rules."""
+    lines = [line.rstrip("\r\n") for line in full_message.splitlines() if not line.strip().startswith("#")]
+    non_empty = [line.strip() for line in lines if line.strip()]
+    if not non_empty:
+        return False, "[GIT HOOK ERROR] Commit message cannot be empty."
+
+    subject = non_empty[0]
+    body_text = "\n".join(lines)
+
+    # Rule 1: Subject length < 60 characters
+    if len(subject) >= 60:
+        return (
+            False,
+            f"[GIT HOOK ERROR] Commit message subject exceeds 60 characters ({len(subject)} chars):\n  '{subject}'\nPer AGENTS.md Section 7, commit messages must strictly be <60 characters.",
+        )
+
+    # Rule 2: Strictly NO word 'phase' or phase tags
+    match_phase = PHASE_PATTERN.search(subject)
+    if match_phase:
+        return (
+            False,
+            f"[GIT HOOK ERROR] Commit message contains forbidden word or tag '{match_phase.group(0)}':\n  '{subject}'\nPer AGENTS.md Section 7, strictly NEVER include the word 'phase' or phase tags.",
+        )
+
+    # Rule 3: Strictly NO raw emojis across subject or body
+    if EMOJI_PATTERN.search(body_text):
+        return False, "[GIT HOOK ERROR] Commit message contains raw emojis (prohibited by AGENTS.md Section 2.6)."
+
+    # Rule 4: Strictly NO em dashes or en dashes across subject or body
+    if "\u2014" in body_text or "\u2013" in body_text:
+        return False, "[GIT HOOK ERROR] Commit message contains em dash or en dash (AGENTS.md Section 2.7)."
+
+    # Rule 5: Strictly NO ASCII control characters, literal tabs, or truncated shell artifacts
+    ctrl = CONTROL_AND_TAB_PATTERN.findall(body_text)
+    if ctrl:
+        codes = ", ".join(f"0x{ord(c):02x}" for c in sorted(set(ctrl), key=ord))
+        return (
+            False,
+            f"[GIT HOOK ERROR] Commit message contains illegal control/tab characters ({codes}). Avoid unescaped backticks in @" + '"..."@' + " PowerShell strings.",
+        )
+    if TRUNCATED_NPM_PATTERN.search(body_text) or re.search(r"\\(?:tests|frontend|backend|ml|scripts|docs)[\\/]", body_text):
+        return (
+            False,
+            "[GIT HOOK ERROR] Commit message appears corrupted by shell escape expansion (e.g. truncated 'pm' or leading backslash before path).",
+        )
+
+    # Rule 6: Conventional Commit Syntax
+    if not CONVENTIONAL_PATTERN.match(subject):
+        return (
+            False,
+            f"[GIT HOOK ERROR] Commit message does not follow Conventional Commits syntax:\n  '{subject}'\nAllowed prefixes: feat, fix, refactor, test, chore, docs, perf, style, ci, build.",
+        )
+
+    # Rule 7: Strictly NO domain word 'road' in commit message
+    road_pattern = re.compile(r"(?i)\broads?\b")
+    match_road = road_pattern.search(body_text)
+    if match_road:
+        return (
+            False,
+            f"[GIT HOOK ERROR] Commit message contains forbidden domain word '{match_road.group(0)}':\nPer AGENTS.md Rule 8, use 'segment', 'edge', 'link', 'corridor', or 'arterial'.",
+        )
+
+    return True, ""
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print("[GIT HOOK ERROR] Path to commit message file missing.")
@@ -43,64 +114,14 @@ def main() -> int:
     msg_file = sys.argv[1]
     try:
         with open(msg_file, "r", encoding="utf-8") as f:
-            lines = [line.strip() for line in f if not line.strip().startswith("#")]
+            raw_text = f.read()
     except Exception as e:
         print(f"[GIT HOOK ERROR] Could not read commit message file: {e}")
         return 1
 
-    # Filter out empty lines to find the subject
-    non_empty = [l for l in lines if l]
-    if not non_empty:
-        print("[GIT HOOK ERROR] Commit message cannot be empty.")
-        return 1
-
-    subject = non_empty[0]
-
-    # Rule 1: Subject length < 60 characters
-    if len(subject) >= 60:
-        print(f"[GIT HOOK ERROR] Commit message subject exceeds 60 characters ({len(subject)} chars):")
-        print(f"  '{subject}'")
-        print("Per AGENTS.md Section 7, commit messages must strictly be <60 characters.")
-        return 1
-
-    # Rule 2: Strictly NO word 'phase' or phase tags
-    match_phase = PHASE_PATTERN.search(subject)
-    if match_phase:
-        print(f"[GIT HOOK ERROR] Commit message contains forbidden word or tag '{match_phase.group(0)}':")
-        print(f"  '{subject}'")
-        print("Per AGENTS.md Section 7, strictly NEVER include the word 'phase' or phase tags.")
-        return 1
-
-    # Rule 3: Strictly NO emojis
-    if EMOJI_PATTERN.search(subject):
-        print("[GIT HOOK ERROR] Commit message contains raw emojis:")
-        print(f"  '{subject}'")
-        print("Per AGENTS.md Section 2.6, emojis are strictly prohibited.")
-        return 1
-
-    # Rule 4: Strictly NO em dashes or en dashes
-    if "\u2014" in subject or "\u2013" in subject:
-        print("[GIT HOOK ERROR] Commit message contains em dash or en dash:")
-        print(f"  '{subject}'")
-        print("Per AGENTS.md Section 2.7, use hyphens (-), colons (:), commas, or periods instead.")
-        return 1
-
-    # Rule 5: Conventional Commit Syntax
-    if not CONVENTIONAL_PATTERN.match(subject):
-        print("[GIT HOOK ERROR] Commit message does not follow Conventional Commits syntax:")
-        print(f"  '{subject}'")
-        print("Allowed prefixes: feat, fix, refactor, test, chore, docs, perf, style, ci, build.")
-        print("Example: refactor(core): update telemetry schema validation")
-        return 1
-
-    # Rule 6: Strictly NO domain word 'road' in commit message
-    road_pattern = re.compile(r"(?i)\broads?\b")
-    full_message = "\n".join(lines)
-    match_road = road_pattern.search(full_message)
-    if match_road:
-        print(f"[GIT HOOK ERROR] Commit message contains forbidden domain word '{match_road.group(0)}':")
-        print("Per AGENTS.md Rule 8, 'road' is a physical domain noun and is strictly prohibited in commit messages.")
-        print("Use technical system terms instead: 'segment', 'edge', 'link', 'corridor', or 'arterial'.")
+    ok, err_msg = validate_commit_message_text(raw_text)
+    if not ok:
+        print(err_msg)
         return 1
 
     return 0
