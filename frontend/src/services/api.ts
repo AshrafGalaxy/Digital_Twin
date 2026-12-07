@@ -809,26 +809,36 @@ export async function controlStreamer(params: {
 }
 
 // Milestone 9: Evaluation, Executive Reporting & Corridor Export
-export async function fetchEvaluationBenchmarks(): Promise<any> {
-  const res = await fetch(`${API_BASE}/analytics/evaluation/benchmarks`);
+export async function fetchEvaluationBenchmarks(
+  studyAreaId?: string,
+  recompute = false
+): Promise<any> {
+  const params = new URLSearchParams();
+  if (recompute) params.set('recompute', 'true');
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  const qs = params.toString();
+  const res = await fetch(`${API_BASE}/analytics/evaluation/benchmarks${qs ? `?${qs}` : ''}`);
   if (!res.ok) throw new Error('Failed to fetch evaluation benchmarks');
   return res.json();
 }
 
-export async function fetchExecutiveSummary(): Promise<any> {
-  const res = await fetch(`${API_BASE}/reports/executive-summary`);
+export async function fetchExecutiveSummary(studyAreaId?: string): Promise<any> {
+  const qs = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await fetch(`${API_BASE}/reports/executive-summary${qs}`);
   if (!res.ok) throw new Error('Failed to fetch executive summary');
   return res.json();
 }
 
-export async function fetchExecutiveSummaryMarkdown(): Promise<string> {
-  const res = await fetch(`${API_BASE}/reports/executive-summary/markdown`);
+export async function fetchExecutiveSummaryMarkdown(studyAreaId?: string): Promise<string> {
+  const qs = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await fetch(`${API_BASE}/reports/executive-summary/markdown${qs}`);
   if (!res.ok) throw new Error('Failed to fetch executive markdown briefing');
   return res.text();
 }
 
-export async function fetchCorridorBundle(): Promise<any> {
-  const res = await fetch(`${API_BASE}/export/corridor-bundle`);
+export async function fetchCorridorBundle(studyAreaId?: string): Promise<any> {
+  const qs = studyAreaId ? `?study_area_id=${encodeURIComponent(studyAreaId)}` : '';
+  const res = await fetch(`${API_BASE}/export/corridor-bundle${qs}`);
   if (!res.ok) throw new Error('Failed to export corridor bundle');
   return res.json();
 }

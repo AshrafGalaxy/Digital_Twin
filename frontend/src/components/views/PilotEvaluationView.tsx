@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileText,
   Download,
@@ -26,9 +26,15 @@ import {
   fetchExecutiveSummaryMarkdown,
   fetchCorridorBundle
 } from '../../services/api';
+import { StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
 
-export const PilotEvaluationView: React.FC = () => {
+export interface PilotEvaluationViewProps {
+  activeStudyArea?: StudyAreaTopology | null;
+}
+
+export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ activeStudyArea }) => {
+  const activeStudyAreaId = activeStudyArea?.studyAreaId;
   const [benchmarks, setBenchmarks] = useState<any | null>(null);
   const [report, setReport] = useState<any | null>(null);
   const [markdownText, setMarkdownText] = useState<string>('');
@@ -51,29 +57,32 @@ export const PilotEvaluationView: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     setExportError(null);
     try {
       const [benchData, reportData, mdData] = await Promise.all([
-        fetchEvaluationBenchmarks(),
-        fetchExecutiveSummary(),
-        fetchExecutiveSummaryMarkdown()
+        fetchEvaluationBenchmarks(activeStudyAreaId),
+        fetchExecutiveSummary(activeStudyAreaId),
+        fetchExecutiveSummaryMarkdown(activeStudyAreaId)
       ]);
       setBenchmarks(benchData);
       setReport(reportData);
       setMarkdownText(mdData || '');
     } catch (err: any) {
       setError(err?.message || 'Failed to load evaluation briefing data');
+      setReport(null);
+      setBenchmarks(null);
+      setMarkdownText('');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [activeStudyAreaId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleDownloadMarkdown = () => {
     if (!markdownText) return;
@@ -98,7 +107,7 @@ export const PilotEvaluationView: React.FC = () => {
     try {
       setIsExporting(true);
       setExportError(null);
-      const bundle = await fetchCorridorBundle();
+      const bundle = await fetchCorridorBundle(activeStudyAreaId);
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -116,11 +125,41 @@ export const PilotEvaluationView: React.FC = () => {
     }
   };
 
-  const h15 = benchmarks?.horizons?.['15m'];
-  const h30 = benchmarks?.horizons?.['30m'];
-  const h60 = benchmarks?.horizons?.['60m'];
+  const horizonEntries: Array<[string, any]> = Object.entries(benchmarks?.horizons || {});
   const cov = benchmarks?.conformalCoverage;
   const be = benchmarks?.buildingEnergy;
+  const dbEvalTraffic = benchmarks?.databaseTelemetryEvaluation?.traffic15m;
+  const dbEvalEnergy = benchmarks?.databaseTelemetryEvaluation?.energy60m;
+
+  const corridor = report?.corridor;
+  const corridorAssets: Array<any> = Array.isArray(corridor?.assets) ? corridor.assets : [];
+  const physicalAssets = corridor?.physicalAssets;
+  const quarantinedCount =
+    typeof report?.provenanceAudit?.quarantinedObservationsCount === 'number'
+      ? report.provenanceAudit.quarantinedObservationsCount
+      : 0;
+
+  const intersectionShortList = corridorAssets
+    .filter((a) => a.entityType === 'Intersection')
+    .map((a) => a.shortId)
+    .slice(0, 4)
+    .join(', ');
+  const segmentShortList = corridorAssets
+    .filter((a) => a.entityType === 'RoadSegment')
+    .map((a) => a.shortId)
+    .slice(0, 4)
+    .join(', ');
+
+  const corridorDisplayName =
+    corridor?.name || activeStudyArea?.studyAreaId || 'Active Municipal Corridor';
+  const corridorLengthText =
+    typeof corridor?.lengthKm === 'number'
+      ? `${corridor.lengthKm.toFixed(2)} km`
+      : '-- km';
+  const corridorBoundaryText =
+    corridor?.boundary ||
+    (activeStudyArea?.studyAreaId ? `${activeStudyArea.studyAreaId} (${corridorLengthText})` : 'Unavailable');
+
   const showNum = (value: unknown, digits = 2) =>
     typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
   const sourceCount = (value: unknown) =>
@@ -156,7 +195,7 @@ export const PilotEvaluationView: React.FC = () => {
         <div style={{ flex: '1 1 360px', minWidth: 0 }}>
           <h1 className="view-title">Pilot Evaluation &amp; Municipal Briefing</h1>
           <p className="view-subtitle">
-            Chronological holdout benchmarking against persistence baselines and executive corridor reporting.
+            Chronological holdout benchmarking against persistence baselines, persisted DB telemetry checks, and corridor reporting.
           </p>
         </div>
         <div className="view-header-badges">
@@ -228,79 +267,99 @@ export const PilotEvaluationView: React.FC = () => {
         </div>
       )}
 
-      {/* Top 4 Metric Cards */}
+      {/* Dynamic Top KPI Cards */}
       <div className="eval-kpi-grid">
-        {/* 15m Horizon Card */}
-        <div className="analytics-card" style={{ padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              15m Horizon Speed
-            </span>
-            {renderImprovementBadge(h15?.improvementPct)}
+        {horizonEntries.length > 0 ? (
+          horizonEntries.map(([horizonKey, h]) => (
+            <div key={horizonKey} className="analytics-card" style={{ padding: '14px 16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                  {horizonKey} Horizon Speed
+                </span>
+                {renderImprovementBadge(h?.improvementPct)}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
+                  {showNum(h?.modelMae)}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{h?.unit || 'km/h'} MAE</span>
+              </div>
+              <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                Baseline: <span style={{ fontFamily: 'var(--font-mono)' }}>{showNum(h?.persistenceMae)} {h?.unit || 'km/h'}</span> | Skill:{' '}
+                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-success)' }}>{showNum(h?.skillScore, 3)}</span>
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="analytics-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                Trained Speed Horizons
+              </span>
+              <span className="eval-untrained-tag">{isLoading ? 'LOADING' : 'UNAVAILABLE'}</span>
+            </div>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {isLoading ? 'Fetching evaluation horizons...' : 'No speed benchmark horizons available.'}
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
-              {h15 ? showNum(h15.modelMae) : <span className="eval-unavailable-val">Unavailable</span>}
-            </span>
-            {h15 && <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>}
-          </div>
-          <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            Baseline: <span style={{ fontFamily: 'var(--font-mono)' }}>{showNum(h15?.persistenceMae)} km/h</span> | Skill:{' '}
-            <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-success)' }}>{showNum(h15?.skillScore, 3)}</span>
-          </div>
-        </div>
+        )}
 
-        {/* 30m Horizon Card */}
+        {/* Commercial Energy Horizon Card */}
         <div className="analytics-card" style={{ padding: '14px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              30m Horizon Speed
+              60m Commercial Load
             </span>
-            {h30 ? renderImprovementBadge(h30.improvementPct) : (
-              <span className="eval-untrained-tag">NO MODEL</span>
+            {be && typeof be.improvementPct === 'number' ? (
+              renderImprovementBadge(be.improvementPct)
+            ) : (
+              <span className="eval-untrained-tag">{be?.status === 'NO_FACILITY_DATA' ? 'NO FACILITY' : 'UNAVAILABLE'}</span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            {h30 ? (
+            {be && typeof be.modelMae === 'number' ? (
               <>
                 <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-success)', fontFamily: 'var(--font-mono)' }}>
-                  {showNum(h30.modelMae)}
+                  {showNum(be.modelMae)}
                 </span>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{be.unit || 'kW'} MAE</span>
               </>
             ) : (
               <span className="eval-unavailable-val">Unavailable</span>
             )}
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            {h30 ? 'Scored horizon' : 'No trained speed model for 30m horizon'}
+            {be?.facilityName || 'No facility benchmark loaded'}
           </div>
         </div>
 
-        {/* 60m Horizon Card */}
+        {/* Persisted DB Telemetry Window Card */}
         <div className="analytics-card" style={{ padding: '14px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              60m Horizon Speed
+              Persisted DB Window
             </span>
-            {h60 ? renderImprovementBadge(h60.improvementPct) : (
-              <span className="eval-untrained-tag">NO MODEL</span>
-            )}
+            <span className="provenance-badge badge-live" style={{ fontSize: '10px' }}>
+              {dbEvalTraffic?.status || 'UNCHECKED'}
+            </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            {h60 ? (
+            {typeof dbEvalTraffic?.modelMae === 'number' ? (
               <>
                 <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-info, #38BDF8)', fontFamily: 'var(--font-mono)' }}>
-                  {showNum(h60.modelMae)}
+                  {showNum(dbEvalTraffic.modelMae)}
                 </span>
                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
               </>
             ) : (
-              <span className="eval-unavailable-val">Unavailable</span>
+              <span className="eval-unavailable-val">
+                {sourceCount(dbEvalTraffic?.rawObservationCount)} DB rows
+              </span>
             )}
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            {h60 ? 'Scored horizon' : 'No trained speed model for 60m horizon'}
+            Usable windows: <span style={{ fontFamily: 'var(--font-mono)' }}>{sourceCount(dbEvalTraffic?.usableWindowCount)}</span>{' '}
+            (min {sourceCount(dbEvalTraffic?.minimumRequiredWindows) || 5})
           </div>
         </div>
 
@@ -336,7 +395,7 @@ export const PilotEvaluationView: React.FC = () => {
         </div>
       </div>
 
-      {/* Unified Evaluation Toolbar: Segmented Tabs + Uniform Action Controls */}
+      {/* Unified Evaluation Toolbar */}
       <div className="recommendations-toolbar">
         <div className="analytics-mode-switch" role="tablist" aria-label="Evaluation report views">
           <button
@@ -387,7 +446,7 @@ export const PilotEvaluationView: React.FC = () => {
             className="eval-action-btn eval-action-accent"
             onClick={handleDownloadBundle}
             disabled={isExporting}
-            title="Export full evaluation metrics and metadata as JSON"
+            title="Export full evaluation metrics, GeoJSON topology assets, and audit logs as JSON"
           >
             <Database size={13} className={isExporting ? 'btn-spinner' : ''} />
             <span>{isExporting ? 'Exporting...' : 'Export Bundle (.json)'}</span>
@@ -408,14 +467,16 @@ export const PilotEvaluationView: React.FC = () => {
       {/* Tab 1: Multi-Horizon Benchmarks */}
       {activeTab === 'benchmarks' && (
         <div className="analytics-grid-two-col">
-          {/* Left Column: Benchmarks Table */}
+          {/* Left Column: Dynamic Benchmarks Table */}
           <div className="analytics-card">
             <div className="analytics-card-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <TrendingUp size={18} color="var(--color-primary)" />
                 <span className="card-title">Chronological Holdout Model Benchmarks</span>
               </div>
-              <span className="text-muted" style={{ fontSize: '12px' }}>{benchmarks?.splitRatioPct || 'Unavailable'} chronological split</span>
+              <span className="text-muted" style={{ fontSize: '12px' }}>
+                {benchmarks?.splitRatioPct || 'Unavailable'} chronological split
+              </span>
             </div>
 
             <table className="kpi-compare-table">
@@ -429,57 +490,59 @@ export const PilotEvaluationView: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
+                {horizonEntries.map(([horizonKey, h]) => (
+                  <tr key={horizonKey}>
+                    <td>
+                      <div className="metric-row-name">{h?.label || `${horizonKey} Horizon`}</div>
+                      <div className="metric-row-sub">{h?.targetLabel || h?.targetMetric || 'Trained Horizon'}</div>
+                    </td>
+                    <td className="mono-cell">
+                      {typeof h?.persistenceMae === 'number' ? `${showNum(h.persistenceMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
+                    </td>
+                    <td className="mono-cell" style={{ color: 'var(--color-primary)' }}>
+                      {typeof h?.modelMae === 'number' ? `${showNum(h.modelMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
+                    </td>
+                    <td className="mono-cell" style={{ color: 'var(--color-success)' }}>
+                      {showNum(h?.skillScore, 3)}
+                    </td>
+                    <td>{renderImprovementBadge(h?.improvementPct)}</td>
+                  </tr>
+                ))}
+
                 <tr>
                   <td>
-                    <div className="metric-row-name">15-Minute Horizon</div>
-                    <div className="metric-row-sub">Arterial EB Corridor Speed</div>
+                    <div className="metric-row-name">{be?.horizonMinutes || 60}-Minute Commercial Load</div>
+                    <div className="metric-row-sub">
+                      {be?.facilityName || 'Commercial facility'} ({be?.unit || 'kW'})
+                    </div>
                   </td>
-                  <td className="mono-cell">{showNum(h15?.persistenceMae)} km/h</td>
-                  <td className="mono-cell" style={{ color: 'var(--color-primary)' }}>{showNum(h15?.modelMae)} km/h</td>
-                  <td className="mono-cell" style={{ color: 'var(--color-success)' }}>{showNum(h15?.skillScore, 3)}</td>
-                  <td>
-                    {renderImprovementBadge(h15?.improvementPct)}
+                  <td className="mono-cell">
+                    {typeof be?.persistenceMae === 'number' ? `${showNum(be.persistenceMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
                   </td>
-                </tr>
-                <tr>
-                  <td>
-                    <div className="metric-row-name">30-Minute Horizon</div>
-                    <div className="metric-row-sub">{h30 ? 'Scored horizon' : 'No trained model for this horizon'}</div>
+                  <td className="mono-cell">
+                    {typeof be?.modelMae === 'number' ? `${showNum(be.modelMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
                   </td>
-                  <td className={`mono-cell ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.persistenceMae)} km/h` : 'Unavailable'}</td>
-                  <td className={`mono-cell ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.modelMae)} km/h` : 'Unavailable'}</td>
-                  <td className={`mono-cell ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? showNum(h30.skillScore, 3) : 'Unavailable'}</td>
-                  <td>{renderImprovementBadge(h30?.improvementPct)}</td>
-                </tr>
-                <tr>
-                  <td>
-                    <div className="metric-row-name">60-Minute Horizon</div>
-                    <div className="metric-row-sub">{h60 ? 'Scored horizon' : 'No trained model for this horizon'}</div>
-                  </td>
-                  <td className={`mono-cell ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.persistenceMae)} km/h` : 'Unavailable'}</td>
-                  <td className={`mono-cell ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.modelMae)} km/h` : 'Unavailable'}</td>
-                  <td className={`mono-cell ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? showNum(h60.skillScore, 3) : 'Unavailable'}</td>
-                  <td>{renderImprovementBadge(h60?.improvementPct)}</td>
-                </tr>
-                <tr>
-                  <td>
-                    <div className="metric-row-name">60-Minute Commercial Load</div>
-                    <div className="metric-row-sub">{be?.facilityName || 'Commercial facility'} ({be?.unit || 'kW'})</div>
-                  </td>
-                  <td className="mono-cell">{showNum(be?.persistenceMae)} {be?.unit || 'kW'}</td>
-                  <td className="mono-cell">{showNum(be?.modelMae)} {be?.unit || 'kW'}</td>
                   <td className="mono-cell">{showNum(be?.skillScore, 3)}</td>
-                  <td>
-                    {renderImprovementBadge(be?.improvementPct)}
-                  </td>
+                  <td>{renderImprovementBadge(be?.improvementPct)}</td>
                 </tr>
               </tbody>
             </table>
 
-            <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
+            {/* Persisted Database Telemetry Window Summary */}
+            <div className="analytics-notice-box" style={{ marginTop: '14px' }}>
+              <Database size={14} className="text-muted" />
+              <span>
+                <strong>Database Telemetry Check ({corridorDisplayName}):</strong>{' '}
+                Traffic 15m status <code>{dbEvalTraffic?.status || 'UNAVAILABLE'}</code> ({sourceCount(dbEvalTraffic?.rawObservationCount)} raw rows,{' '}
+                {sourceCount(dbEvalTraffic?.usableWindowCount)} usable lag windows) | Energy 60m status{' '}
+                <code>{dbEvalEnergy?.status || 'UNAVAILABLE'}</code> ({sourceCount(dbEvalEnergy?.rawObservationCount)} raw rows).
+              </span>
+            </div>
+
+            <div className="analytics-notice-box" style={{ marginTop: '10px' }}>
               <HelpCircle size={14} className="text-muted" />
               <span>
-                <strong>Persistence baseline:</strong> A listed horizon is scored against chronological persistence, the value at time t carried forward. The series is generated, not an observed measurement.
+                <strong>Persistence baseline:</strong> Only trained horizons emitted by saved model artifacts are listed. Reference accuracy rows evaluate chronological holdouts against carry-forward persistence.
               </span>
             </div>
           </div>
@@ -545,7 +608,6 @@ export const PilotEvaluationView: React.FC = () => {
       {/* Tab 2: Executive Briefing Document */}
       {activeTab === 'briefing' && (
         <div className="briefing-container">
-          {/* Briefing Toolbar */}
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -564,7 +626,6 @@ export const PilotEvaluationView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {/* View Mode Switcher */}
               <div className="analytics-mode-switch" role="tablist" aria-label="Briefing document format">
                 <button
                   type="button"
@@ -588,7 +649,6 @@ export const PilotEvaluationView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Action Buttons */}
               <button
                 type="button"
                 className="eval-action-btn eval-action-neutral"
@@ -603,29 +663,28 @@ export const PilotEvaluationView: React.FC = () => {
             </div>
           </div>
 
-          {/* Formatted Document View */}
           {briefingMode === 'formatted' ? (
             <div className="briefing-paper-surface">
               {/* Document Masthead */}
               <div className="briefing-masthead">
                 <span className="briefing-org-label">
-                  REFERENCE CALIBRATION PILOT · SMART CITY TWIN & URBAN MOBILITY CELL
+                  {corridor?.isReferencePilot ? 'REFERENCE CALIBRATION PILOT' : 'ONBOARDED MUNICIPAL CORRIDOR'} · SMART CITY TWIN &amp; URBAN MOBILITY CELL
                 </span>
                 <h1 className="briefing-doc-title">
-                  Corridor Operations & Pilot Decision-Support Executive Briefing
+                  {corridorDisplayName}: Operations &amp; Decision-Support Briefing
                 </h1>
                 <p className="briefing-doc-subtitle">
-                  Reference Demonstration Corridor: Viman Nagar Chowk (INT-VN-01) ↔ Somnath Nagar Chowk (INT-SN-01), Nagar Road (1.8 km)
+                  Corridor Scope: {corridorBoundaryText} ({corridorLengthText})
                 </p>
                 <div className="briefing-meta-grid">
                   <div className="briefing-meta-item">
                     <span className="briefing-meta-key">Document ID</span>
-                    <span className="briefing-meta-val font-mono">{report?.reportId || 'REP-PUNE-NR-20260922'}</span>
+                    <span className="briefing-meta-val font-mono">{report?.reportId || 'UNAVAILABLE'}</span>
                   </div>
                   <div className="briefing-meta-item">
                     <span className="briefing-meta-key">Publication Date</span>
                     <span className="briefing-meta-val">
-                      {report?.generatedAt ? new Date(report.generatedAt).toLocaleString() : new Date().toLocaleString()}
+                      {report?.generatedAt ? new Date(report.generatedAt).toLocaleString() : 'Unavailable'}
                     </span>
                   </div>
                   <div className="briefing-meta-item">
@@ -636,7 +695,7 @@ export const PilotEvaluationView: React.FC = () => {
                   </div>
                   <div className="briefing-meta-item">
                     <span className="briefing-meta-key">Corridor Distance</span>
-                    <span className="briefing-meta-val font-mono">1.8 km Dual Arterial</span>
+                    <span className="briefing-meta-val font-mono">{corridorLengthText} Arterial</span>
                   </div>
                 </div>
               </div>
@@ -657,36 +716,42 @@ export const PilotEvaluationView: React.FC = () => {
               <div className="briefing-section">
                 <h3 className="briefing-section-title">
                   <MapPin size={16} color="var(--color-primary)" />
-                  <span>1. Corridor Physical Asset Inventory & Boundary Specification</span>
+                  <span>1. Corridor Physical Asset Inventory &amp; Boundary Specification</span>
                 </h3>
                 <div className="briefing-kpi-deck">
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>Signalized Intersections</span>
                     <span style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', margin: '4px 0' }} className="font-mono">
-                      {report?.corridor?.physicalAssets?.signalizedIntersections || 2}
+                      {physicalAssets?.signalizedIntersections ?? activeStudyArea?.intersectionsCount ?? 0}
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>INT-VN-01 & INT-SN-01</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                      {intersectionShortList || 'Dynamic DB registry'}
+                    </span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>Road Segments</span>
                     <span style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', margin: '4px 0' }} className="font-mono">
-                      {report?.corridor?.physicalAssets?.roadSegments || 10}
+                      {physicalAssets?.roadSegments ?? activeStudyArea?.roadSegmentsCount ?? 0}
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>SEG-NR-EB-01..03 & WB</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                      {segmentShortList || 'Corridor links'}
+                    </span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>Corridor Telemetry Feeds</span>
                     <span style={{ fontSize: '20px', fontWeight: 700, color: '#38BDF8', margin: '4px 0' }} className="font-mono">
-                      {report?.corridor?.physicalAssets?.trafficSensors || 4}
+                      {physicalAssets?.trafficSensors ?? 0}
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Loop detectors & virtual nodes</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Registered sensor feeds</span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>Commercial Asset Zone</span>
                     <span style={{ fontSize: '20px', fontWeight: 700, color: '#10B981', margin: '4px 0' }} className="font-mono">
-                      {report?.corridor?.physicalAssets?.commercialBuildings ?? 4}
+                      {physicalAssets?.commercialBuildings ?? 0}
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>4 Monitored Commercial Facilities</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                      {physicalAssets?.commercialBuildings ?? 0} Monitored Commercial Facilities
+                    </span>
                   </div>
                 </div>
               </div>
@@ -698,7 +763,7 @@ export const PilotEvaluationView: React.FC = () => {
                   <span>2. Multi-Horizon Machine Learning Accuracy vs. Persistence Baselines</span>
                 </h3>
                 <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
-                  Evaluated on the chronological {benchmarks?.splitRatioPct || 'Unavailable'} holdout of a generated series. Only a horizon with a trained model is scored.
+                  Evaluated on the chronological {benchmarks?.splitRatioPct || 'Unavailable'} holdout. Only trained horizons are listed below.
                 </p>
 
                 <table className="briefing-table">
@@ -714,47 +779,31 @@ export const PilotEvaluationView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
+                    {horizonEntries.map(([horizonKey, h]) => (
+                      <tr key={horizonKey}>
+                        <td style={{ fontWeight: 600 }}>{h?.label || `${horizonKey} Horizon`}</td>
+                        <td>{h?.targetLabel || h?.targetMetric || 'Trained Horizon'}</td>
+                        <td className="font-mono">
+                          {typeof h?.persistenceMae === 'number' ? `${showNum(h.persistenceMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
+                        </td>
+                        <td className="font-mono" style={{ color: 'var(--color-primary)', fontWeight: 700 }}>
+                          {typeof h?.modelMae === 'number' ? `${showNum(h.modelMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
+                        </td>
+                        <td>{renderImprovementBadge(h?.improvementPct)}</td>
+                        <td className="font-mono">{showNum(cov?.target90?.empiricalCoveragePct, 1)}% (90% nominal)</td>
+                        <td className="font-mono">{showNum(h?.r2Score, 3)}</td>
+                      </tr>
+                    ))}
                     <tr>
-                      <td style={{ fontWeight: 600 }}>15-Minute Horizon</td>
-                      <td>Arterial EB Corridor Speed</td>
-                      <td className="font-mono">{showNum(h15?.persistenceMae)} km/h</td>
-                      <td className="font-mono" style={{ color: 'var(--color-primary)', fontWeight: 700 }}>
-                        {showNum(h15?.modelMae)} km/h
-                      </td>
-                      <td>
-                        {renderImprovementBadge(h15?.improvementPct)}
-                      </td>
-                      <td className="font-mono">{showNum(cov?.target90?.empiricalCoveragePct, 1)}% (90% nominal)</td>
-                      <td className="font-mono">{showNum(h15?.r2Score, 3)}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ fontWeight: 600 }}>30-Minute Horizon</td>
-                      <td>{h30 ? 'Scored horizon' : 'No trained model'}</td>
-                      <td className={`font-mono ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.persistenceMae)} km/h` : 'Unavailable'}</td>
-                      <td className={`font-mono ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? `${showNum(h30.modelMae)} km/h` : 'Unavailable'}</td>
-                      <td>{renderImprovementBadge(h30?.improvementPct)}</td>
-                      <td className="font-mono eval-unavailable-cell">Unavailable</td>
-                      <td className={`font-mono ${h30 ? '' : 'eval-unavailable-cell'}`}>{h30 ? showNum(h30.r2Score, 3) : 'Unavailable'}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ fontWeight: 600 }}>60-Minute Horizon</td>
-                      <td>{h60 ? 'Scored horizon' : 'No trained model'}</td>
-                      <td className={`font-mono ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.persistenceMae)} km/h` : 'Unavailable'}</td>
-                      <td className={`font-mono ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? `${showNum(h60.modelMae)} km/h` : 'Unavailable'}</td>
-                      <td>{renderImprovementBadge(h60?.improvementPct)}</td>
-                      <td className="font-mono eval-unavailable-cell">Unavailable</td>
-                      <td className={`font-mono ${h60 ? '' : 'eval-unavailable-cell'}`}>{h60 ? showNum(h60.r2Score, 3) : 'Unavailable'}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ fontWeight: 600 }}>60-Minute Horizon</td>
+                      <td style={{ fontWeight: 600 }}>{be?.horizonMinutes || 60}-Minute Horizon</td>
                       <td>{be?.facilityName || 'Commercial facility load'}</td>
-                      <td className="font-mono">{showNum(be?.persistenceMae)} {be?.unit || 'kW'}</td>
+                      <td className="font-mono">
+                        {typeof be?.persistenceMae === 'number' ? `${showNum(be.persistenceMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
+                      </td>
                       <td className="font-mono" style={{ color: 'var(--color-success)', fontWeight: 700 }}>
-                        {showNum(be?.modelMae)} {be?.unit || 'kW'}
+                        {typeof be?.modelMae === 'number' ? `${showNum(be.modelMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
                       </td>
-                      <td>
-                        {renderImprovementBadge(be?.improvementPct)}
-                      </td>
+                      <td>{renderImprovementBadge(be?.improvementPct)}</td>
                       <td className="font-mono">Unavailable</td>
                       <td className="font-mono">{showNum(be?.r2Score, 3)}</td>
                     </tr>
@@ -774,7 +823,7 @@ export const PilotEvaluationView: React.FC = () => {
                     <span style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-success)', margin: '4px 0' }} className="font-mono">
                       {sourceCount(report?.provenanceAudit?.sourceModes?.LIVE)} Feeds
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Physical sensors & CAAQMS feed</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Physical sensors &amp; telemetry feed</span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>REPLAY Telemetry</span>
@@ -788,14 +837,14 @@ export const PilotEvaluationView: React.FC = () => {
                     <span style={{ fontSize: '18px', fontWeight: 700, color: '#00D2D3', margin: '4px 0' }} className="font-mono">
                       {sourceCount(report?.provenanceAudit?.sourceModes?.SIMULATION)} Runs
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>SUMO physics (isolated state)</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Isolated simulation state</span>
                   </div>
                   <div className="briefing-kpi-card">
                     <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>PREDICTED State</span>
                     <span style={{ fontSize: '18px', fontWeight: 700, color: '#38BDF8', margin: '4px 0' }} className="font-mono">
                       {sourceCount(report?.provenanceAudit?.sourceModes?.PREDICTED)} Horizons
                     </span>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>XGBoost statistical forecasts</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Statistical ML forecasts</span>
                   </div>
                 </div>
               </div>
@@ -804,67 +853,86 @@ export const PilotEvaluationView: React.FC = () => {
               <div className="briefing-section">
                 <h3 className="briefing-section-title">
                   <ShieldAlert size={16} color="var(--color-primary)" />
-                  <span>4. Advisory Rule Interventions & Operator Review Log</span>
+                  <span>4. Advisory Rule Interventions &amp; Operator Review Log</span>
                 </h3>
-                <div style={{ display: 'flex', gap: '12px', marginBottom: '14px', flexWrap: 'wrap' }}>
-                  <span className="advisory-status-pill status-active">
-                    Active Advisories: {report?.advisoryInterventions?.totalActive || 0}
-                  </span>
-                  <span className="severity-pill badge-critical">
-                    Critical Attention: {report?.advisoryInterventions?.criticalCount || 0}
-                  </span>
-                  <span className="severity-pill badge-warning">
-                    Warning Attention: {report?.advisoryInterventions?.warningCount || 0}
-                  </span>
-                </div>
 
-                {report?.advisoryInterventions?.advisories && report.advisoryInterventions.advisories.length > 0 ? (
-                  <table className="briefing-table">
-                    <thead>
-                      <tr>
-                        <th>Advisory ID</th>
-                        <th>Domain</th>
-                        <th>Severity</th>
-                        <th>Triggered Rule</th>
-                        <th>Observed / Threshold</th>
-                        <th>Review Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {report.advisoryInterventions.advisories.map((adv: any) => (
-                        <tr key={adv.recommendationId}>
-                          <td className="font-mono" style={{ fontWeight: 600 }}>{adv.recommendationId}</td>
-                          <td>
-                            <span className={`domain-pill domain-${adv.domain?.toLowerCase()}`}>
-                              {adv.domain}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={`severity-pill ${adv.severity === 'CRITICAL' ? 'badge-critical' : adv.severity === 'WARNING' ? 'badge-warning' : 'badge-info'}`}>
-                              {adv.severity}
-                            </span>
-                          </td>
-                          <td className="font-mono" style={{ fontSize: '11px' }}>{adv.triggerRule || 'N/A'}</td>
-                          <td className="font-mono">
-                            {adv.evidence?.observedOrPredictedValue != null
-                              ? Number(adv.evidence.observedOrPredictedValue).toFixed(1)
-                              : '--'}{' '}
-                            {adv.evidence?.unit || ''}{' '}
-                            (Limit: {adv.evidence?.threshold != null ? Number(adv.evidence.threshold).toFixed(1) : '--'} {adv.evidence?.unit || ''})
-                          </td>
-                          <td>
-                            <span className="advisory-status-pill status-active">
-                              {(adv.status || 'ACTIVE').replace('_', ' ')}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div style={{ padding: '16px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '12px' }}>
-                    No active critical advisories currently triggered. System telemetry within nominal operating parameters.
+                {error || !report ? (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '16px',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      borderRadius: 'var(--radius-sm)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      color: 'var(--color-danger)',
+                      fontSize: '12.5px'
+                    }}
+                  >
+                    Unable to verify advisory intervention status because the executive briefing failed to load. Retry loading before assuming nominal corridor state.
                   </div>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', gap: '12px', marginBottom: '14px', flexWrap: 'wrap' }}>
+                      <span className="advisory-status-pill status-active">
+                        Active Advisories: {report.advisoryInterventions?.totalActive ?? 0}
+                      </span>
+                      <span className="severity-pill badge-critical">
+                        Critical Attention: {report.advisoryInterventions?.criticalCount ?? 0}
+                      </span>
+                      <span className="severity-pill badge-warning">
+                        Warning Attention: {report.advisoryInterventions?.warningCount ?? 0}
+                      </span>
+                    </div>
+
+                    {report.advisoryInterventions?.advisories && report.advisoryInterventions.advisories.length > 0 ? (
+                      <table className="briefing-table">
+                        <thead>
+                          <tr>
+                            <th>Advisory ID</th>
+                            <th>Domain</th>
+                            <th>Severity</th>
+                            <th>Triggered Rule</th>
+                            <th>Observed / Threshold</th>
+                            <th>Review Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.advisoryInterventions.advisories.map((adv: any) => (
+                            <tr key={adv.recommendationId}>
+                              <td className="font-mono" style={{ fontWeight: 600 }}>{adv.recommendationId}</td>
+                              <td>
+                                <span className={`domain-pill domain-${adv.domain?.toLowerCase()}`}>
+                                  {adv.domain}
+                                </span>
+                              </td>
+                              <td>
+                                <span className={`severity-pill ${adv.severity === 'CRITICAL' ? 'badge-critical' : adv.severity === 'WARNING' ? 'badge-warning' : 'badge-info'}`}>
+                                  {adv.severity}
+                                </span>
+                              </td>
+                              <td className="font-mono" style={{ fontSize: '11px' }}>{adv.triggerRule || 'N/A'}</td>
+                              <td className="font-mono">
+                                {adv.evidence?.observedOrPredictedValue != null
+                                  ? Number(adv.evidence.observedOrPredictedValue).toFixed(1)
+                                  : '--'}{' '}
+                                {adv.evidence?.unit || ''}{' '}
+                                (Limit: {adv.evidence?.threshold != null ? Number(adv.evidence.threshold).toFixed(1) : '--'} {adv.evidence?.unit || ''})
+                              </td>
+                              <td>
+                                <span className="advisory-status-pill status-active">
+                                  {(adv.status || 'ACTIVE').replace('_', ' ')}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <div style={{ padding: '16px', background: 'var(--color-surface-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '12px' }}>
+                        No active critical advisories currently triggered. System telemetry within nominal operating parameters.
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -875,10 +943,10 @@ export const PilotEvaluationView: React.FC = () => {
                     Authorizing Body
                   </span>
                   <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
-                    Municipal Corporation & Traffic Branch, Urban Mobility Cell
+                    Municipal Corporation &amp; Traffic Branch, Urban Mobility Cell
                   </span>
                   <p style={{ fontSize: '11.5px', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
-                    Reference Calibration Pilot · Arterial Corridor Demonstration Instance
+                    {corridorDisplayName} · {corridor?.city || 'Municipal Region'}
                   </p>
                 </div>
                 <div style={{ textAlign: 'right' }}>
@@ -917,7 +985,7 @@ export const PilotEvaluationView: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 3: Corridor Provenance & Asset Audit */}
+      {/* Tab 3: Dynamic Corridor Provenance & Asset Audit */}
       {activeTab === 'provenance' && (
         <div className="analytics-grid-two-col">
           <div className="analytics-card">
@@ -926,7 +994,9 @@ export const PilotEvaluationView: React.FC = () => {
                 <Layers size={18} color="var(--color-primary)" />
                 <span className="card-title">Telemetry Provenance Breakdown</span>
               </div>
-              <span className="provenance-badge badge-live">AUDITED</span>
+              <span className="provenance-badge badge-live">
+                {report ? 'AUDITED' : 'UNAVAILABLE'}
+              </span>
             </div>
 
             <div style={{ padding: '12px 0' }}>
@@ -954,6 +1024,12 @@ export const PilotEvaluationView: React.FC = () => {
                   {sourceCount(report?.provenanceAudit?.sourceModes?.PREDICTED)} HORIZONS
                 </span>
               </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>Quarantined Invalid Packets</span>
+                <span className={`provenance-badge ${quarantinedCount > 0 ? 'badge-warning' : 'badge-live'}`}>
+                  {quarantinedCount} QUARANTINED
+                </span>
+              </div>
             </div>
 
             <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
@@ -970,66 +1046,43 @@ export const PilotEvaluationView: React.FC = () => {
                 <Database size={18} color="var(--color-primary, #2F81F7)" />
                 <span className="card-title">Physical Corridor Assets</span>
               </div>
-              <span className="text-muted" style={{ fontSize: '12px' }}>Reference Pilot Corridor (1.8 km)</span>
+              <span className="text-muted" style={{ fontSize: '12px' }}>
+                {corridorDisplayName} ({corridorLengthText})
+              </span>
             </div>
 
-            <div style={{ padding: '12px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Viman Nagar Chowk (INT-VN-01)</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>4-phase actuated signal controller</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>770m link</span>
+            {error || !report ? (
+              <div style={{ padding: '20px 0', color: 'var(--color-danger)', fontSize: '12.5px' }}>
+                Physical asset inventory could not be loaded from the executive report endpoint.
               </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Somnath Nagar Chowk (INT-SN-01)</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Arterial coordination partner</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>East terminus</span>
+            ) : corridorAssets.length === 0 ? (
+              <div style={{ padding: '20px 0', color: 'var(--text-secondary)', fontSize: '12.5px' }}>
+                No intersections, road segments, or commercial building assets registered for this corridor yet.
               </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Phoenix Marketcity (BLD-PHOENIX-01)</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>115,000 m² GFA · 6,800 kW contracted (8,500 kVA sanctioned)</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>Commercial Retail</span>
+            ) : (
+              <div style={{ padding: '12px 0' }}>
+                {corridorAssets.map((asset: any, idx: number) => {
+                  const isLast = idx === corridorAssets.length - 1;
+                  return (
+                    <div
+                      key={asset.id || `${asset.entityType}-${idx}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '8px 0',
+                        borderBottom: isLast ? 'none' : '1px solid var(--border-color)'
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '13px' }}>{asset.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{asset.subtitle}</div>
+                      </div>
+                      <span className="mono-cell" style={{ fontSize: '12px' }}>{asset.spec}</span>
+                    </div>
+                  );
+                })}
               </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Solitaire Business Hub (BLD-SOLITAIRE-01)</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>112,690 m² GFA · 6,010 kW contracted (7,500 kVA sanctioned)</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>Enterprise IT</span>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Hyatt Regency Complex (BLD-HYATT-01)</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>93,580 m² GFA · 4,990 kW contracted (6,200 kVA sanctioned)</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>Hospitality</span>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Enterprise Center - T3 (BLD-SOLITAIRE-03)</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>42,000 m² GFA · 2,400 kW contracted (3,000 kVA sanctioned)</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>Commercial Office</span>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px' }}>Corridor Sensors & CAAQMS Station</div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>4 loop detectors (SNS-TRF-01..04) + 1 atmospheric air station (SNS-ENV-01)</div>
-                </div>
-                <span className="mono-cell" style={{ fontSize: '12px' }}>5 Feeds</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}

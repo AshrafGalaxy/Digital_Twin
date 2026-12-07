@@ -921,7 +921,7 @@ export const App: React.FC = () => {
         {/* VIEW 8: Pilot Evaluation & Executive Decision-Support Reporting */}
         {!isMobileConsoleBlocked && activeTab === 'evaluation' && (
           <Suspense fallback={<ViewLoadingFallback label="Pilot Evaluation" />}>
-            <PilotEvaluationView />
+            <PilotEvaluationView activeStudyArea={activeStudyArea} />
           </Suspense>
         )}
 
