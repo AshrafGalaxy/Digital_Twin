@@ -131,11 +131,11 @@ export const DesktopViewportGuard: React.FC<DesktopViewportGuardProps> = ({
         <span className="viewport-guard-kicker font-mono">DESKTOP CONSOLE ONLY</span>
 
         <h2 id="viewport-guard-title-id" className="viewport-guard-title">
-          Open on Your Desktop to Launch the Dashboard
+          Open on Your Desktop
         </h2>
 
         <p className="viewport-guard-desc">
-          The operational console, 3D geospatial maps, and telemetry workspaces are restricted to desktop screens. Send this link to your computer to pick up right where you left off.
+          Open on your desktop to launch the dashboard, the operational console, 3D geospatial maps, and telemetry workspaces.
         </p>
 
         <div className="viewport-guard-url-box font-mono" aria-label="Desktop link preview">

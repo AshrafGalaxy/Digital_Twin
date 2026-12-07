@@ -205,35 +205,13 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <button className="landing-mobile-item" onClick={() => scrollToAnchor('operations')}>Agency Operations</button>
             <button className="landing-mobile-item" onClick={() => scrollToAnchor('provenance')}>Provenance</button>
             <button className="landing-mobile-item" onClick={() => scrollToAnchor('faq')}>FAQ</button>
-            {authUser ? (
+            {authUser && (
               <>
                 <button className="landing-mobile-item" onClick={onSignOut}>
                   Sign Out
                 </button>
                 <button className="landing-mobile-item highlight" onClick={() => onLaunchConsole('operations')}>
                   Dashboard <ArrowRight size={14} />
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  className="landing-mobile-item"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    if (onNavigateAuth) onNavigateAuth('signin');
-                    else window.location.hash = 'signin';
-                  }}
-                >
-                  Officer Sign In
-                </button>
-                <button
-                  className="landing-mobile-item highlight"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    handleOpenProvisioning();
-                  }}
-                >
-                  Contact Us <ArrowRight size={14} />
                 </button>
               </>
             )}

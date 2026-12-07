@@ -239,7 +239,15 @@ export const CorridorAssetsShowcase: React.FC = () => {
                   <div className="nav-card-top-row">
                     <span
                       className="nav-card-id font-mono"
-                      style={{ color: isActive ? asset.accentColor : '#64748B' }}
+                      style={
+                        isActive
+                          ? {
+                              color: asset.accentColor,
+                              background: `${asset.accentColor}1E`,
+                              borderColor: `${asset.accentColor}55`
+                            }
+                          : undefined
+                      }
                     >
                       {asset.id}
                     </span>

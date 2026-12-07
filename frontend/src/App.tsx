@@ -609,9 +609,9 @@ export const App: React.FC = () => {
     }
   }, [effectiveUpdated, effectiveMode, advisorySummary, aggregates.avgSpeed]);
 
-  // Synchronize natural viewport scroll mode for landing page vs locked container for auth & map console
+  // Synchronize natural viewport scroll mode for landing & provisioning pages vs locked console/auth
   useEffect(() => {
-    if (activeTab === 'landing') {
+    if (activeTab === 'landing' || activeTab === 'provisioning') {
       document.documentElement.classList.add('landing-scroll-mode');
       document.body.classList.add('landing-scroll-mode');
     } else {

@@ -44,7 +44,8 @@ describe('DesktopViewportGuard strict mobile lockout and desktop handoff', () =>
       />
     );
 
-    expect(screen.getByText('Open on Your Desktop to Launch the Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Open on Your Desktop')).toBeInTheDocument();
+    expect(screen.getByText(/launch the dashboard, the operational console, 3D geospatial maps/i)).toBeInTheDocument();
     expect(screen.queryByText(/Continue with smaller window/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Send Link to Desktop/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Email to Self/i })).toHaveAttribute('href', expect.stringContaining('mailto:'));
