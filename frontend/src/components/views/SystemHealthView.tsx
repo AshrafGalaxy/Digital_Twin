@@ -26,12 +26,16 @@ import {
   fetchQuarantineQueue,
   fetchTrafficRollups,
   fetchStreamerStatus,
+  fetchFeatureDrift,
+  fetchShmStructures,
   controlStreamer,
   DatasetCatalogResponse,
   DetailedDatasetManifest,
   QuarantineQueueResponse,
   TrafficRollupsResponse,
   StreamerStatusResponse,
+  FeatureDriftResponse,
+  SHMStructureSummary,
   StreamConnectionState
 } from '../../services/api';
 
@@ -78,6 +82,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   const [quarantineModalOpen, setQuarantineModalOpen] = useState<boolean>(false);
   const [selectedQuarantineReason, setSelectedQuarantineReason] = useState<string>('ALL');
   const [streamerData, setStreamerData] = useState<StreamerStatusResponse | null>(null);
+  const [driftData, setDriftData] = useState<FeatureDriftResponse | null>(null);
+  const [shmStructures, setShmStructures] = useState<SHMStructureSummary[]>([]);
   const [streamerActionLoading, setStreamerActionLoading] = useState<'tick_once' | 'toggle' | null>(null);
 
   const fetchHealth = async () => {
@@ -87,12 +93,14 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       setCatalogError(null);
       setRollupsError(null);
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const [healthRes, catalogRes, quarantineRes, rollupsRes, streamerRes] = await Promise.allSettled([
+      const [healthRes, catalogRes, quarantineRes, rollupsRes, streamerRes, driftRes, shmRes] = await Promise.allSettled([
         fetchSystemHealth(activeStudyAreaId),
         fetchDatasetManifests(),
         fetchQuarantineQueue(),
         fetchTrafficRollups(),
-        fetchStreamerStatus()
+        fetchStreamerStatus(),
+        fetchFeatureDrift(6),
+        fetchShmStructures(activeStudyAreaId)
       ]);
       const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
@@ -135,6 +143,18 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
         setStreamerError(
           (prev) => prev || streamerRes.reason?.message || 'Streamer status unavailable.'
         );
+      }
+
+      if (driftRes.status === 'fulfilled') {
+        setDriftData(driftRes.value);
+      } else {
+        setDriftData(null);
+      }
+
+      if (shmRes.status === 'fulfilled' && Array.isArray(shmRes.value)) {
+        setShmStructures(shmRes.value);
+      } else {
+        setShmStructures([]);
       }
     } catch (err: any) {
       console.error('Failed to fetch system health, manifests, quarantine, or streamer status', err);
@@ -712,6 +732,48 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
               <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text)' }}>
                 OpenAPI 3.1 Standard Contract | FIWARE NGSI-LD v1.3 Interoperability Engine
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Feature Drift (PSI) & Structural Health Monitoring (SHM) Diagnostics */}
+      <div className="analytics-card" style={{ gap: '10px' }}>
+        <div className="analytics-card-header" style={{ marginBottom: 0 }}>
+          <div className="analytics-card-title-group">
+            <span className="analytics-heading-icon" aria-hidden="true">
+              <ShieldCheck size={14} />
+            </span>
+            <span className="card-title">Feature Drift (PSI) &amp; Structural Health Telemetry</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className={`provenance-badge compact ${driftData?.overallStatus === 'DRIFT' ? 'badge-critical' : driftData?.overallStatus === 'WARNING' ? 'badge-stale' : 'badge-live'}`}>
+              PSI: {driftData?.maxPsi !== null && driftData?.maxPsi !== undefined ? driftData.maxPsi.toFixed(3) : driftData?.overallStatus || 'UNAVAILABLE'}
+            </span>
+            <span className="analytics-meta-pill">
+              SHM Assets: {shmStructures.length}
+            </span>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
+          <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'var(--color-surface-subtle)' }}>
+            <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--color-text)', marginBottom: '4px' }}>
+              Distribution Drift Monitor (/api/v1/analytics/drift)
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
+              {driftData
+                ? `${driftData.overallStatus}${driftData.maxPsi !== null && driftData.maxPsi !== undefined ? ` (max PSI ${driftData.maxPsi.toFixed(3)})` : ''}: ${driftData.recommendation || 'Comparing live observations against baseline distributions.'}`
+                : 'Drift status awaiting backend telemetry window.'}
+            </div>
+          </div>
+          <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', background: 'var(--color-surface-subtle)' }}>
+            <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--color-text)', marginBottom: '4px' }}>
+              Structural Health Monitoring (/api/v1/shm/structures)
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.45 }}>
+              {shmStructures.length > 0
+                ? shmStructures.map((s) => `${s.structureName} (${s.latestStatus}, drift ${s.resonantDriftPct.toFixed(2)}%)`).join('; ')
+                : 'No SHM structural sensor packets recorded for the active study area yet.'}
             </div>
           </div>
         </div>

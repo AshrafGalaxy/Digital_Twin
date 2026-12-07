@@ -133,6 +133,8 @@ def ingest_transit_stop_observation(
             sensor_type=payload.sensorType,
             quality_score=payload.qualityScore,
         )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:

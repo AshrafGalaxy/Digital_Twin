@@ -297,3 +297,25 @@ def test_transit_api_endpoints_and_state_separation():
         obs_after = conn.execute("SELECT COUNT(*) FROM transit_stop_observations").fetchone()[0]
     assert obs_after == obs_before + 1
     assert fc_after == fc_before
+
+
+def test_unknown_transit_stop_observation_returns_404():
+    """Verify unknown transit stop_id returns 404 without inventing phantom transit_stops rows."""
+    client = TestClient(app)
+    db_path = settings.resolved_sqlite_path
+    with sqlite3.connect(str(db_path)) as conn:
+        stops_before = conn.execute("SELECT COUNT(*) FROM transit_stops").fetchone()[0]
+
+    resp = client.post(
+        "/api/v1/transit/stops/STOP-UNKNOWN-999/observations",
+        json={
+            "waitingPassengers": 15,
+            "alightingEstimate": 3,
+            "sourceMode": "LIVE",
+        },
+    )
+    assert resp.status_code == 404
+
+    with sqlite3.connect(str(db_path)) as conn:
+        stops_after = conn.execute("SELECT COUNT(*) FROM transit_stops").fetchone()[0]
+    assert stops_after == stops_before

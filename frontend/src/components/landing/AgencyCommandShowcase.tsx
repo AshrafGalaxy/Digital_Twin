@@ -422,12 +422,14 @@ export const AgencyCommandShowcase: React.FC = () => {
 
           {/* Terminal Global Footer */}
           <div className="terminal-global-footer font-mono">
-            <span className="system-note">AUTHORITATIVE TIMESCALEDB RECORD : 0 AUTONOMOUS ACTUATIONS</span>
+            <span className="system-note">
+              ILLUSTRATIVE REFERENCE BENCHMARKS : AUTHORITATIVE TIMESCALEDB RECORD : 0 AUTONOMOUS ACTUATIONS
+            </span>
             <button
               type="button"
               className="terminal-audit-cta"
               onClick={() => {
-                const el = document.getElementById('contact');
+                const el = document.getElementById('provenance') || document.getElementById('contact');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
             >

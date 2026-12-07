@@ -445,6 +445,8 @@ class TransitDwellService:
         transit_stop_observations without overwriting predicted dwell tables.
         """
         meta = self._resolve_stop_metadata_and_latest_obs(stop_id)
+        if not meta.get("exists"):
+            raise LookupError(f"Transit stop '{stop_id}' not found.")
         resolved_stop_id = str(meta["stopId"])
         area = float(platform_area_m2) if platform_area_m2 is not None else float(meta.get("platformAreaM2", DEFAULT_PLATFORM_AREA_M2))
         obs_ts = observed_at or datetime.now(timezone.utc).isoformat()
@@ -575,6 +577,8 @@ class TransitDwellService:
         eff_dow = int(day_of_week) % 7 if day_of_week is not None else now_utc.weekday()
 
         meta = self._resolve_stop_metadata_and_latest_obs(stop_id)
+        if not meta.get("exists"):
+            raise LookupError(f"Transit stop '{stop_id}' not found.")
         resolved_stop_id = str(meta["stopId"])
         resolved_name = stop_name or str(meta.get("stopName") or resolved_stop_id)
         eff_area = (

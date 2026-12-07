@@ -204,13 +204,13 @@ class SHMTelemetryService:
         # Insert into shm_telemetry table
         insert_stmt = text("""
             INSERT INTO shm_telemetry (
-                structure_id, structure_name, span_id, sensor_id, observed_at,
+                study_area_id, structure_id, structure_name, span_id, sensor_id, observed_at,
                 vibration_ppv_mms, strain_microstrain, resonant_freq_hz,
                 resonant_baseline_hz, resonant_drift_pct, temperature_celsius,
                 hcv_axle_load_tonnes, integrity_status, source_mode,
                 quality_score, provenance_metadata, created_at
             ) VALUES (
-                :structure_id, :structure_name, :span_id, :sensor_id, :observed_at,
+                :study_area_id, :structure_id, :structure_name, :span_id, :sensor_id, :observed_at,
                 :vibration_ppv_mms, :strain_microstrain, :resonant_freq_hz,
                 :resonant_baseline_hz, :resonant_drift_pct, :temperature_celsius,
                 :hcv_axle_load_tonnes, :integrity_status, :source_mode,
@@ -221,6 +221,7 @@ class SHMTelemetryService:
         await session.execute(
             insert_stmt,
             {
+                "study_area_id": payload.studyAreaId,
                 "structure_id": payload.structureId,
                 "structure_name": structure_name,
                 "span_id": payload.spanId,
@@ -302,6 +303,7 @@ class SHMTelemetryService:
         await session.commit()
 
         return SHMTelemetryRecord(
+            studyAreaId=payload.studyAreaId,
             structureId=payload.structureId,
             structureName=structure_name,
             spanId=payload.spanId,
@@ -321,14 +323,20 @@ class SHMTelemetryService:
         )
 
     async def get_monitored_structures(
-        self, session: AsyncSession
+        self, session: AsyncSession, study_area_id: Optional[str] = None
     ) -> List[SHMStructureSummary]:
         """
         Lists all monitored bridges/flyovers along with current health summary.
         """
-        query = text("""
+        params: Dict[str, Any] = {}
+        where_clause = ""
+        if study_area_id:
+            where_clause = "WHERE study_area_id = :study_area_id"
+            params["study_area_id"] = study_area_id
+        query = text(f"""
             SELECT 
                 structure_id,
+                MAX(study_area_id) AS study_area_id,
                 MAX(structure_name) AS structure_name,
                 COUNT(DISTINCT span_id) AS total_spans,
                 COUNT(DISTINCT sensor_id) AS sensor_count,
@@ -336,10 +344,11 @@ class SHMTelemetryService:
                 MAX(vibration_ppv_mms) AS peak_ppv,
                 MAX(strain_microstrain) AS peak_strain
             FROM shm_telemetry
+            {where_clause}
             GROUP BY structure_id
             ORDER BY structure_id ASC
         """)
-        res = await session.execute(query)
+        res = await session.execute(query, params)
         rows = res.fetchall()
 
         summaries: List[SHMStructureSummary] = []
@@ -350,14 +359,15 @@ class SHMTelemetryService:
                 continue
             summaries.append(
                 SHMStructureSummary(
+                    studyAreaId=r[1],
                     structureId=struct_id,
-                    structureName=r[1] or struct_id,
-                    totalSpans=max(1, r[2]),
-                    sensorCount=max(1, r[3]),
+                    structureName=r[2] or struct_id,
+                    totalSpans=max(1, r[3]),
+                    sensorCount=max(1, r[4]),
                     latestStatus=latest_record.integrityStatus,
-                    lastObservedAt=r[4],
-                    peakVibrationMms=round(float(r[5] or 0.0), 3),
-                    peakStrainMicrostrain=round(float(r[6] or 0.0), 2),
+                    lastObservedAt=r[5],
+                    peakVibrationMms=round(float(r[6] or 0.0), 3),
+                    peakStrainMicrostrain=round(float(r[7] or 0.0), 2),
                     resonantFrequencyHz=round(float(latest_record.resonantFreqHz), 3),
                     resonantDriftPct=round(float(latest_record.resonantDriftPct), 2),
                 )
@@ -373,7 +383,7 @@ class SHMTelemetryService:
         """
         query = text("""
             SELECT 
-                id, structure_id, structure_name, span_id, sensor_id, observed_at,
+                id, study_area_id, structure_id, structure_name, span_id, sensor_id, observed_at,
                 vibration_ppv_mms, strain_microstrain, resonant_freq_hz,
                 resonant_baseline_hz, resonant_drift_pct, temperature_celsius,
                 hcv_axle_load_tonnes, integrity_status, source_mode,
@@ -389,29 +399,30 @@ class SHMTelemetryService:
             return None
 
         prov = {}
-        if r[16]:
+        if r[17]:
             try:
-                prov = json.loads(r[16]) if isinstance(r[16], str) else r[16]
+                prov = json.loads(r[17]) if isinstance(r[17], str) else r[17]
             except Exception:
                 prov = {}
 
         return SHMTelemetryRecord(
             id=r[0],
-            structureId=r[1],
-            structureName=r[2],
-            spanId=r[3],
-            sensorId=r[4],
-            observedAt=r[5] if isinstance(r[5], str) else r[5].isoformat(),
-            vibrationPpvMms=float(r[6]),
-            strainMicrostrain=float(r[7]),
-            resonantFreqHz=float(r[8]),
-            resonantBaselineHz=float(r[9]),
-            resonantDriftPct=float(r[10]),
-            temperatureCelsius=float(r[11]),
-            hcvAxleLoadTonnes=float(r[12]) if r[12] is not None else None,
-            integrityStatus=r[13],
-            sourceMode=r[14],
-            qualityScore=float(r[15]),
+            studyAreaId=r[1],
+            structureId=r[2],
+            structureName=r[3],
+            spanId=r[4],
+            sensorId=r[5],
+            observedAt=r[6] if isinstance(r[6], str) else r[6].isoformat(),
+            vibrationPpvMms=float(r[7]),
+            strainMicrostrain=float(r[8]),
+            resonantFreqHz=float(r[9]),
+            resonantBaselineHz=float(r[10]),
+            resonantDriftPct=float(r[11]),
+            temperatureCelsius=float(r[12]),
+            hcvAxleLoadTonnes=float(r[13]) if r[13] is not None else None,
+            integrityStatus=r[14],
+            sourceMode=r[15],
+            qualityScore=float(r[16]),
             provenanceMetadata=prov,
         )
 
@@ -474,7 +485,7 @@ class SHMTelemetryService:
             cutoff = (datetime.now(timezone.utc) - timedelta(hours=abs(hours))).isoformat()
             query = text("""
                 SELECT 
-                    id, structure_id, structure_name, span_id, sensor_id, observed_at,
+                    id, study_area_id, structure_id, structure_name, span_id, sensor_id, observed_at,
                     vibration_ppv_mms, strain_microstrain, resonant_freq_hz,
                     resonant_baseline_hz, resonant_drift_pct, temperature_celsius,
                     hcv_axle_load_tonnes, integrity_status, source_mode,
@@ -488,7 +499,7 @@ class SHMTelemetryService:
         else:
             query = text("""
                 SELECT 
-                    id, structure_id, structure_name, span_id, sensor_id, observed_at,
+                    id, study_area_id, structure_id, structure_name, span_id, sensor_id, observed_at,
                     vibration_ppv_mms, strain_microstrain, resonant_freq_hz,
                     resonant_baseline_hz, resonant_drift_pct, temperature_celsius,
                     hcv_axle_load_tonnes, integrity_status, source_mode,
@@ -506,29 +517,30 @@ class SHMTelemetryService:
         records: List[SHMTelemetryRecord] = []
         for r in rows:
             prov = {}
-            if r[16]:
+            if r[17]:
                 try:
-                    prov = json.loads(r[16]) if isinstance(r[16], str) else r[16]
+                    prov = json.loads(r[17]) if isinstance(r[17], str) else r[17]
                 except Exception:
                     prov = {}
             records.append(
                 SHMTelemetryRecord(
                     id=r[0],
-                    structureId=r[1],
-                    structureName=r[2],
-                    spanId=r[3],
-                    sensorId=r[4],
-                    observedAt=r[5] if isinstance(r[5], str) else r[5].isoformat(),
-                    vibrationPpvMms=float(r[6]),
-                    strainMicrostrain=float(r[7]),
-                    resonantFreqHz=float(r[8]),
-                    resonantBaselineHz=float(r[9]),
-                    resonantDriftPct=float(r[10]),
-                    temperatureCelsius=float(r[11]),
-                    hcvAxleLoadTonnes=float(r[12]) if r[12] is not None else None,
-                    integrityStatus=r[13],
-                    sourceMode=r[14],
-                    qualityScore=float(r[15]),
+                    studyAreaId=r[1],
+                    structureId=r[2],
+                    structureName=r[3],
+                    spanId=r[4],
+                    sensorId=r[5],
+                    observedAt=r[6] if isinstance(r[6], str) else r[6].isoformat(),
+                    vibrationPpvMms=float(r[7]),
+                    strainMicrostrain=float(r[8]),
+                    resonantFreqHz=float(r[9]),
+                    resonantBaselineHz=float(r[10]),
+                    resonantDriftPct=float(r[11]),
+                    temperatureCelsius=float(r[12]),
+                    hcvAxleLoadTonnes=float(r[13]) if r[13] is not None else None,
+                    integrityStatus=r[14],
+                    sourceMode=r[15],
+                    qualityScore=float(r[16]),
                     provenanceMetadata=prov,
                 )
             )

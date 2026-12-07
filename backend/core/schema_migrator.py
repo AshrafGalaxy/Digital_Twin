@@ -588,6 +588,7 @@ SQLITE_TABLE_DDL = [
     """
     CREATE TABLE IF NOT EXISTS shm_telemetry (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        study_area_id TEXT REFERENCES study_areas(id),
         structure_id TEXT NOT NULL,
         structure_name TEXT,
         span_id TEXT NOT NULL,
@@ -843,6 +844,7 @@ async def _migrate_sqlite(session: AsyncSession) -> int:
     for tbl_name, col_match in (
         ("building_thermal_zones", "building_id"),
         ("solar_pv_arrays", "facility_id"),
+        ("shm_telemetry", "structure_id"),
     ):
         try:
             tbl_info = await session.execute(text(f"PRAGMA table_info({tbl_name})"))
@@ -883,8 +885,10 @@ async def _migrate_postgres(session: AsyncSession) -> int:
     for pg_stmt in (
         "ALTER TABLE building_thermal_zones ADD COLUMN IF NOT EXISTS study_area_id VARCHAR(128);",
         "ALTER TABLE solar_pv_arrays ADD COLUMN IF NOT EXISTS study_area_id VARCHAR(128);",
+        "ALTER TABLE shm_telemetry ADD COLUMN IF NOT EXISTS study_area_id VARCHAR(128);",
         "UPDATE building_thermal_zones SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND building_id LIKE '%:PUNE:%';",
         "UPDATE solar_pv_arrays SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND facility_id LIKE '%:PUNE:%';",
+        "UPDATE shm_telemetry SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND structure_id LIKE '%:PUNE:%';",
     ):
         try:
             await session.execute(text(pg_stmt))

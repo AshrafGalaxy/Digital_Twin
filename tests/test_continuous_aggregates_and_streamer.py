@@ -747,3 +747,84 @@ def test_corridor_segments_match_asset_catalog_capacities_and_free_flow():
         assert seg["lanes"] == int(cat_seg["laneCount"])
 
 
+@pytest.mark.asyncio
+async def test_telemetry_streamer_supports_custom_study_area_tick():
+    """Verify BUG-87: telemetry_streamer simulates entities belonging to an onboarded custom study_area_id."""
+    import uuid
+
+    sa_id = f"urn:ngsi-ld:StudyArea:STREAM:{uuid.uuid4().hex[:8]}"
+    topo_id = f"topo-{uuid.uuid4().hex[:8]}"
+    seg_id = f"{sa_id}:SEG-WEST-01"
+    bld_id = f"{sa_id}:BLD-DEPOT-01"
+    custom_geo = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": seg_id,
+                "properties": {"layer": "roads", "lanes": 2, "speedLimitKmh": 40, "lengthMeters": 350},
+                "geometry": {"type": "LineString", "coordinates": [[72.81, 19.08], [72.82, 19.08]]},
+            },
+            {
+                "type": "Feature",
+                "id": bld_id,
+                "properties": {"layer": "buildings", "contractDemandKw": 1500.0},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[72.812, 19.081], [72.813, 19.081], [72.813, 19.082], [72.812, 19.082], [72.812, 19.081]]],
+                },
+            },
+        ],
+    }
+
+    async with persistence_manager.session_factory() as session:
+        await session.execute(
+            text(
+                "INSERT INTO study_areas (id, name, city, state, country, boundary_version, crs) "
+                "VALUES (:id, :name, 'TestCity', 'TestState', 'IN', '1.0', 'EPSG:4326')"
+            ),
+            {"id": sa_id, "name": "Stream Custom Corridor"},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO study_area_topologies "
+                "(id, study_area_id, version, network_geojson, intersections_count, road_segments_count, "
+                "is_verified, center_latitude, center_longitude, timezone, status) "
+                "VALUES (:id, :sa_id, '1.0', :geo, 0, 1, 1, 19.08, 72.815, 'UTC', 'ACTIVE')"
+            ),
+            {"id": topo_id, "sa_id": sa_id, "geo": json.dumps(custom_geo)},
+        )
+        await session.commit()
+
+    try:
+        res = await telemetry_streamer.tick_once(study_area_id=sa_id)
+        assert res["status"] == "TICK_SUCCESS"
+        assert res["studyAreaId"] == sa_id
+        assert res["segmentsUpdated"] == 1
+
+        async with persistence_manager.session_factory() as session:
+            obs_count = (
+                await session.execute(
+                    text("SELECT COUNT(*) FROM traffic_observations WHERE segment_id = :sid"),
+                    {"sid": seg_id},
+                )
+            ).scalar()
+            assert (obs_count or 0) >= 1
+    finally:
+        async with persistence_manager.session_factory() as session:
+            await session.execute(text("DELETE FROM traffic_observations WHERE segment_id = :sid"), {"sid": seg_id})
+            await session.execute(text("DELETE FROM segment_los_history WHERE segment_id = :sid"), {"sid": seg_id})
+            await session.execute(text("DELETE FROM energy_observations WHERE building_id = :bid"), {"bid": bld_id})
+            await session.execute(
+                text("DELETE FROM environment_observations WHERE station_id LIKE :pat"),
+                {"pat": f"%{sa_id}%"},
+            )
+            await session.execute(
+                text("DELETE FROM entity_current_state WHERE entity_id IN (:sid, :bid)"),
+                {"sid": seg_id, "bid": bld_id},
+            )
+            await session.execute(text("DELETE FROM study_area_topologies WHERE study_area_id = :sa_id"), {"sa_id": sa_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa_id"), {"sa_id": sa_id})
+            await session.commit()
+
+

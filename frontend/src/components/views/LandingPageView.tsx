@@ -889,8 +889,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <span className="stat-value font-mono">
               <NumberTicker value={4862} suffix=" kW" duration={1800} />
             </span>
-            <span className="stat-label">Peak Commercial Load</span>
-            <span className="stat-sub">Commercial Microgrid (Illustrative Calibration)</span>
+            <span className="stat-label">Illustrative Reference Benchmarks</span>
+            <span className="stat-sub">Commercial Microgrid Load (Calibration Sample)</span>
           </div>
           <div className="stat-divider"></div>
           <div className="stat-column">
@@ -935,7 +935,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       </section>
 
       {/* 9. Final Conversion CTA Section */}
-      <section className="landing-final-cta-section">
+      <section id="contact" className="landing-final-cta-section">
         <div className="final-cta-card">
           <div className="final-cta-badge">
             <Activity size={14} color="var(--color-primary)" />

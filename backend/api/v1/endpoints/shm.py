@@ -28,13 +28,14 @@ router = APIRouter(prefix="/shm", tags=["Structural Health Monitoring"])
 
 @router.get("/structures", response_model=List[SHMStructureSummary])
 async def list_monitored_structures(
+    study_area_id: Optional[str] = Query(None, description="Optional study area filter"),
     session: AsyncSession = Depends(get_db),
 ) -> List[SHMStructureSummary]:
     """
     Lists all monitored bridges, flyovers, and viaducts with current health summaries.
     """
     try:
-        return await shm_service.get_monitored_structures(session)
+        return await shm_service.get_monitored_structures(session, study_area_id=study_area_id)
     except Exception as e:
         logger.error("Error retrieving monitored structures: %s", e)
         raise HTTPException(

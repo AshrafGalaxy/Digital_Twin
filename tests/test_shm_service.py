@@ -529,3 +529,49 @@ async def test_out_of_order_structural_packet_does_not_overwrite_newer_current_s
         await session.execute(text("DELETE FROM entity_current_state WHERE entity_id = :id"), {"id": struct_id})
         await session.execute(text("DELETE FROM shm_telemetry WHERE structure_id = :id"), {"id": struct_id})
         await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_shm_structures_filter_by_study_area_id():
+    """Verify BUG-87: SHM telemetry accepts studyAreaId and filters monitored structures by study_area_id."""
+    import uuid
+
+    sa_custom = f"urn:ngsi-ld:StudyArea:SHM:{uuid.uuid4().hex[:8]}"
+    struct_custom = f"urn:ngsi-ld:StructuralAsset:CUSTOM:{uuid.uuid4().hex[:6]}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            text(
+                "INSERT INTO study_areas (id, name, city, state, country, boundary_version, crs) "
+                "VALUES (:id, :name, 'TestCity', 'TestState', 'IN', '1.0', 'EPSG:4326')"
+            ),
+            {"id": sa_custom, "name": "SHM Custom Corridor"},
+        )
+        await session.commit()
+
+    pkt = _nominal_packet(
+        structureId=struct_custom,
+        studyAreaId=sa_custom,
+        observedAt=now_iso,
+        sensorId="SENSOR-SHM-CUSTOM-01",
+    )
+    resp = client.post("/api/v1/shm/telemetry", json=pkt, headers=_auth_header())
+    assert resp.status_code == 201
+    assert resp.json()["studyAreaId"] == sa_custom
+
+    try:
+        scoped = client.get(f"/api/v1/shm/structures?study_area_id={sa_custom}")
+        assert scoped.status_code == 200
+        assert len(scoped.json()) == 1
+        assert scoped.json()[0]["structureId"] == struct_custom
+
+        other = client.get("/api/v1/shm/structures?study_area_id=urn:ngsi-ld:StudyArea:OTHER:NONE")
+        assert other.status_code == 200
+        assert other.json() == []
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("DELETE FROM entity_current_state WHERE entity_id = :id"), {"id": struct_custom})
+            await session.execute(text("DELETE FROM shm_telemetry WHERE structure_id = :id"), {"id": struct_custom})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :id"), {"id": sa_custom})
+            await session.commit()

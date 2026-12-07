@@ -12,6 +12,7 @@ import json
 import logging
 import math
 import random
+import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, NotRequired, Optional, TypedDict
 
@@ -188,6 +189,8 @@ SENSOR_STATIONS = [
 ]
 
 
+DEFAULT_STUDY_AREA_ID = "urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR"
+
 class TelemetryStreamerWorker:
     """
     Autonomous background streaming worker that generates realistic physics-informed
@@ -198,6 +201,7 @@ class TelemetryStreamerWorker:
         self.broadcast_callback = broadcast_callback
         self.interval_sec: float = settings.TELEMETRY_STREAMER_INTERVAL_SEC
         self.mode: str = settings.TELEMETRY_STREAMER_MODE
+        self.study_area_id: Optional[str] = None
         self.is_running: bool = False
         self.is_paused: bool = False
         self.ticks_count: int = 0
@@ -216,8 +220,13 @@ class TelemetryStreamerWorker:
             "historyWriteFailuresCount": self.history_write_failures_count,
             "intervalSec": self.interval_sec,
             "lastTickAt": self.last_tick_at,
-            "sourceMode": self.mode
+            "sourceMode": self.mode,
+            "studyAreaId": self.study_area_id or DEFAULT_STUDY_AREA_ID,
         }
+
+    def set_study_area(self, study_area_id: Optional[str]) -> None:
+        cleaned = str(study_area_id).strip() if study_area_id else ""
+        self.study_area_id = None if (not cleaned or cleaned == DEFAULT_STUDY_AREA_ID) else cleaned
 
     def set_interval(self, seconds: float) -> None:
         self.interval_sec = max(1.0, min(60.0, float(seconds)))
@@ -338,6 +347,92 @@ class TelemetryStreamerWorker:
         except Exception as q_err:
             logger.error("Failed to quarantine segment_los_history write failure: %s", q_err)
 
+    def _resolve_custom_study_area_topology_sync(
+        self, study_area_id: Optional[str]
+    ) -> Optional[Dict[str, Any]]:
+        """Loads custom study area segments, intersections, buildings, and stations from SQLite."""
+        target = str(study_area_id).strip() if study_area_id else ""
+        if not target or target == DEFAULT_STUDY_AREA_ID:
+            return None
+        db_path = settings.resolved_sqlite_path
+        if not db_path.exists():
+            return None
+
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT network_geojson FROM study_area_topologies WHERE study_area_id = ? "
+                "ORDER BY created_at DESC LIMIT 1",
+                (target,),
+            ).fetchone()
+        if row is None or not row["network_geojson"]:
+            return None
+
+        try:
+            geo = json.loads(str(row["network_geojson"]))
+        except Exception:
+            return None
+        features = list(geo.get("features") or []) if isinstance(geo, dict) else []
+        segments: List[CorridorSegmentDict] = []
+        intersections: List[str] = []
+        facilities: List[CommercialFacilityDict] = []
+        sensor_lookup: Dict[str, str] = {}
+
+        for idx, feat in enumerate(features):
+            if not isinstance(feat, dict):
+                continue
+            props = feat.get("properties") or {}
+            geom = feat.get("geometry") or {}
+            gtype = str(geom.get("type") or "")
+            layer = str(props.get("layer") or "").strip().lower()
+            entity_id = str(feat.get("id") or props.get("id") or f"{target}:asset-{idx + 1}")
+            if gtype == "LineString" and layer in {"", "roads"}:
+                lanes = int(props.get("lanes") or props.get("laneCount") or 2)
+                speed_limit = float(props.get("speedLimitKmh") or 50.0)
+                length_m = float(props.get("lengthMeters") or 400.0)
+                seg_obj: CorridorSegmentDict = {
+                    "id": entity_id,
+                    "name": str(props.get("name") or entity_id),
+                    "speedLimit": speed_limit,
+                    "freeFlowSpeed": max(20.0, speed_limit * 0.92),
+                    "baseSpeed": max(15.0, speed_limit * 0.78),
+                    "capacity": max(800, lanes * 1400),
+                    "lanes": max(1, lanes),
+                    "approachStorageMeters": max(120.0, length_m * 0.75),
+                }
+                segments.append(seg_obj)
+                sensor_lookup[entity_id] = str(props.get("sensorId") or f"{entity_id}:SNS")
+            elif gtype == "Point" and layer in {"", "intersections", "signals"}:
+                intersections.append(entity_id)
+            elif gtype in {"Polygon", "MultiPolygon"} and layer in {"", "buildings"} and len(facilities) < 4:
+                contract_kw = float(props.get("contractDemandKw") or 2400.0)
+                facilities.append({
+                    "id": entity_id,
+                    "aliases": [entity_id],
+                    "base_load": round(contract_kw * 0.38, 1),
+                    "peak_delta": round(contract_kw * 0.35, 1),
+                    "contract_kw": contract_kw,
+                })
+
+        if not facilities:
+            facilities.append({
+                "id": f"{target}:BLD-AGGREGATE-01",
+                "aliases": [f"{target}:BLD-AGGREGATE-01"],
+                "base_load": 1400.0,
+                "peak_delta": 1200.0,
+                "contract_kw": 3600.0,
+            })
+
+        return {
+            "study_area_id": target,
+            "segments": segments or list(CORRIDOR_SEGMENTS[:2]),
+            "intersections": intersections,
+            "facilities": facilities,
+            "sensor_lookup": sensor_lookup,
+            "primary_station_id": f"urn:ngsi-ld:AirQualityStation:{target}:AQI-01",
+            "corridor_station_id": f"urn:ngsi-ld:AirQualityStation:{target}:CORRIDOR-01",
+        }
+
     def _compute_tick_payload(
         self,
         *,
@@ -345,6 +440,7 @@ class TelemetryStreamerWorker:
         now_iso: str,
         weather: Dict[str, Any],
         rng: Optional[random.Random] = None,
+        study_area_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Pure-Python physics computation and batch parameter assembly run off the event loop."""
         sampler = rng if rng is not None else random
@@ -355,7 +451,20 @@ class TelemetryStreamerWorker:
         evening_peak = math.exp(-0.5 * ((hour - 18.5) / 1.8) ** 2)
         rush_intensity = max(0.12, min(1.0, 0.12 + 0.62 * morning_peak + 0.78 * evening_peak))
 
-        sensor_lookup = {s["segmentId"]: s["sensorId"] for s in SENSOR_STATIONS}
+        effective_study_area = study_area_id if study_area_id is not None else self.study_area_id
+        custom_topo = self._resolve_custom_study_area_topology_sync(effective_study_area)
+        is_custom_study_area = custom_topo is not None
+        active_segments: List[CorridorSegmentDict] = (
+            custom_topo["segments"] if custom_topo else CORRIDOR_SEGMENTS
+        )
+        active_intersections: List[str] = (
+            custom_topo["intersections"] if custom_topo else CORRIDOR_INTERSECTIONS
+        )
+        sensor_lookup = (
+            custom_topo["sensor_lookup"]
+            if custom_topo
+            else {s["segmentId"]: s["sensorId"] for s in SENSOR_STATIONS}
+        )
         hist_quality_score = 0.70 if self.mode.upper() == "SIMULATION" else 0.95
 
         traffic_obs_rows: List[Dict[str, Any]] = []
@@ -369,7 +478,7 @@ class TelemetryStreamerWorker:
         total_queue = 0.0
 
         # 1. Traffic segment kinematics, LOS grading, and observation rows
-        for seg in CORRIDOR_SEGMENTS:
+        for seg in active_segments:
             seg_id = seg["id"]
             free_flow_cfg = float(seg.get("freeFlowSpeed", seg.get("speedLimit", 50.0)))
             lanes_cfg_raw = seg.get("lanes")
@@ -462,46 +571,50 @@ class TelemetryStreamerWorker:
             })
 
         # 2. Commercial building energy observation rows
-        commercial_facilities: List[CommercialFacilityDict] = [
-            {
-                "id": "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01",
-                "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:PHOENIX-01", "urn:ngsi-ld:BuildingZone:PUNE:BLD-PHOENIX-01"],
-                "base_load": 2400.0,
-                "peak_delta": 2200.0,
-                "contract_kw": 6800.0,
-            },
-            {
-                "id": "urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-01",
-                "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:BLD-SOLITAIRE-01"],
-                "base_load": 2100.0,
-                "peak_delta": 2000.0,
-                "contract_kw": 6010.0,
-            },
-            {
-                "id": "urn:ngsi-ld:Building:PUNE:BLD-HYATT-01",
-                "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:BLD-HYATT-01"],
-                "base_load": 1800.0,
-                "peak_delta": 1700.0,
-                "contract_kw": 4990.0,
-            },
-            {
-                "id": "urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-03",
-                "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:BLD-SOLITAIRE-03"],
-                "base_load": 900.0,
-                "peak_delta": 850.0,
-                "contract_kw": 2400.0,
-            },
-        ]
+        commercial_facilities: List[CommercialFacilityDict] = (
+            custom_topo["facilities"]
+            if custom_topo
+            else [
+                {
+                    "id": "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01",
+                    "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:PHOENIX-01", "urn:ngsi-ld:BuildingZone:PUNE:BLD-PHOENIX-01"],
+                    "base_load": 2400.0,
+                    "peak_delta": 2200.0,
+                    "contract_kw": 6800.0,
+                },
+                {
+                    "id": "urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-01",
+                    "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:BLD-SOLITAIRE-01"],
+                    "base_load": 2100.0,
+                    "peak_delta": 2000.0,
+                    "contract_kw": 6010.0,
+                },
+                {
+                    "id": "urn:ngsi-ld:Building:PUNE:BLD-HYATT-01",
+                    "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:BLD-HYATT-01"],
+                    "base_load": 1800.0,
+                    "peak_delta": 1700.0,
+                    "contract_kw": 4990.0,
+                },
+                {
+                    "id": "urn:ngsi-ld:Building:PUNE:BLD-SOLITAIRE-03",
+                    "aliases": ["urn:ngsi-ld:BuildingZone:PUNE:BLD-SOLITAIRE-03"],
+                    "base_load": 900.0,
+                    "peak_delta": 850.0,
+                    "contract_kw": 2400.0,
+                },
+            ]
+        )
 
         energy_obs_rows: List[Dict[str, Any]] = []
-        primary_energy_load_kw = 4420.0
+        primary_energy_load_kw = float(commercial_facilities[0]["base_load"]) * 1.4
         building_metrics_list: List[BuildingMetricEntry] = []
-        for fac in commercial_facilities:
+        for idx_fac, fac in enumerate(commercial_facilities):
             fac_load_kw = max(
                 fac["base_load"] * 0.7,
                 min(fac["contract_kw"] * 0.95, fac["base_load"] + fac["peak_delta"] * rush_intensity + sampler.uniform(-40, 40)),
             )
-            if fac["id"] == "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01":
+            if idx_fac == 0 or fac["id"] == "urn:ngsi-ld:Building:PUNE:BLD-PHOENIX-01":
                 primary_energy_load_kw = fac_load_kw
             reactive_kvar = fac_load_kw * 0.32
             power_factor = round(sampler.uniform(0.94, 0.97), 3)
@@ -562,8 +675,16 @@ class TelemetryStreamerWorker:
         weather_mode = weather.get("source_mode", self.mode)
         precip_mm = weather.get("precipitation_mm", 0.0)
 
-        primary_station_id = "urn:ngsi-ld:AirQualityStation:PUNE:STATION-VIMAN-AQI-01"
-        corridor_station_id = "urn:ngsi-ld:AirQualityStation:PUNE:STATION-CORRIDOR-AQI-01"
+        primary_station_id = (
+            custom_topo["primary_station_id"]
+            if custom_topo
+            else "urn:ngsi-ld:AirQualityStation:PUNE:STATION-VIMAN-AQI-01"
+        )
+        corridor_station_id = (
+            custom_topo["corridor_station_id"]
+            if custom_topo
+            else "urn:ngsi-ld:AirQualityStation:PUNE:STATION-CORRIDOR-AQI-01"
+        )
         env_metrics = {
             "aqi": aqi,
             "aqiCategory": aqi_category,
@@ -602,7 +723,7 @@ class TelemetryStreamerWorker:
 
         # 3b. Virtual SPaT signal controller state rows
         spat_states_list: List[Dict[str, Any]] = []
-        for int_id in CORRIDOR_INTERSECTIONS:
+        for int_id in active_intersections:
             try:
                 spat_state = spat_adapter.generate_synthetic_tick(
                     intersection_id=int_id,
@@ -644,7 +765,10 @@ class TelemetryStreamerWorker:
             "total_speed": total_speed,
             "total_flow": total_flow,
             "total_queue": total_queue,
-            "segment_count": len(CORRIDOR_SEGMENTS),
+            "segment_count": len(active_segments),
+            "active_sensors": len(sensor_lookup) if is_custom_study_area else len(SENSOR_STATIONS),
+            "study_area_id": effective_study_area or DEFAULT_STUDY_AREA_ID,
+            "is_custom_study_area": is_custom_study_area,
             "energy_load_kw": primary_energy_load_kw,
             "aqi": aqi,
             "aqi_category": aqi_category,
@@ -665,6 +789,7 @@ class TelemetryStreamerWorker:
         *,
         now: Optional[datetime] = None,
         rng: Optional[random.Random] = None,
+        study_area_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Executes a single physics-grounded telemetry generation pass across all entities,
@@ -686,6 +811,7 @@ class TelemetryStreamerWorker:
             now_iso=now_iso,
             weather=weather,
             rng=rng,
+            study_area_id=study_area_id,
         )
 
         # Invariant 2 (State Separation): SIMULATION ticks must never overwrite LIVE or REPLAY state
@@ -790,16 +916,17 @@ class TelemetryStreamerWorker:
 
                 # 3c. Advance Canonical Multi-Asset Microgrid Telemetry inside an isolated savepoint
                 energy_telemetry_records: List[Dict[str, Any]] = []
-                try:
-                    from backend.services.energy_topology_service import energy_topology_service
+                if not payload.get("is_custom_study_area"):
+                    try:
+                        from backend.services.energy_topology_service import energy_topology_service
 
-                    async with session.begin_nested():
-                        energy_telemetry_records = await energy_topology_service.generate_telemetry_tick(
-                            session=session,
-                            commit=False,
-                        )
-                except Exception as energy_err:
-                    logger.debug("Microgrid telemetry tick notice: %s", energy_err)
+                        async with session.begin_nested():
+                            energy_telemetry_records = await energy_topology_service.generate_telemetry_tick(
+                                session=session,
+                                commit=False,
+                            )
+                    except Exception as energy_err:
+                        logger.debug("Microgrid telemetry tick notice: %s", energy_err)
 
                 await session.commit()
 
@@ -827,7 +954,8 @@ class TelemetryStreamerWorker:
                         "totalFlowPerHour": round(float(payload["total_flow"]), 0),
                         "averageQueueLengthMeters": round(float(payload["total_queue"]) / n_segs, 1),
                         "energyActivePowerKw": round(energy_load_kw, 1),
-                        "activeSensors": len(SENSOR_STATIONS),
+                        "activeSensors": int(payload.get("active_sensors", len(SENSOR_STATIONS))),
+                        "studyAreaId": payload.get("study_area_id", DEFAULT_STUDY_AREA_ID),
                         "aqi": aqi,
                         "environment": {
                             "stationId": payload["corridor_station_id"],
@@ -917,6 +1045,7 @@ class TelemetryStreamerWorker:
                     "status": "TICK_SUCCESS",
                     "tickNumber": self.ticks_count,
                     "timestamp": now_iso,
+                    "studyAreaId": payload.get("study_area_id", DEFAULT_STUDY_AREA_ID),
                     "segmentsUpdated": len(segment_metrics_list),
                     "buildingPowerKw": round(energy_load_kw, 1),
                     "aqi": aqi

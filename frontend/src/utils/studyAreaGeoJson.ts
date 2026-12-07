@@ -17,10 +17,110 @@ export interface CustomStudyAreaMapAssets {
     type: 'FeatureCollection';
     features: any[];
   };
+  stoplinesGeoJson: {
+    type: 'FeatureCollection';
+    features: any[];
+  };
+  zebraCrossingsGeoJson: {
+    type: 'FeatureCollection';
+    features: any[];
+  };
   inverseMaskGeoJson: {
     type: 'FeatureCollection';
     features: any[];
   };
+  bounds: [[number, number], [number, number]];
+}
+
+function buildStoplineFeatures(ix: IntersectionAsset): any[] {
+  const [lon, lat] = ix.coordinates;
+  const offsetLat = 11 / 111320;
+  const offsetLon = 11 / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const halfWidthLat = 6 / 111320;
+  const halfWidthLon = 6 / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  return [
+    {
+      type: 'Feature',
+      id: `stopline-${ix.id}-w`,
+      properties: { id: `stopline-${ix.id}-w`, name: `${ix.name} West Approach Stopline` },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lon - offsetLon, lat - halfWidthLat],
+          [lon - offsetLon, lat + halfWidthLat]
+        ]
+      }
+    },
+    {
+      type: 'Feature',
+      id: `stopline-${ix.id}-e`,
+      properties: { id: `stopline-${ix.id}-e`, name: `${ix.name} East Approach Stopline` },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lon + offsetLon, lat - halfWidthLat],
+          [lon + offsetLon, lat + halfWidthLat]
+        ]
+      }
+    },
+    {
+      type: 'Feature',
+      id: `stopline-${ix.id}-n`,
+      properties: { id: `stopline-${ix.id}-n`, name: `${ix.name} North Approach Stopline` },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lon - halfWidthLon, lat + offsetLat],
+          [lon + halfWidthLon, lat + offsetLat]
+        ]
+      }
+    }
+  ];
+}
+
+function buildZebraFeatures(ix: IntersectionAsset): any[] {
+  const [lon, lat] = ix.coordinates;
+  const offsetLat = 15 / 111320;
+  const offsetLon = 15 / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const halfWidthLat = 7.5 / 111320;
+  return [
+    {
+      type: 'Feature',
+      id: `zebra-${ix.id}-w`,
+      properties: { id: `zebra-${ix.id}-w`, name: `${ix.name} West Pedestrian Crossing` },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lon - offsetLon, lat - halfWidthLat],
+          [lon - offsetLon, lat + halfWidthLat]
+        ]
+      }
+    },
+    {
+      type: 'Feature',
+      id: `zebra-${ix.id}-e`,
+      properties: { id: `zebra-${ix.id}-e`, name: `${ix.name} East Pedestrian Crossing` },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lon + offsetLon, lat - halfWidthLat],
+          [lon + offsetLon, lat + halfWidthLat]
+        ]
+      }
+    },
+    {
+      type: 'Feature',
+      id: `zebra-${ix.id}-s`,
+      properties: { id: `zebra-${ix.id}-s`, name: `${ix.name} South Pedestrian Crossing` },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lon - offsetLon * 0.5, lat - offsetLat],
+          [lon + offsetLon * 0.5, lat - offsetLat]
+        ]
+      }
+    }
+  ];
 }
 
 function buildJunctionBoxPolygon(lon: number, lat: number, halfMeters = 10.5): number[][] {
@@ -84,28 +184,39 @@ export function extractStudyAreaMapEntities(
 
       if (layer === 'transit_stops' || entityType === 'TransitStop') {
         const stopId = String(props.id || feat.id || `STOP-CUSTOM-${idx + 1}`);
+        const hasApc =
+          typeof props.waitingPassengers === 'number' &&
+          Number.isFinite(props.waitingPassengers) &&
+          typeof props.crowdDensityPaxM2 === 'number' &&
+          Number.isFinite(props.crowdDensityPaxM2);
         transitStops.push({
           stopId,
           studyAreaId: topology?.studyAreaId ?? null,
           stopName: String(props.name || stopId),
           observedAt: new Date().toISOString(),
-          waitingPassengers: 0,
-          alightingEstimate: 0,
-          platformAreaM2: 36,
-          crowdDensityPaxM2: 0,
-          surgeRisk: 'LOW',
-          surgeAlertActive: false,
-          alertCode: null,
+          apcAvailable: hasApc,
+          waitingPassengers: hasApc ? Number(props.waitingPassengers) : null,
+          alightingEstimate:
+            hasApc && typeof props.alightingEstimate === 'number'
+              ? Number(props.alightingEstimate)
+              : null,
+          platformAreaM2: Number(props.platformAreaM2 || 36),
+          crowdDensityPaxM2: hasApc ? Number(props.crowdDensityPaxM2) : null,
+          surgeRisk: hasApc ? String(props.surgeRisk || 'LOW') : 'UNAVAILABLE',
+          surgeAlertActive: hasApc ? Boolean(props.surgeAlertActive) : false,
+          alertCode: props.alertCode ?? null,
           latitude: pt[1],
           longitude: pt[0],
-          routes: [],
+          routes: Array.isArray(props.routes) ? props.routes : [],
           provenance: {
             sourceMode: 'REPLAY',
             sensorType: 'OSM Spatial Anchor',
-            qualityStatus: 'VALID',
+            qualityStatus: hasApc ? 'VALID' : 'APC_UNAVAILABLE',
             unit: 'pax/m2'
           },
-          advisoryNotice: 'Imported geospatial transit stop without live APC passenger feed.'
+          advisoryNotice: hasApc
+            ? 'Imported geospatial transit stop with optical APC reading.'
+            : 'Imported geospatial transit stop; live APC passenger telemetry unavailable.'
         });
       } else if (layer === 'intersections' || layer === '' || entityType === 'Intersection') {
         const ixId = String(props.id || feat.id || `INT-CUSTOM-${idx + 1}`);
@@ -145,10 +256,19 @@ export function extractStudyAreaMapEntities(
           coordinates: pts
         });
       }
-    } else if (gtype === 'Polygon' && Array.isArray(coords)) {
-      coords.forEach((ring: any) => {
-        if (Array.isArray(ring)) ring.forEach(trackCoords);
-      });
+    } else if ((gtype === 'Polygon' || gtype === 'MultiPolygon') && Array.isArray(coords)) {
+      const trackPolygonRings = (rings: any[]) => {
+        rings.forEach((ring: any) => {
+          if (Array.isArray(ring)) ring.forEach(trackCoords);
+        });
+      };
+      if (gtype === 'Polygon') {
+        trackPolygonRings(coords);
+      } else {
+        coords.forEach((poly: any) => {
+          if (Array.isArray(poly)) trackPolygonRings(poly);
+        });
+      }
       if (layer === 'buildings' || entityType === 'BuildingZone') {
         buildingFeatures.push({
           ...feat,
@@ -180,19 +300,28 @@ export function extractStudyAreaMapEntities(
     maxLat = (topology?.centerLatitude ?? 0) + 0.006;
   }
 
+  const signalizedIntersections = intersections.filter((ix) => ix.controlType === 'SIGNALIZED');
   const junctionBoxesGeoJson = {
     type: 'FeatureCollection' as const,
-    features: intersections
-      .filter((ix) => ix.controlType === 'SIGNALIZED')
-      .map((ix) => ({
-        type: 'Feature',
-        id: `box-${ix.id}`,
-        properties: { id: `box-${ix.id}`, name: `${ix.name} Junction Box` },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [buildJunctionBoxPolygon(ix.coordinates[0], ix.coordinates[1])]
-        }
-      }))
+    features: signalizedIntersections.map((ix) => ({
+      type: 'Feature',
+      id: `box-${ix.id}`,
+      properties: { id: `box-${ix.id}`, name: `${ix.name} Junction Box` },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [buildJunctionBoxPolygon(ix.coordinates[0], ix.coordinates[1])]
+      }
+    }))
+  };
+
+  const stoplinesGeoJson = {
+    type: 'FeatureCollection' as const,
+    features: signalizedIntersections.flatMap((ix) => buildStoplineFeatures(ix))
+  };
+
+  const zebraCrossingsGeoJson = {
+    type: 'FeatureCollection' as const,
+    features: signalizedIntersections.flatMap((ix) => buildZebraFeatures(ix))
   };
 
   return {
@@ -204,6 +333,12 @@ export function extractStudyAreaMapEntities(
       features: [...secondaryStreetFeatures, ...buildingFeatures]
     },
     junctionBoxesGeoJson,
+    stoplinesGeoJson,
+    zebraCrossingsGeoJson,
+    bounds: [
+      [minLon, minLat],
+      [maxLon, maxLat]
+    ],
     inverseMaskGeoJson: {
       type: 'FeatureCollection',
       features: [

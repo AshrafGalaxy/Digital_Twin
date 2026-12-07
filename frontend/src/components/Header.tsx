@@ -74,7 +74,6 @@ interface HeaderProps {
   userRole?: MunicipalRole;
   authUser?: AuthUser | null;
   onSignOut?: () => void;
-  onOpenAuthModal?: () => void;
   onOpenAdminConsole?: () => void;
 }
 

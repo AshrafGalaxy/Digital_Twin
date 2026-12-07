@@ -1942,4 +1942,46 @@ export async function sendDispatchHeartbeat(senderId = 'FACILITY-HMI-CONSOLE-01'
   return res.json();
 }
 
+export interface FeatureDriftResponse {
+  overallStatus: string;
+  status?: string;
+  maxPsi: number | null;
+  qualityFlag?: string;
+  driftedFeaturesCount: number;
+  warningFeaturesCount: number;
+  driftedFeatures: string[];
+  warningFeatures: string[];
+  recommendation?: string;
+  perFeatureMetrics: Record<string, any>;
+}
+
+export interface SHMStructureSummary {
+  studyAreaId?: string | null;
+  structureId: string;
+  structureName: string;
+  totalSpans: number;
+  sensorCount: number;
+  latestStatus: string;
+  lastObservedAt?: string | null;
+  peakVibrationMms: number;
+  peakStrainMicrostrain: number;
+  resonantFrequencyHz: number;
+  resonantDriftPct: number;
+}
+
+export async function fetchFeatureDrift(hoursAgo = 6): Promise<FeatureDriftResponse> {
+  const res = await resilientFetch(`${API_BASE}/analytics/drift?hours_ago=${encodeURIComponent(String(hoursAgo))}`);
+  if (!res.ok) throw new Error(`Failed to fetch feature drift diagnostics (${res.status})`);
+  return res.json();
+}
+
+export async function fetchShmStructures(studyAreaId?: string | null): Promise<SHMStructureSummary[]> {
+  const params = new URLSearchParams();
+  if (studyAreaId) params.set('study_area_id', studyAreaId);
+  const qs = params.toString();
+  const res = await resilientFetch(`${API_BASE}/shm/structures${qs ? `?${qs}` : ''}`);
+  if (!res.ok) throw new Error(`Failed to fetch SHM structures (${res.status})`);
+  return res.json();
+}
+
 

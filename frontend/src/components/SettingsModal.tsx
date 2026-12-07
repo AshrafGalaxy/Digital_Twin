@@ -2,9 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   X,
   Settings,
-  Bell,
-  Gauge,
-  Activity,
   Check,
   RotateCcw,
   ShieldCheck,
@@ -19,21 +16,11 @@ interface SettingsModalProps {
 
 export interface PlatformPreferences {
   theme: 'dark' | 'light';
-  telemetryIntervalSeconds: number;
-  enableAlertChimes: boolean;
-  speedUnit: 'kmh' | 'mph';
-  highContrastMap: boolean;
-  strictProvenancePills: boolean;
   showTestFixtures: boolean;
 }
 
-export const DEFAULT_PREFERENCES: PlatformPreferences = {
+const DEFAULT_PREFERENCES: PlatformPreferences = {
   theme: 'dark',
-  telemetryIntervalSeconds: 2,
-  enableAlertChimes: true,
-  speedUnit: 'kmh',
-  highContrastMap: false,
-  strictProvenancePills: true,
   showTestFixtures: false
 };
 
@@ -160,7 +147,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 Platform Preferences &amp; Controls
               </h2>
               <p className="settings-description">
-                Configure workspace theme, telemetry cadence, display units, and test fixture visibility.
+                Configure workspace color theme and automated test fixture visibility.
               </p>
             </div>
           </div>
@@ -220,125 +207,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             </div>
           </div>
 
-          {/* Section 1: Telemetry & Streaming */}
-          <div className="settings-section">
-            <div className="settings-section-header">
-              <Activity size={14} color="var(--color-primary)" />
-              <span>Telemetry Ingestion &amp; Cadence</span>
-            </div>
-            <div className="settings-control-row">
-              <div className="settings-control-info">
-                <label className="settings-control-label">Update Refresh Interval</label>
-                <span className="settings-control-help">
-                  Controls polling fallback and telemetry heartbeat stepping frequency.
-                </span>
-              </div>
-              <div className="settings-segmented-group">
-                {[1, 2, 5].map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    className={`settings-segmented-btn ${preferences.telemetryIntervalSeconds === sec ? 'active' : ''}`}
-                    onClick={() => updateAndPersistImmediate((prev) => ({ ...prev, telemetryIntervalSeconds: sec }))}
-                  >
-                    {sec}s
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Section 2: Display & Metrics */}
-          <div className="settings-section">
-            <div className="settings-section-header">
-              <Gauge size={14} color="var(--color-primary)" />
-              <span>Units &amp; Localization</span>
-            </div>
-            <div className="settings-control-row">
-              <div className="settings-control-info">
-                <label className="settings-control-label">Speed &amp; Velocity Units</label>
-                <span className="settings-control-help">
-                  Primary metric displayed across corridor segments and intersection approaches.
-                </span>
-              </div>
-              <div className="settings-segmented-group">
-                <button
-                  type="button"
-                  className={`settings-segmented-btn ${preferences.speedUnit === 'kmh' ? 'active' : ''}`}
-                  onClick={() => updateAndPersistImmediate((prev) => ({ ...prev, speedUnit: 'kmh' }))}
-                >
-                  km/h (Metric)
-                </button>
-                <button
-                  type="button"
-                  className={`settings-segmented-btn ${preferences.speedUnit === 'mph' ? 'active' : ''}`}
-                  onClick={() => updateAndPersistImmediate((prev) => ({ ...prev, speedUnit: 'mph' }))}
-                >
-                  mph (Imperial)
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 3: Audio & Alerts */}
-          <div className="settings-section">
-            <div className="settings-section-header">
-              <Bell size={14} color="var(--color-warning)" />
-              <span>Advisory &amp; Incident Alerts</span>
-            </div>
-            <div className="settings-control-row">
-              <div className="settings-control-info">
-                <label className="settings-control-label">Audible Advisory Chimes</label>
-                <span className="settings-control-help">
-                  Play subtle alert tones when high-urgency corridor advisories are generated.
-                </span>
-              </div>
-              <button
-                type="button"
-                className={`settings-toggle-switch ${preferences.enableAlertChimes ? 'checked' : ''}`}
-                onClick={() =>
-                  updateAndPersistImmediate((prev) => ({
-                    ...prev,
-                    enableAlertChimes: !prev.enableAlertChimes
-                  }))
-                }
-                role="switch"
-                aria-checked={preferences.enableAlertChimes}
-                aria-label="Toggle audible advisory chimes"
-              >
-                <span className="settings-toggle-knob" />
-              </button>
-            </div>
-          </div>
-
-          {/* Section 4: Provenance, Governance & Data Hygiene */}
+          {/* Section 1: Governance & Data Hygiene */}
           <div className="settings-section">
             <div className="settings-section-header">
               <ShieldCheck size={14} color="var(--color-primary)" />
-              <span>Governance, Provenance &amp; Data Hygiene</span>
-            </div>
-            <div className="settings-control-row">
-              <div className="settings-control-info">
-                <label className="settings-control-label">Strict Provenance Enforcement</label>
-                <span className="settings-control-help">
-                  Display sourceMode badges on every sensor metric and model prediction card.
-                </span>
-              </div>
-              <button
-                type="button"
-                className={`settings-toggle-switch ${preferences.strictProvenancePills ? 'checked' : ''}`}
-                onClick={() =>
-                  updateAndPersistImmediate((prev) => ({
-                    ...prev,
-                    strictProvenancePills: !prev.strictProvenancePills
-                  }))
-                }
-                role="switch"
-                aria-checked={preferences.strictProvenancePills}
-                aria-label="Toggle strict provenance enforcement"
-              >
-                <span className="settings-toggle-knob" />
-              </button>
+              <span>Governance &amp; Data Hygiene</span>
             </div>
             <div className="settings-control-row">
               <div className="settings-control-info">

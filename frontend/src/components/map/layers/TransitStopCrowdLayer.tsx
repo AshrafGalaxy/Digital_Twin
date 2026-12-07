@@ -8,7 +8,7 @@ export const TRANSIT_CROWD_HALO_LAYER_ID = 'transit-stop-crowd-halo';
 export const TRANSIT_CROWD_CORE_LAYER_ID = 'transit-stop-crowd-core';
 
 export interface TransitCrowdVisualSpec {
-  level: 'nominal' | 'elevated' | 'surge';
+  level: 'nominal' | 'elevated' | 'surge' | 'unavailable';
   color: string;
   haloColor: string;
   haloRadiusPx: number;
@@ -17,9 +17,20 @@ export interface TransitCrowdVisualSpec {
 }
 
 export function classifyTransitCrowdVisual(
-  densityPaxM2: number,
-  surgeAlertActive?: boolean
+  densityPaxM2: number | null,
+  surgeAlertActive?: boolean,
+  apcAvailable = true
 ): TransitCrowdVisualSpec {
+  if (!apcAvailable || densityPaxM2 === null || !Number.isFinite(densityPaxM2)) {
+    return {
+      level: 'unavailable',
+      color: '#64748B',
+      haloColor: 'rgba(100, 116, 139, 0.22)',
+      haloRadiusPx: 12,
+      isSurge: false,
+      label: 'APC UNAVAILABLE',
+    };
+  }
   const isSurge = Boolean(surgeAlertActive) || densityPaxM2 > 2.5;
   if (isSurge) {
     return {
@@ -64,7 +75,11 @@ export function buildTransitStopsCrowdGeoJson(
     ) {
       return;
     }
-    const visual = classifyTransitCrowdVisual(stop.crowdDensityPaxM2, stop.surgeAlertActive);
+    const hasApc =
+      stop.apcAvailable !== false &&
+      typeof stop.crowdDensityPaxM2 === 'number' &&
+      Number.isFinite(stop.crowdDensityPaxM2);
+    const visual = classifyTransitCrowdVisual(stop.crowdDensityPaxM2, stop.surgeAlertActive, hasApc);
     features.push({
       type: 'Feature',
       id: `stop-${stop.stopId}`,
@@ -72,7 +87,7 @@ export function buildTransitStopsCrowdGeoJson(
         stopId: stop.stopId,
         stopName: stop.stopName,
         waitingPassengers: stop.waitingPassengers,
-        crowdDensityPaxM2: Number(stop.crowdDensityPaxM2.toFixed(2)),
+        crowdDensityPaxM2: hasApc && stop.crowdDensityPaxM2 !== null ? Number(stop.crowdDensityPaxM2.toFixed(2)) : null,
         expectedDwellSec: stop.expectedDwellSec ?? null,
         color: visual.color,
         haloColor: visual.haloColor,
@@ -97,10 +112,18 @@ export function buildTransitStopsCrowdGeoJson(
  * root `.mapboxgl-marker` classList so markers remain compact and geospatially locked.
  */
 function updateTransitStopMarkerEl(hostEl: HTMLElement, stop: TransitStopStatus): void {
-  const visual = classifyTransitCrowdVisual(stop.crowdDensityPaxM2, stop.surgeAlertActive);
+  const hasApc =
+    stop.apcAvailable !== false &&
+    typeof stop.crowdDensityPaxM2 === 'number' &&
+    Number.isFinite(stop.crowdDensityPaxM2) &&
+    typeof stop.waitingPassengers === 'number' &&
+    Number.isFinite(stop.waitingPassengers);
+  const visual = classifyTransitCrowdVisual(stop.crowdDensityPaxM2, stop.surgeAlertActive, hasApc);
   hostEl.classList.add('transit-crowd-host');
   hostEl.dataset.stopId = stop.stopId;
-  hostEl.title = `${stop.stopName} | ${stop.waitingPassengers} waiting (${stop.crowdDensityPaxM2.toFixed(2)} pax/m2, ${stop.provenance.sourceMode})`;
+  hostEl.title = hasApc
+    ? `${stop.stopName} | ${stop.waitingPassengers} waiting (${stop.crowdDensityPaxM2!.toFixed(2)} pax/m2, ${stop.provenance.sourceMode})`
+    : `${stop.stopName} | APC crowd telemetry unavailable (${stop.provenance.sourceMode})`;
 
   const innerEl = hostEl.querySelector<HTMLElement>('[data-role="tc-root"]');
   if (innerEl) {
@@ -110,11 +133,13 @@ function updateTransitStopMarkerEl(hostEl: HTMLElement, stop: TransitStopStatus)
 
   const countSpan = hostEl.querySelector<HTMLElement>('[data-role="tc-pax"]');
   const statusSpan = hostEl.querySelector<HTMLElement>('[data-role="tc-status"]');
-  if (countSpan) countSpan.textContent = `${stop.waitingPassengers} pax`;
+  if (countSpan) countSpan.textContent = hasApc ? `${stop.waitingPassengers} pax` : 'APC N/A';
   if (statusSpan) {
-    statusSpan.textContent = visual.isSurge
+    statusSpan.textContent = !hasApc
+      ? 'No Feed'
+      : visual.isSurge
       ? 'SURGE'
-      : `${stop.crowdDensityPaxM2.toFixed(1)}/m2`;
+      : `${stop.crowdDensityPaxM2!.toFixed(1)}/m2`;
   }
 }
 

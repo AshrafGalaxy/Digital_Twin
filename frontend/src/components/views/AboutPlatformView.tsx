@@ -131,7 +131,7 @@ const PAGE_WALKTHROUGHS: PageWalkthroughItem[] = [
       {
         part: 'Corridor Mode & Canvas Switcher',
         tag: 'Top Bar',
-        explanation: 'Switches between 2D MapLibre, 3D Cesium globe, and Accessible Tabular View without reloading telemetry state.'
+        explanation: 'Switches between 2D Mapbox canvas, 3D extruded building view, and Accessible Tabular View without reloading telemetry state.'
       },
       {
         part: 'Layers Popover (Basemap & Overlays)',

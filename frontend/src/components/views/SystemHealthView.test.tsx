@@ -12,6 +12,16 @@ vi.mock('../../services/api', () => ({
   fetchQuarantineQueue: vi.fn(),
   fetchTrafficRollups: vi.fn(),
   fetchStreamerStatus: vi.fn(),
+  fetchFeatureDrift: vi.fn().mockResolvedValue({
+    overallStatus: 'STABLE',
+    maxPsi: 0.04,
+    driftedFeaturesCount: 0,
+    warningFeaturesCount: 0,
+    driftedFeatures: [],
+    warningFeatures: [],
+    perFeatureMetrics: {},
+  }),
+  fetchShmStructures: vi.fn().mockResolvedValue([]),
   controlStreamer: vi.fn(),
 }));
 
@@ -40,6 +50,16 @@ const CUSTOM_AREA: StudyAreaTopology = {
 describe('SystemHealthView BUG-86 dynamic metrics, real rollups, and error propagation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.fetchFeatureDrift).mockResolvedValue({
+      overallStatus: 'STABLE',
+      maxPsi: 0.04,
+      driftedFeaturesCount: 0,
+      warningFeaturesCount: 0,
+      driftedFeatures: [],
+      warningFeatures: [],
+      perFeatureMetrics: {},
+    });
+    vi.mocked(api.fetchShmStructures).mockResolvedValue([]);
   });
 
   it('scopes health by activeStudyArea and renders dynamic tables, rollups, and live feed counts', async () => {

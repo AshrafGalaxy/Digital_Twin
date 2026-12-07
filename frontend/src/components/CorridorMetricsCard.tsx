@@ -125,11 +125,19 @@ export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
         <div className="metric-item">
           <span className="metric-label">
             <Layers size={11} style={{ display: 'inline', marginRight: 4, opacity: 0.8 }} />
-            Active Sensors
+            {sourceMode === 'PREDICTED'
+              ? 'Forecast Basis'
+              : sourceMode === 'STALE'
+              ? 'Stale Sensors'
+              : sourceMode === 'INVALID'
+              ? 'Quarantined Nodes'
+              : 'Active Sensors'}
           </span>
           <div>
             <span className="metric-value font-mono">{activeSensors}</span>
-            <span className="metric-unit">nodes</span>
+            <span className="metric-unit">
+              {sourceMode === 'PREDICTED' ? 'model inputs' : sourceMode === 'INVALID' ? 'rejected' : 'nodes'}
+            </span>
           </div>
         </div>
       </div>
@@ -145,7 +153,20 @@ export const CorridorMetricsCard: React.FC<CorridorMetricsCardProps> = ({
         fontSize: '11px',
         color: 'var(--text-muted)'
       }}>
-        <span>Basis: {sourceMode === 'LIVE' ? 'Real-Time Telemetry' : sourceMode === 'SIMULATION' ? 'SUMO Physics' : 'Replay Telemetry'}</span>
+        <span>
+          Basis:{' '}
+          {sourceMode === 'LIVE'
+            ? 'Real-Time Telemetry'
+            : sourceMode === 'SIMULATION'
+            ? 'SUMO Physics'
+            : sourceMode === 'PREDICTED'
+            ? 'ML Statistical Forecast'
+            : sourceMode === 'STALE'
+            ? 'Stale Observation'
+            : sourceMode === 'INVALID'
+            ? 'Invalid / Quarantined'
+            : 'Replay Telemetry'}
+        </span>
         <span style={{ color: '#10B981', fontWeight: 500 }}>Advisory Only</span>
       </div>
     </div>

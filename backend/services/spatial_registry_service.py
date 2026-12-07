@@ -8,8 +8,11 @@ between PostGIS and SUMO, and generates GeoJSON for 2D/3D visualization layers.
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from backend.core.config import settings
 
 from backend.schemas.spatial import (
     SpatialRegistryCatalog,
@@ -70,15 +73,191 @@ class SpatialRegistryService:
             raise RuntimeError("Spatial registry catalog is unavailable")
         return self._catalog
 
-    def get_catalog_dict(self) -> Dict[str, Any]:
-        return self._raw_data or {}
+    def _infer_custom_layer(self, feature: Dict[str, Any]) -> str:
+        props = feature.get("properties") or {}
+        explicit = str(props.get("layer") or "").strip().lower()
+        if explicit:
+            return explicit
+        entity_type = str(props.get("entityType") or props.get("type") or "").strip().lower()
+        gtype = str((feature.get("geometry") or {}).get("type") or "").strip()
+        if entity_type in {"roadsegment", "road"} or gtype in {"LineString", "MultiLineString"}:
+            return "roads"
+        if entity_type in {"intersection", "signalhead", "trafficsignal"} or gtype == "Point":
+            return "signals" if entity_type in {"signalhead", "trafficsignal"} else "intersections"
+        if entity_type in {"buildingzone", "building"} or gtype in {"Polygon", "MultiPolygon"}:
+            return "buildings"
+        return "other"
 
-    def resolve_entity(self, entity_id: str) -> SpatialEntityResolution:
+    def _load_custom_study_area(self, study_area_id: str) -> Dict[str, Any]:
+        """
+        Loads a registered non-pilot study area's metadata and GeoJSON topology from SQLite.
+        Raises LookupError if the study area is missing.
+        """
+        db_path = settings.resolved_sqlite_path
+        if not db_path.exists():
+            raise LookupError(f"Study area '{study_area_id}' not found.")
+
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            sa_row = conn.execute(
+                "SELECT id, name, crs, geom FROM study_areas WHERE id = ? LIMIT 1",
+                (study_area_id,),
+            ).fetchone()
+            if sa_row is None:
+                raise LookupError(f"Study area '{study_area_id}' not found.")
+            topo_row = conn.execute(
+                "SELECT network_geojson, center_latitude, center_longitude, intersections_count, road_segments_count "
+                "FROM study_area_topologies WHERE study_area_id = ? ORDER BY created_at DESC LIMIT 1",
+                (study_area_id,),
+            ).fetchone()
+
+        raw_geojson: Dict[str, Any] = {"type": "FeatureCollection", "features": []}
+        if topo_row is not None and topo_row["network_geojson"]:
+            try:
+                parsed = json.loads(str(topo_row["network_geojson"]))
+                if isinstance(parsed, dict):
+                    raw_geojson = parsed
+            except Exception:
+                pass
+
+        features = list(raw_geojson.get("features") or [])
+        normalized_features: List[Dict[str, Any]] = []
+        lons: List[float] = []
+        lats: List[float] = []
+
+        def _track(c: Any) -> None:
+            if isinstance(c, list) and len(c) >= 2 and isinstance(c[0], (int, float)) and isinstance(c[1], (int, float)):
+                lons.append(float(c[0]))
+                lats.append(float(c[1]))
+            elif isinstance(c, list):
+                for item in c:
+                    _track(item)
+
+        for idx, feat in enumerate(features):
+            if not isinstance(feat, dict):
+                continue
+            fcopy = dict(feat)
+            props = dict(fcopy.get("properties") or {})
+            if not props.get("layer"):
+                props["layer"] = self._infer_custom_layer(fcopy)
+            if not fcopy.get("id"):
+                fcopy["id"] = str(props.get("id") or f"{study_area_id}:feat-{idx + 1}")
+            fcopy["properties"] = props
+            _track((fcopy.get("geometry") or {}).get("coordinates"))
+            normalized_features.append(fcopy)
+
+        if lons and lats:
+            bbox = [min(lons), min(lats), max(lons), max(lats)]
+        elif topo_row is not None and topo_row["center_longitude"] is not None and topo_row["center_latitude"] is not None:
+            clon = float(topo_row["center_longitude"])
+            clat = float(topo_row["center_latitude"])
+            bbox = [clon - 0.01, clat - 0.01, clon + 0.01, clat + 0.01]
+        else:
+            bbox = None
+
+        return {
+            "studyAreaId": str(sa_row["id"]),
+            "name": str(sa_row["name"] or sa_row["id"]),
+            "crs": str(sa_row["crs"] or "EPSG:4326"),
+            "bbox": bbox,
+            "features": normalized_features,
+        }
+
+    def _is_custom_study_area(self, study_area_id: Optional[str]) -> bool:
+        if not study_area_id:
+            return False
+        return study_area_id.strip() != self.catalog.studyAreaId
+
+    def get_catalog_dict(self, study_area_id: Optional[str] = None) -> Dict[str, Any]:
+        if study_area_id is None or not self._is_custom_study_area(study_area_id):
+            return self._raw_data or {}
+
+        custom = self._load_custom_study_area(study_area_id.strip())
+        features = custom["features"]
+        roads = [f for f in features if self._infer_custom_layer(f) == "roads"]
+        intersections = [f for f in features if self._infer_custom_layer(f) in {"intersections", "signals"}]
+        buildings = [f for f in features if self._infer_custom_layer(f) == "buildings"]
+        return {
+            "registryVersion": "1.0.0-custom",
+            "studyAreaId": custom["studyAreaId"],
+            "name": custom["name"],
+            "crs": custom["crs"],
+            "bbox": custom["bbox"],
+            "roadSegmentMappings": [
+                {
+                    "segmentId": f.get("id"),
+                    "name": (f.get("properties") or {}).get("name") or f.get("id"),
+                    "coordinates": (f.get("geometry") or {}).get("coordinates") or [],
+                }
+                for f in roads
+            ],
+            "intersectionMappings": [
+                {
+                    "intersectionId": f.get("id"),
+                    "name": (f.get("properties") or {}).get("name") or f.get("id"),
+                    "coordinates": (f.get("geometry") or {}).get("coordinates") or [],
+                }
+                for f in intersections
+            ],
+            "buildingZoneMappings": [
+                {
+                    "buildingId": f.get("id"),
+                    "name": (f.get("properties") or {}).get("name") or f.get("id"),
+                }
+                for f in buildings
+            ],
+        }
+
+    def resolve_entity(
+        self, entity_id: str, study_area_id: Optional[str] = None
+    ) -> SpatialEntityResolution:
         """
         Resolves an entity identifier to its PostGIS coordinates, SUMO equivalent ID,
-        and spatial attributes. Handles both URN and short-form IDs.
+        and spatial attributes. Handles both URN and short-form IDs, scoped to study_area_id.
         """
         norm_id = entity_id.strip()
+        if study_area_id is not None and self._is_custom_study_area(study_area_id):
+            custom = self._load_custom_study_area(study_area_id.strip())
+            for feat in custom["features"]:
+                props = feat.get("properties") or {}
+                candidates = {
+                    str(feat.get("id") or ""),
+                    str(props.get("id") or ""),
+                    str(props.get("sumoEdgeId") or ""),
+                    str(props.get("sumoJunctionId") or ""),
+                    str(props.get("name") or ""),
+                }
+                if norm_id in candidates:
+                    layer = self._infer_custom_layer(feat)
+                    etype = (
+                        "RoadSegment"
+                        if layer == "roads"
+                        else "Intersection"
+                        if layer == "intersections"
+                        else "SignalHead"
+                        if layer == "signals"
+                        else "BuildingZone"
+                        if layer == "buildings"
+                        else str(props.get("entityType") or "SpatialAsset")
+                    )
+                    coords = (feat.get("geometry") or {}).get("coordinates")
+                    return SpatialEntityResolution(
+                        entityId=str(feat.get("id") or norm_id),
+                        entityType=etype,
+                        spatialFound=True,
+                        sumoEquivalentId=props.get("sumoEdgeId") or props.get("sumoJunctionId"),
+                        coordinates=coords if isinstance(coords, list) and coords and isinstance(coords[0], (int, float, list)) else None,
+                        properties={**props, "studyAreaId": custom["studyAreaId"]},
+                    )
+            return SpatialEntityResolution(
+                entityId=entity_id,
+                entityType="Unknown",
+                spatialFound=False,
+                sumoEquivalentId=None,
+                coordinates=None,
+                properties={"studyAreaId": custom["studyAreaId"]},
+            )
+
         cat = self.catalog
 
         # Check Road Segments
@@ -185,12 +364,25 @@ class SpatialRegistryService:
             properties={},
         )
 
-    def get_corridor_3d_geojson(self) -> Dict[str, Any]:
+    def get_corridor_3d_geojson(self, study_area_id: Optional[str] = None) -> Dict[str, Any]:
         """
-        Produces a consolidated 3D GeoJSON FeatureCollection optimized for CesiumJS ingestion.
-        Includes extruded building geometries, road segments with lane properties,
-        stop-line 3D signal points with azimuth, and sensor markers.
+        Produces a consolidated 3D GeoJSON FeatureCollection optimized for 2D/3D canvas ingestion.
+        Supports registered custom study areas as well as the default reference corridor.
         """
+        if study_area_id is not None and self._is_custom_study_area(study_area_id):
+            custom = self._load_custom_study_area(study_area_id.strip())
+            return {
+                "type": "FeatureCollection",
+                "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
+                "metadata": {
+                    "registryVersion": "1.0.0-custom",
+                    "totalFeatures": len(custom["features"]),
+                    "studyArea": custom["studyAreaId"],
+                    "name": custom["name"],
+                },
+                "features": custom["features"],
+            }
+
         features: List[Dict[str, Any]] = []
         cat = self.catalog
 
@@ -375,13 +567,13 @@ class SpatialRegistryService:
             "features": features,
         }
 
-    def get_layer_geojson(self, layer: str) -> Dict[str, Any]:
-        """Filters the 3D GeoJSON package by specific layer."""
-        full_collection = self.get_corridor_3d_geojson()
+    def get_layer_geojson(self, layer: str, study_area_id: Optional[str] = None) -> Dict[str, Any]:
+        """Filters the 3D GeoJSON package by specific layer and optional study area."""
+        full_collection = self.get_corridor_3d_geojson(study_area_id=study_area_id)
         target_layer = layer.lower().strip()
         filtered = [
             f for f in full_collection["features"]
-            if f["properties"].get("layer", "").lower() == target_layer
+            if (f.get("properties") or {}).get("layer", "").lower() == target_layer
         ]
         return {
             "type": "FeatureCollection",
@@ -389,6 +581,7 @@ class SpatialRegistryService:
             "metadata": {
                 "layer": target_layer,
                 "count": len(filtered),
+                "studyArea": (full_collection.get("metadata") or {}).get("studyArea"),
             },
             "features": filtered,
         }

@@ -37,6 +37,7 @@ class ResonantFreqReading(BaseModel):
 
 class SHMTelemetryPayload(BaseModel):
     structureId: str = Field(..., min_length=3, description="Canonical infrastructure structure URN/ID")
+    studyAreaId: Optional[str] = Field(default=None, description="Optional parent study area URN/ID")
     structureName: Optional[str] = Field(default=None, description="Human readable name of flyover/bridge")
     spanId: str = Field(..., min_length=2, description="Specific bridge span or pier identifier")
     sensorId: Optional[str] = Field(default="SENSOR-SHM-01", description="Sensor station or gauge cluster ID")
@@ -72,6 +73,7 @@ class SHMTelemetryPayload(BaseModel):
 
 class SHMTelemetryRecord(BaseModel):
     id: Optional[int] = None
+    studyAreaId: Optional[str] = None
     structureId: str
     structureName: Optional[str] = None
     spanId: str
@@ -91,6 +93,7 @@ class SHMTelemetryRecord(BaseModel):
 
 
 class SHMStructureSummary(BaseModel):
+    studyAreaId: Optional[str] = None
     structureId: str
     structureName: str
     totalSpans: int

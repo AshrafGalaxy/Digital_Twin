@@ -9,7 +9,6 @@ WEBGL_HELPER_PATH = ROOT / "frontend" / "src" / "utils" / "webglRecovery.ts"
 WEBGL_OVERLAY_PATH = ROOT / "frontend" / "src" / "components" / "common" / "WebGLRecoveryOverlay.tsx"
 ERROR_BOUNDARY_PATH = ROOT / "frontend" / "src" / "components" / "common" / "ErrorBoundary.tsx"
 MAP_VIEW_PATH = ROOT / "frontend" / "src" / "components" / "MapOperationsView.tsx"
-CESIUM_VIEW_PATH = ROOT / "frontend" / "src" / "components" / "CesiumCorridorViewer.tsx"
 
 EMOJI_PATTERN = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]")
 
@@ -64,30 +63,6 @@ def test_map_operations_view_webgl_recovery_wiring() -> None:
     assert "window.location.reload" not in src
 
 
-def test_cesium_corridor_viewer_webgl_recovery_wiring() -> None:
-    """3D Cesium viewer must detect context/render failure and rebuild viewer + layers."""
-    src = _read(CESIUM_VIEW_PATH)
-
-    assert "attachWebGLContextListeners" in src
-    assert "WebGLRecoveryOverlay" in src
-    assert "webglContextLost" in src
-    assert "viewerRebuildNonce" in src
-    assert "savedCameraRef" in src
-    assert "scene.renderError.addEventListener" in src
-    assert "detachWebGLListeners()" in src
-    assert "removeRenderErrorListener()" in src
-    assert "vehiclesCollectionRef.current = null;" in src
-    assert "signalsCollectionRef.current = null;" in src
-    assert "[viewerRebuildNonce]" in src
-    assert "[currentTheme, viewerRebuildNonce]" in src
-    assert "[effectiveBasemap, viewerRebuildNonce]" in src
-    assert "[corridorGeoJson, currentTheme, viewerRebuildNonce]" in src
-    assert "[liveStates, roadSegments, viewerRebuildNonce]" in src
-    assert "handleManualViewerRebuild" in src
-    assert "<WebGLRecoveryOverlay" in src
-    assert "window.location.reload" not in src
-
-
 def test_error_boundary_preserves_render_exception_isolation() -> None:
     """ErrorBoundary must remain wired for normal React render exceptions with clean remount."""
     src = _read(ERROR_BOUNDARY_PATH)
@@ -108,7 +83,6 @@ def test_modified_webgl_recovery_files_zero_forbidden_characters() -> None:
         WEBGL_OVERLAY_PATH,
         ERROR_BOUNDARY_PATH,
         MAP_VIEW_PATH,
-        CESIUM_VIEW_PATH,
         Path(__file__),
     ):
         text = _read(path)

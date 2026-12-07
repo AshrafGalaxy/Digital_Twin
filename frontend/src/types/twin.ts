@@ -523,10 +523,11 @@ export interface TransitStopStatus {
   junctionId?: string | null;
   stopName: string;
   observedAt: string;
-  waitingPassengers: number;
-  alightingEstimate: number;
+  apcAvailable?: boolean;
+  waitingPassengers: number | null;
+  alightingEstimate: number | null;
   platformAreaM2: number;
-  crowdDensityPaxM2: number;
+  crowdDensityPaxM2: number | null;
   surgeRisk: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL' | string;
   surgeAlertActive: boolean;
   alertCode?: string | null;

@@ -18,6 +18,7 @@ import {
   MapOperationsView,
   filterVerifiedBuildingFeatures,
 } from '../../MapOperationsView';
+import { extractStudyAreaMapEntities } from '../../../utils/studyAreaGeoJson';
 
 vi.mock('mapbox-gl', () => {
   class MockMap {
@@ -328,6 +329,14 @@ describe('MapOperationsView Layer Toggles', () => {
         },
       },
       {
+        id: 'BLD-CUSTOM-MULTIPOLYGON',
+        properties: { layer: 'buildings', name: 'Multi-wing Complex' },
+        geometry: {
+          type: 'MultiPolygon',
+          coordinates: [[[[0, 0], [1, 0], [1, 1], [0.6, 1.1], [0, 1], [0, 0]]]],
+        },
+      },
+      {
         id: 'BLD-SYNTHETIC-BBOX',
         properties: { layer: 'buildings', name: 'b1' },
         geometry: {
@@ -339,5 +348,74 @@ describe('MapOperationsView Layer Toggles', () => {
 
     expect(filtered).toHaveLength(1);
     expect(filtered[0].id).toBe('BLD-REAL-OSM');
+
+    const customMulti = filterVerifiedBuildingFeatures(
+      [
+        {
+          id: 'BLD-CUSTOM-MULTIPOLYGON',
+          properties: { layer: 'buildings', name: 'Multi-wing Complex' },
+          geometry: {
+            type: 'MultiPolygon',
+            coordinates: [[[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]],
+          },
+        },
+      ],
+      true
+    );
+    expect(customMulti).toHaveLength(1);
+  });
+
+  it('extracts MultiPolygon buildings, parameterized stoplines/zebras, and avoids fake 0 APC counts', () => {
+    const assets = extractStudyAreaMapEntities({
+      topologyId: 'topo-1',
+      studyAreaId: 'urn:ngsi-ld:StudyArea:TEST:CITY',
+      version: '1.0',
+      intersectionsCount: 1,
+      roadSegmentsCount: 1,
+      isVerified: true,
+      canPromoteToAdvisory: true,
+      centerLatitude: 19.07,
+      centerLongitude: 72.82,
+      timezone: 'UTC',
+      status: 'ACTIVE',
+      verificationLayers: {},
+      calibrationParams: {},
+      createdAt: '2026-12-07T00:00:00Z',
+      networkGeojson: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            id: 'INT-CITY-1',
+            properties: { layer: 'intersections', controlType: 'SIGNALIZED', name: 'Center Signal' },
+            geometry: { type: 'Point', coordinates: [72.82, 19.07] },
+          },
+          {
+            type: 'Feature',
+            id: 'STOP-CITY-1',
+            properties: { layer: 'transit_stops', name: 'Central Bus Bay' },
+            geometry: { type: 'Point', coordinates: [72.821, 19.071] },
+          },
+          {
+            type: 'Feature',
+            id: 'BLD-MP-1',
+            properties: { layer: 'buildings', name: 'Civic Center' },
+            geometry: {
+              type: 'MultiPolygon',
+              coordinates: [[[[72.822, 19.072], [72.823, 19.072], [72.823, 19.073], [72.822, 19.073], [72.822, 19.072]]]],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(assets.corridorGeoJson.features).toHaveLength(1);
+    expect(assets.corridorGeoJson.features[0].geometry.type).toBe('MultiPolygon');
+    expect(assets.stoplinesGeoJson.features.length).toBeGreaterThanOrEqual(3);
+    expect(assets.zebraCrossingsGeoJson.features.length).toBeGreaterThanOrEqual(3);
+    expect(assets.transitStops).toHaveLength(1);
+    expect(assets.transitStops[0].apcAvailable).toBe(false);
+    expect(assets.transitStops[0].waitingPassengers).toBeNull();
+    expect(assets.transitStops[0].crowdDensityPaxM2).toBeNull();
   });
 });

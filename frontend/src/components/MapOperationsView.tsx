@@ -5,7 +5,7 @@ import type {
   MapLayerMouseEvent as MapboxMapLayerMouseEvent,
   Marker as MapboxMarker
 } from 'mapbox-gl';
-import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw, Radio, Layers, Bus, ChevronDown } from 'lucide-react';
+import { Map, Globe, TableProperties, Satellite, Compass, Zap, RotateCcw, Radio, Layers, Bus, ChevronDown, AlertTriangle } from 'lucide-react';
 
 type MapboxModule = typeof import('mapbox-gl')['default'];
 import {
@@ -37,7 +37,13 @@ export function filterVerifiedBuildingFeatures(
     if (f?.id?.includes('BLD-METRO-') || f?.properties?.category === 'TRANSIT_INFRASTRUCTURE') {
       return false;
     }
-    const ring = f?.geometry?.type === 'Polygon' ? f?.geometry?.coordinates?.[0] : null;
+    const geomType = f?.geometry?.type;
+    const ring =
+      geomType === 'Polygon'
+        ? f?.geometry?.coordinates?.[0]
+        : geomType === 'MultiPolygon'
+        ? f?.geometry?.coordinates?.[0]?.[0]
+        : null;
     if (!Array.isArray(ring)) return false;
     // Allow valid closed OSM polygons (4+ vertices) for custom imported study areas;
     // preserve strict (> 6 vertices) filter on Reference Pilot to drop coarse synthetic boxes.
@@ -375,6 +381,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [styleRevision, setStyleRevision] = useState<number>(0);
   const [mapLoaded, setMapLoaded] = useState<boolean>(false);
+  const [mapboxFallbackReason, setMapboxFallbackReason] = useState<string | null>(null);
   const [webglContextLost, setWebglContextLost] = useState<boolean>(false);
   const [mapRebuildNonce, setMapRebuildNonce] = useState<number>(0);
   const wasCustomPreviewRef = useRef<boolean>(false);
@@ -468,12 +475,24 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         const token = (import.meta as any).env?.VITE_MAPBOX_TOKEN || '';
         mapboxgl.accessToken = token;
 
-        const initialStyle =
-          basemapMode === 'satellite'
-            ? MAPBOX_STYLES.satellite
-            : currentTheme === 'dark'
-            ? MAPBOX_STYLES.dark
-            : MAPBOX_STYLES.streets;
+        const openFallbackStyle =
+          currentTheme === 'light'
+            ? 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
+            : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+
+        if (!token) {
+          setMapboxFallbackReason('Mapbox token not configured; rendering with open fallback vector basemap.');
+        } else {
+          setMapboxFallbackReason(null);
+        }
+
+        const initialStyle = !token
+          ? openFallbackStyle
+          : basemapMode === 'satellite'
+          ? MAPBOX_STYLES.satellite
+          : currentTheme === 'dark'
+          ? MAPBOX_STYLES.dark
+          : MAPBOX_STYLES.streets;
         const savedCam = savedCameraRef.current;
         const hasExternalFocus = Boolean(activeStudyArea || focusCenter);
         const derivedBounds = hasExternalFocus ? computeGeoJsonBounds(studyAreaGeoJson) : null;
@@ -511,14 +530,14 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         });
 
         newMap.on('error', (e) => {
-          // Graceful fallback if token is invalid or network issues occur
-          if (e?.error && (e.error as any).status === 401) {
-            console.warn('Mapbox authorization failed, falling back to open vector style:', e.error);
-            newMap.setStyle(
-              currentTheme === 'light'
-                ? 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
-                : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+          // Graceful fallback if token is invalid or tile/style load fails
+          const errStatus = (e?.error as any)?.status;
+          if (e?.error && (errStatus === 401 || errStatus === 403 || !token)) {
+            console.warn('Mapbox authorization/load failed, falling back to open vector style:', e.error);
+            setMapboxFallbackReason(
+              'Mapbox basemap authorization/load failed; switched to open fallback vector style.'
             );
+            newMap.setStyle(openFallbackStyle);
           }
         });
 
@@ -1203,11 +1222,15 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         (currentMap.getSource('road-segments') as MapboxGeoJSONSource).setData(segmentsGeoJson as any);
       }
 
-      // 3. Add Intersection Approach Stoplines (Navigation Grade)
+      // 3. Add Intersection Approach Stoplines (Parameterized per Study Area)
+      const activeStoplinesData = isCustomPreview
+        ? customAssets.stoplinesGeoJson
+        : STOPLINES_GEOJSON;
+
       if (!currentMap.getSource('intersection-stoplines')) {
         currentMap.addSource('intersection-stoplines', {
           type: 'geojson',
-          data: STOPLINES_GEOJSON as any
+          data: activeStoplinesData as any
         });
 
         currentMap.addLayer({
@@ -1243,6 +1266,10 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
             'line-opacity': 0.95
           }
         });
+      } else {
+        (currentMap.getSource('intersection-stoplines') as MapboxGeoJSONSource).setData(
+          activeStoplinesData as any
+        );
       }
 
       // 3B. Add Yellow Box Junctions and Zebra Crossings (IRC:35 Navigation Grade)
@@ -1280,10 +1307,14 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         (currentMap.getSource('junction-boxes') as MapboxGeoJSONSource).setData(activeJunctionBoxesData as any);
       }
 
+      const activeZebraData = isCustomPreview
+        ? customAssets.zebraCrossingsGeoJson
+        : ZEBRA_CROSSINGS_GEOJSON;
+
       if (!currentMap.getSource('zebra-crossings')) {
         currentMap.addSource('zebra-crossings', {
           type: 'geojson',
-          data: ZEBRA_CROSSINGS_GEOJSON as any
+          data: activeZebraData as any
         });
 
         currentMap.addLayer({
@@ -1302,6 +1333,10 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
             'line-opacity': 0.95
           }
         });
+      } else {
+        (currentMap.getSource('zebra-crossings') as MapboxGeoJSONSource).setData(
+          activeZebraData as any
+        );
       }
 
       // 4. Add Verified 2D & 3D Building Layers (Real OSM Footprints Only)
@@ -1461,18 +1496,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         }
       }
 
-      // Toggle only surveyed Reference Pilot crosswalk/stopline coordinates when previewing an external city,
-      // while keeping full multi-layer corridor roads, side-streets, junction boxes, and 2D/3D buildings active!
-      const refOnlyLayerIds = [
-        'intersection-stoplines-casing',
-        'intersection-stoplines-bar',
-        'zebra-crossings-stripes'
-      ];
-      refOnlyLayerIds.forEach((layerId) => {
-        if (currentMap.getLayer(layerId)) {
-          currentMap.setLayoutProperty(layerId, 'visibility', isCustomPreview ? 'none' : 'visible');
-        }
-      });
+      // Keep all parameterized corridor roads, side-streets, stoplines, junction boxes, zebra crossings, and buildings active
       const sharedCorridorLayerIds = [
         'secondary-streets-layer',
         'road-segments-asphalt',
@@ -1481,6 +1505,9 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
         'road-segments-divider-left',
         'road-segments-divider-right',
         'road-segments-flow-arrows',
+        'intersection-stoplines-casing',
+        'intersection-stoplines-bar',
+        'zebra-crossings-stripes',
         'junction-boxes-fill',
         'junction-boxes-outline'
       ];
@@ -1614,6 +1641,7 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
     if (!currentMap || !mapLoaded) return;
 
     const hasExternalFocus = Boolean(activeStudyArea || focusCenter);
+    const bounds = hasExternalFocus ? computeGeoJsonBounds(studyAreaGeoJson) : null;
     if (typeof currentMap.setMaxBounds === 'function') {
       currentMap.setMaxBounds(
         (hasExternalFocus
@@ -1630,7 +1658,6 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
 
     if (hasExternalFocus) {
       wasCustomPreviewRef.current = true;
-      const bounds = computeGeoJsonBounds(studyAreaGeoJson);
       if (bounds && typeof currentMap.fitBounds === 'function') {
         currentMap.fitBounds(bounds, { padding: 80, maxZoom: 15.5, pitch: 20, duration: 900 });
       } else if (focusCenter && typeof currentMap.flyTo === 'function') {
@@ -1723,6 +1750,35 @@ export const MapOperationsView: React.FC<MapOperationsViewProps> = ({
           <Map size={22} />
           <span className="map-canvas-placeholder-title">Corridor Digital Twin Canvas</span>
           <span className="map-canvas-placeholder-sub">Initializing vector telemetry layers...</span>
+        </div>
+      )}
+
+      {mapboxFallbackReason && !isTableView && !webglContextLost && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'absolute',
+            top: activeStudyArea ? '52px' : '12px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 25,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '6px 12px',
+            borderRadius: '9999px',
+            backgroundColor: 'rgba(15, 23, 42, 0.88)',
+            border: '1px solid rgba(245, 158, 11, 0.45)',
+            color: '#FCD34D',
+            fontSize: '11.5px',
+            fontWeight: 500,
+            boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+            maxWidth: '90vw'
+          }}
+        >
+          <AlertTriangle size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+          <span>{mapboxFallbackReason}</span>
         </div>
       )}
 

@@ -245,3 +245,75 @@ async def test_database_spatial_tables_persistence():
         # Sensors
         res_sns = await session.execute(text("SELECT COUNT(*) FROM spatial_sensor_map"))
         assert (res_sns.scalar() or 0) >= 5
+
+
+@pytest.mark.asyncio
+async def test_spatial_endpoints_scope_by_custom_study_area_id():
+    """Verify BUG-87: spatial endpoints serve custom study area GeoJSON and return 404 when unknown."""
+    import json
+    import uuid
+
+    sa_id = f"urn:ngsi-ld:StudyArea:TEST:{uuid.uuid4().hex[:8]}"
+    topo_id = f"topo-{uuid.uuid4().hex[:8]}"
+    geojson = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": f"{sa_id}:SEG-01",
+                "properties": {"layer": "roads", "entityType": "RoadSegment", "name": "Custom Main St", "lanes": 2, "speedLimitKmh": 45},
+                "geometry": {"type": "LineString", "coordinates": [[72.82, 19.07], [72.83, 19.07]]},
+            },
+            {
+                "type": "Feature",
+                "id": f"{sa_id}:BLD-01",
+                "properties": {"layer": "buildings", "entityType": "BuildingZone", "name": "Custom Hall", "heightMeters": 22},
+                "geometry": {
+                    "type": "MultiPolygon",
+                    "coordinates": [[[[72.821, 19.071], [72.822, 19.071], [72.822, 19.072], [72.821, 19.072], [72.821, 19.071]]]],
+                },
+            },
+        ],
+    }
+
+    async with persistence_manager.session_factory() as session:
+        await session.execute(
+            text(
+                "INSERT INTO study_areas (id, name, city, state, country, boundary_version, crs) "
+                "VALUES (:id, :name, 'TestCity', 'TestState', 'IN', '1.0', 'EPSG:4326')"
+            ),
+            {"id": sa_id, "name": "Test Custom Corridor"},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO study_area_topologies "
+                "(id, study_area_id, version, network_geojson, intersections_count, road_segments_count, "
+                "is_verified, center_latitude, center_longitude, timezone, status) "
+                "VALUES (:id, :sa_id, '1.0', :geo, 0, 1, 1, 19.07, 72.825, 'UTC', 'ACTIVE')"
+            ),
+            {"id": topo_id, "sa_id": sa_id, "geo": json.dumps(geojson)},
+        )
+        await session.commit()
+
+    try:
+        corridor_resp = client.get(f"/api/v1/spatial/corridor-3d?study_area_id={sa_id}")
+        assert corridor_resp.status_code == 200
+        body = corridor_resp.json()
+        assert body["metadata"]["studyArea"] == sa_id
+        assert len(body["features"]) == 2
+
+        bld_resp = client.get(f"/api/v1/spatial/buildings?study_area_id={sa_id}")
+        assert bld_resp.status_code == 200
+        assert bld_resp.json()["totalBuildings"] == 1
+
+        res_entity = client.get(f"/api/v1/spatial/resolve/{sa_id}:SEG-01?study_area_id={sa_id}")
+        assert res_entity.status_code == 200
+        assert res_entity.json()["entityType"] == "RoadSegment"
+
+        missing_resp = client.get("/api/v1/spatial/corridor-3d?study_area_id=urn:ngsi-ld:StudyArea:MISSING:999")
+        assert missing_resp.status_code == 404
+    finally:
+        async with persistence_manager.session_factory() as session:
+            await session.execute(text("DELETE FROM study_area_topologies WHERE study_area_id = :sa_id"), {"sa_id": sa_id})
+            await session.execute(text("DELETE FROM study_areas WHERE id = :sa_id"), {"sa_id": sa_id})
+            await session.commit()
