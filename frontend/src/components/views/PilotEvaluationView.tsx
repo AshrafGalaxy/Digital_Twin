@@ -28,60 +28,113 @@ import {
 } from '../../services/api';
 import { StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { ContextualLoadingBanner, LoadingStageStatus } from '../common/ContextualLoadingBanner';
+import { useNotify } from '../common/NotificationContext';
 
 export interface PilotEvaluationViewProps {
   activeStudyArea?: StudyAreaTopology | null;
 }
 
 export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ activeStudyArea }) => {
+  const notify = useNotify();
   const activeStudyAreaId = activeStudyArea?.studyAreaId;
   const [benchmarks, setBenchmarks] = useState<any | null>(null);
   const [report, setReport] = useState<any | null>(null);
   const [markdownText, setMarkdownText] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [benchStage, setBenchStage] = useState<LoadingStageStatus>('loading');
+  const [summaryStage, setSummaryStage] = useState<LoadingStageStatus>('loading');
+  const [markdownStage, setMarkdownStage] = useState<LoadingStageStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'benchmarks' | 'briefing' | 'provenance'>('benchmarks');
   const [briefingMode, setBriefingMode] = useState<'formatted' | 'raw'>('formatted');
   const [copied, setCopied] = useState<boolean>(false);
+  const isLoading = benchStage === 'loading' || summaryStage === 'loading' || markdownStage === 'loading';
 
   const handleCopyMarkdown = async () => {
     if (!markdownText) return;
     try {
       await navigator.clipboard.writeText(markdownText);
       setCopied(true);
+      notify.success('Briefing Copied', 'Executive Markdown briefing copied to clipboard.');
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
       console.error('Failed to copy markdown', err);
+      notify.error('Clipboard Copy Failed', 'Unable to copy executive briefing to clipboard.');
     }
   };
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async (fromManualRefresh: boolean = false) => {
+    setBenchStage('loading');
+    setSummaryStage('loading');
+    setMarkdownStage('loading');
     setError(null);
     setExportError(null);
-    try {
-      const [benchData, reportData, mdData] = await Promise.all([
-        fetchEvaluationBenchmarks(activeStudyAreaId),
-        fetchExecutiveSummary(activeStudyAreaId),
-        fetchExecutiveSummaryMarkdown(activeStudyAreaId)
-      ]);
-      setBenchmarks(benchData);
-      setReport(reportData);
-      setMarkdownText(mdData || '');
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load evaluation briefing data');
-      setReport(null);
-      setBenchmarks(null);
-      setMarkdownText('');
-    } finally {
-      setIsLoading(false);
+
+    if (fromManualRefresh) {
+      notify.loading(
+        'Refreshing Evaluation Benchmarks',
+        'Scoring ML holdout splits, persisted telemetry windows, and executive briefing...',
+        { id: 'eval-refresh' }
+      );
     }
-  }, [activeStudyAreaId]);
+
+    const errors: string[] = [];
+
+    const benchPromise = fetchEvaluationBenchmarks(activeStudyAreaId)
+      .then((benchData) => {
+        setBenchmarks(benchData);
+        setBenchStage('done');
+      })
+      .catch((err: any) => {
+        setBenchmarks(null);
+        setBenchStage('error');
+        errors.push(err?.message || 'Failed to load evaluation benchmarks');
+      });
+
+    const summaryPromise = fetchExecutiveSummary(activeStudyAreaId)
+      .then((reportData) => {
+        setReport(reportData);
+        setSummaryStage('done');
+      })
+      .catch((err: any) => {
+        setReport(null);
+        setSummaryStage('error');
+        errors.push(err?.message || 'Failed to load executive summary');
+      });
+
+    const markdownPromise = fetchExecutiveSummaryMarkdown(activeStudyAreaId)
+      .then((mdData) => {
+        setMarkdownText(mdData || '');
+        setMarkdownStage('done');
+      })
+      .catch((err: any) => {
+        setMarkdownText('');
+        setMarkdownStage('error');
+        errors.push(err?.message || 'Failed to load executive markdown');
+      });
+
+    await Promise.all([benchPromise, summaryPromise, markdownPromise]);
+
+    if (errors.length > 0) {
+      const msg = errors[0];
+      setError(msg);
+      if (fromManualRefresh) {
+        notify.error('Evaluation Refresh Failed', msg, {
+          id: 'eval-refresh',
+          action: { label: 'Retry', onClick: () => void loadData(true) },
+        });
+      }
+    } else if (fromManualRefresh) {
+      notify.success('Evaluation Benchmarks Ready', 'Updated holdout MAE metrics, conformal intervals, and executive briefing.', {
+        id: 'eval-refresh',
+      });
+    }
+  }, [activeStudyAreaId, notify]);
 
   useEffect(() => {
-    loadData();
+    void loadData(false);
   }, [loadData]);
 
   const handleDownloadMarkdown = () => {
@@ -97,9 +150,12 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      notify.success('Executive Briefing Exported', 'Downloaded Markdown briefing (.md).');
     } catch (err: any) {
       console.error('Failed to download markdown briefing', err);
-      setExportError(err?.message || 'Failed to download executive briefing markdown file.');
+      const msg = err?.message || 'Failed to download executive briefing markdown file.';
+      setExportError(msg);
+      notify.error('Export Failed', msg);
     }
   };
 
@@ -107,6 +163,9 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
     try {
       setIsExporting(true);
       setExportError(null);
+      notify.loading('Preparing Corridor Export Bundle', 'Packaging evaluation metrics, GeoJSON topology, and audit logs...', {
+        id: 'eval-bundle-export',
+      });
       const bundle = await fetchCorridorBundle(activeStudyAreaId);
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -117,9 +176,17 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      notify.success('Corridor Bundle Downloaded', 'Saved reproducible evaluation archive (.json).', {
+        id: 'eval-bundle-export',
+      });
     } catch (err: any) {
       console.error('Failed to export corridor bundle', err);
-      setExportError(err?.message || 'Export failed: Unable to fetch corridor evaluation bundle.');
+      const msg = err?.message || 'Export failed: Unable to fetch corridor evaluation bundle.';
+      setExportError(msg);
+      notify.error('Bundle Export Failed', msg, {
+        id: 'eval-bundle-export',
+        action: { label: 'Retry', onClick: () => void handleDownloadBundle() },
+      });
     } finally {
       setIsExporting(false);
     }
@@ -225,10 +292,10 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={loadData}
+                onClick={() => void loadData(true)}
                 style={{ height: '28px', padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <RefreshCw size={12} className={isLoading ? 'btn-spinner' : ''} />
+                <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
                 <span>Retry</span>
               </button>
               <button
@@ -267,6 +334,19 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
         </div>
       )}
 
+      {/* Contextual Staged Progress Banner (ENH-30) */}
+      {isLoading && (
+        <ContextualLoadingBanner
+          title="Computing Model Evaluation & Corridor Report"
+          description="Scoring chronological 80/10/10 XGBoost holdout splits, scanning persisted DB telemetry windows, and assembling executive briefing artifacts."
+          stages={[
+            { id: 'benchmarks', label: 'ML Holdout & DB Windows', status: benchStage },
+            { id: 'summary', label: 'Executive Summary Audit', status: summaryStage },
+            { id: 'markdown', label: 'Markdown Briefing', status: markdownStage },
+          ]}
+        />
+      )}
+
       {/* Dynamic Top KPI Cards */}
       <div className="eval-kpi-grid">
         {horizonEntries.length > 0 ? (
@@ -290,16 +370,27 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
               </div>
             </div>
           ))
+        ) : benchStage === 'loading' ? (
+          <div className="analytics-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                Trained Speed Horizons
+              </span>
+              <span className="eval-untrained-tag">SCORING</span>
+            </div>
+            <div className="dt-skeleton-value" />
+            <div className="dt-skeleton-line" />
+          </div>
         ) : (
           <div className="analytics-card" style={{ padding: '14px 16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
               <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
                 Trained Speed Horizons
               </span>
-              <span className="eval-untrained-tag">{isLoading ? 'LOADING' : 'UNAVAILABLE'}</span>
+              <span className="eval-untrained-tag">UNAVAILABLE</span>
             </div>
             <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {isLoading ? 'Fetching evaluation horizons...' : 'No speed benchmark horizons available.'}
+              No speed benchmark horizons available.
             </div>
           </div>
         )}
@@ -312,25 +403,36 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
             </span>
             {be && typeof be.improvementPct === 'number' ? (
               renderImprovementBadge(be.improvementPct)
+            ) : benchStage === 'loading' ? (
+              <span className="eval-untrained-tag">SCORING</span>
             ) : (
               <span className="eval-untrained-tag">{be?.status === 'NO_FACILITY_DATA' ? 'NO FACILITY' : 'UNAVAILABLE'}</span>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            {be && typeof be.modelMae === 'number' ? (
-              <>
-                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-success)', fontFamily: 'var(--font-mono)' }}>
-                  {showNum(be.modelMae)}
-                </span>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{be.unit || 'kW'} MAE</span>
-              </>
-            ) : (
-              <span className="eval-unavailable-val">Unavailable</span>
-            )}
-          </div>
-          <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            {be?.facilityName || 'No facility benchmark loaded'}
-          </div>
+          {benchStage === 'loading' && !be ? (
+            <>
+              <div className="dt-skeleton-value" />
+              <div className="dt-skeleton-line" />
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                {be && typeof be.modelMae === 'number' ? (
+                  <>
+                    <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-success)', fontFamily: 'var(--font-mono)' }}>
+                      {showNum(be.modelMae)}
+                    </span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{be.unit || 'kW'} MAE</span>
+                  </>
+                ) : (
+                  <span className="eval-unavailable-val">Unavailable</span>
+                )}
+              </div>
+              <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                {be?.facilityName || 'No facility benchmark loaded'}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Persisted DB Telemetry Window Card */}
@@ -340,27 +442,36 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
               Persisted DB Window
             </span>
             <span className="provenance-badge badge-live" style={{ fontSize: '10px' }}>
-              {dbEvalTraffic?.status || 'UNCHECKED'}
+              {dbEvalTraffic?.status || (benchStage === 'loading' ? 'SCANNING' : 'UNCHECKED')}
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            {typeof dbEvalTraffic?.modelMae === 'number' ? (
-              <>
-                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-info, #38BDF8)', fontFamily: 'var(--font-mono)' }}>
-                  {showNum(dbEvalTraffic.modelMae)}
-                </span>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
-              </>
-            ) : (
-              <span className="eval-unavailable-val">
-                {sourceCount(dbEvalTraffic?.rawObservationCount)} DB rows
-              </span>
-            )}
-          </div>
-          <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            Usable windows: <span style={{ fontFamily: 'var(--font-mono)' }}>{sourceCount(dbEvalTraffic?.usableWindowCount)}</span>{' '}
-            (min {sourceCount(dbEvalTraffic?.minimumRequiredWindows) || 5})
-          </div>
+          {benchStage === 'loading' && !dbEvalTraffic ? (
+            <>
+              <div className="dt-skeleton-value" />
+              <div className="dt-skeleton-line" />
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                {typeof dbEvalTraffic?.modelMae === 'number' ? (
+                  <>
+                    <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-info, #38BDF8)', fontFamily: 'var(--font-mono)' }}>
+                      {showNum(dbEvalTraffic.modelMae)}
+                    </span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>km/h MAE</span>
+                  </>
+                ) : (
+                  <span className="eval-unavailable-val">
+                    {sourceCount(dbEvalTraffic?.rawObservationCount)} DB rows
+                  </span>
+                )}
+              </div>
+              <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                Usable windows: <span style={{ fontFamily: 'var(--font-mono)' }}>{sourceCount(dbEvalTraffic?.usableWindowCount)}</span>{' '}
+                (min {sourceCount(dbEvalTraffic?.minimumRequiredWindows) || 5})
+              </div>
+            </>
+          )}
         </div>
 
         {/* Conformal Coverage Card */}
@@ -370,28 +481,37 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
               Conformal Coverage
             </span>
             <span className="provenance-badge badge-predicted" style={{ fontSize: '10px' }}>
-              CALIBRATED
+              {benchStage === 'loading' && !cov ? 'CALIBRATING' : 'CALIBRATED'}
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-            {cov?.target90 ? (
-              <>
-                <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
-                  {showNum(cov.target90.empiricalCoveragePct, 1)}%
-                </span>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>at 90% nominal</span>
-              </>
-            ) : (
-              <span className="eval-unavailable-val">Unavailable</span>
-            )}
-          </div>
-          <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            95% coverage:{' '}
-            <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-success)', fontWeight: 600 }}>
-              {showNum(cov?.target95?.empiricalCoveragePct, 1)}%
-            </span>{' '}
-            (+/- {showNum(cov?.target95?.halfWidthKmh)} km/h)
-          </div>
+          {benchStage === 'loading' && !cov ? (
+            <>
+              <div className="dt-skeleton-value" />
+              <div className="dt-skeleton-line" />
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                {cov?.target90 ? (
+                  <>
+                    <span style={{ fontSize: '23px', fontWeight: 700, color: 'var(--color-primary)', fontFamily: 'var(--font-mono)' }}>
+                      {showNum(cov.target90.empiricalCoveragePct, 1)}%
+                    </span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>at 90% nominal</span>
+                  </>
+                ) : (
+                  <span className="eval-unavailable-val">Unavailable</span>
+                )}
+              </div>
+              <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                95% coverage:{' '}
+                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-success)', fontWeight: 600 }}>
+                  {showNum(cov?.target95?.empiricalCoveragePct, 1)}%
+                </span>{' '}
+                (+/- {showNum(cov?.target95?.halfWidthKmh)} km/h)
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -434,11 +554,11 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
           <button
             type="button"
             className="eval-action-btn eval-action-neutral"
-            onClick={() => loadData()}
+            onClick={() => void loadData(true)}
             title="Refresh Benchmarks"
             disabled={isLoading}
           >
-            <RefreshCw size={13} className={isLoading ? 'btn-spinner' : ''} />
+            <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
             <span>{isLoading ? 'Loading...' : 'Refresh'}</span>
           </button>
           <button
@@ -448,7 +568,7 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
             disabled={isExporting}
             title="Export full evaluation metrics, GeoJSON topology assets, and audit logs as JSON"
           >
-            <Database size={13} className={isExporting ? 'btn-spinner' : ''} />
+            <Database size={13} className={isExporting ? 'animate-spin' : ''} />
             <span>{isExporting ? 'Exporting...' : 'Export Bundle (.json)'}</span>
           </button>
           <button
@@ -974,7 +1094,7 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={loadData}
+                    onClick={() => void loadData(true)}
                   >
                     Retry Fetching Document
                   </button>

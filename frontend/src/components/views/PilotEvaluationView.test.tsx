@@ -151,4 +151,38 @@ describe('PilotEvaluationView BUG-84 dynamic horizons, asset audit, and error se
     });
     expect(screen.queryByText(/System telemetry within nominal operating parameters/i)).not.toBeInTheDocument();
   });
+
+  it('shows contextual stage progress banner and skeleton states while evaluation benchmarks resolve', async () => {
+    let resolveBench!: (value: any) => void;
+    vi.mocked(api.fetchEvaluationBenchmarks).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveBench = resolve;
+        })
+    );
+    vi.mocked(api.fetchExecutiveSummary).mockResolvedValue({
+      reportId: 'REP-FAST',
+      corridor: { physicalAssets: {}, assets: [] },
+      provenanceAudit: { sourceModes: {} },
+      advisoryInterventions: { totalActive: 0, advisories: [] },
+    });
+    vi.mocked(api.fetchExecutiveSummaryMarkdown).mockResolvedValue('# Fast Report');
+
+    render(<PilotEvaluationView activeStudyArea={CUSTOM_STUDY_AREA} />);
+
+    expect(screen.getByTestId('contextual-loading-banner')).toBeInTheDocument();
+    expect(screen.getByText(/Computing Model Evaluation & Corridor Report/i)).toBeInTheDocument();
+    expect(screen.getByText(/ML Holdout & DB Windows/i)).toBeInTheDocument();
+
+    resolveBench({
+      studyAreaId: CUSTOM_STUDY_AREA.studyAreaId,
+      horizons: {},
+      buildingEnergy: { status: 'NO_FACILITY_DATA' },
+      databaseTelemetryEvaluation: { traffic15m: { status: 'NO_TELEMETRY' } },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('contextual-loading-banner')).not.toBeInTheDocument();
+    });
+  });
 });

@@ -25,6 +25,8 @@ import {
   proposeAdvisoryFromScenarioRun
 } from '../../services/api';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { ContextualLoadingBanner } from '../common/ContextualLoadingBanner';
+import { useNotify } from '../common/NotificationContext';
 
 interface ScenarioStudioViewProps {
   activeStudyArea?: StudyAreaTopology | null;
@@ -33,6 +35,7 @@ interface ScenarioStudioViewProps {
 export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
   activeStudyArea = null
 }) => {
+  const notify = useNotify();
   const activeStudyAreaId = activeStudyArea?.studyAreaId ?? null;
   const [templates, setTemplates] = useState<ScenarioTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('SCEN-INT-01');
@@ -151,6 +154,11 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
     setIsRunning(true);
     setError(null);
     setAdvisorySuccess(null);
+    notify.loading(
+      'Running Comparative Simulation',
+      `Executing ${selectedTemplateId} baseline vs. intervention comparison (seed ${randomSeed || 42})...`,
+      { id: 'scenario-run' }
+    );
     try {
       const maxAllowedGreen = selectedTemplateId === 'SCEN-TSP-01' ? 15 : 25;
       const safeGreen = Math.max(5, Math.min(maxAllowedGreen, greenExtension || 15));
@@ -169,8 +177,14 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
       });
       setRunResult(result);
       fetchRecentScenarioRuns(activeStudyAreaId).then(setRecentRuns).catch(() => null);
+      const verdictText = String(result?.deltas?.overall_verdict || 'COMPLETED').replace(/_/g, ' ');
+      notify.success('Simulation Complete', `${selectedTemplateId}: ${verdictText}`, {
+        id: 'scenario-run',
+      });
     } catch (err: any) {
-      setError(err.message || 'Failed to complete simulation run. Please verify simulation backend connection.');
+      const msg = err.message || 'Failed to complete simulation run. Please verify simulation backend connection.';
+      setError(msg);
+      notify.error('Simulation Failed', msg, { id: 'scenario-run' });
     } finally {
       setIsRunning(false);
     }
@@ -179,6 +193,9 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
   const handleProposeAdvisory = async () => {
     if (!runResult) return;
     setIsSubmittingAdvisory(true);
+    notify.loading('Submitting Advisory Proposal', 'Creating human-reviewable governance recommendation from run KPIs...', {
+      id: 'scenario-advisory',
+    });
     try {
       const res = await proposeAdvisoryFromScenarioRun(
         runResult.runId,
@@ -187,8 +204,13 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
       );
       setAdvisorySuccess(res);
       setShowProposeModal(false);
+      notify.success('Advisory Proposed', 'Scenario intervention queued in Recommendations for officer review.', {
+        id: 'scenario-advisory',
+      });
     } catch (err: any) {
-      setError(err.message || 'Failed to submit advisory recommendation');
+      const msg = err.message || 'Failed to submit advisory recommendation';
+      setError(msg);
+      notify.error('Advisory Submission Failed', msg, { id: 'scenario-advisory' });
     } finally {
       setIsSubmittingAdvisory(false);
     }
@@ -678,6 +700,13 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
             </div>
             <span className="provenance-badge badge-simulation">SIMULATION RESULT</span>
           </div>
+
+          {isRunning && (
+            <ContextualLoadingBanner
+              title="Executing Paired Baseline & Intervention Simulation"
+              description={`Evaluating ${selectedTemplateId} under ${demandMultiplier.toFixed(2)}x demand multiplier with paired seed ${randomSeed}...`}
+            />
+          )}
 
           {runResult ? (
             <div className="results-content" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

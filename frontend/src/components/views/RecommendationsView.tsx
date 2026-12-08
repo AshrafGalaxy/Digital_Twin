@@ -28,6 +28,7 @@ import {
 import { AdvisoryDossierModal } from '../advisory/AdvisoryDossierModal';
 import { AuthorizeAdvisoryModal } from '../advisory/AuthorizeAdvisoryModal';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { useNotify } from '../common/NotificationContext';
 import { formatAuditNotes, formatScenarioUrnText, parseSuggestedAction } from '../../utils/advisoryFormatting';
 
 interface RecommendationsViewProps {
@@ -45,6 +46,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   onNavigateToScenarios,
   userRole
 }) => {
+  const notify = useNotify();
   const activeStudyAreaId = activeStudyArea?.studyAreaId;
   const [activeTabMode, setActiveTabMode] = useState<'DOSSIERS' | 'AUDIT_LOG'>('DOSSIERS');
   const [recommendations, setRecommendations] = useState<AdvisoryRecommendation[]>([]);
@@ -119,11 +121,17 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
     try {
       setEvaluating(true);
       setEvalError(null);
+      notify.loading('Evaluating Governance Rules', 'Scanning corridor telemetry & forecasts for new advisories...', {
+        id: 'rule-eval',
+      });
       await triggerRuleEvaluation(activeStudyAreaId);
       await loadData();
+      notify.success('Rule Evaluation Complete', 'Advisory decision queue refreshed.', { id: 'rule-eval' });
     } catch (err) {
       console.error('Failed to evaluate rules', err);
-      setEvalError('Rule re-evaluation failed. Please verify that the twin inference service is operational.');
+      const msg = 'Rule re-evaluation failed. Please verify that the twin inference service is operational.';
+      setEvalError(msg);
+      notify.error('Rule Evaluation Failed', msg, { id: 'rule-eval' });
     } finally {
       setEvaluating(false);
     }
@@ -680,10 +688,12 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
           onAuthorized={() => {
             loadData();
             loadAuditLogs();
+            notify.success('Dispatch Order Authorized', 'Recorded SHA-256 governance authorization in audit ledger.');
           }}
           onReviewed={() => {
             loadData();
             loadAuditLogs();
+            notify.info('Advisory Status Updated', 'Governance review state saved to audit log.');
           }}
         />
       )}

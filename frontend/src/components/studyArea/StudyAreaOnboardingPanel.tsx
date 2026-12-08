@@ -20,6 +20,7 @@ import {
   fetchOsmCorridorTopology,
   enrichStudyAreaOsm
 } from '../../services/api';
+import { useNotify } from '../common/NotificationContext';
 
 const LAYER_LABELS: { key: string; label: string }[] = [
   { key: 'imported_base_map', label: '1. Imported Base Map (OSM/GIS Graph)' },
@@ -202,6 +203,7 @@ interface StudyAreaOnboardingPanelProps {
 export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> = ({
   onActivateStudyArea,
 }) => {
+  const notify = useNotify();
   const [studyAreas, setStudyAreas] = useState<StudyAreaSummary[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -299,6 +301,9 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
 
     try {
       setFetchingOsm(true);
+      notify.loading('Fetching OpenStreetMap Corridor', 'Querying Overpass topology for junctions, segments, and buildings...', {
+        id: 'osm-fetch',
+      });
       const res = await fetchOsmCorridorTopology({
         studyAreaId: effectiveId,
         name: effectiveName,
@@ -314,11 +319,15 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
       setOsmSummary(res.summary);
       setCenterLatInput(String(res.centerLatitude));
       setCenterLonInput(String(res.centerLongitude));
-      setSuccessMsg(
-        `Fetched real OpenStreetMap geography for '${res.resolvedLocation}': ${res.summary.intersectionsCount} junctions, ${res.summary.roadSegmentsCount} primary links, ${res.summary.secondaryStreetsCount} side streets, and ${res.summary.buildingsCount} buildings.`
-      );
+      const okMsg = `Fetched real OpenStreetMap geography for '${res.resolvedLocation}': ${res.summary.intersectionsCount} junctions, ${res.summary.roadSegmentsCount} primary links, ${res.summary.secondaryStreetsCount} side streets, and ${res.summary.buildingsCount} buildings.`;
+      setSuccessMsg(okMsg);
+      notify.success('OSM Topology Loaded', `${res.summary.intersectionsCount} junctions, ${res.summary.roadSegmentsCount} segments ready.`, {
+        id: 'osm-fetch',
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to fetch OpenStreetMap geometry');
+      const msg = err instanceof Error ? err.message : 'Failed to fetch OpenStreetMap geometry';
+      setErrorMsg(msg);
+      notify.error('OSM Fetch Failed', msg, { id: 'osm-fetch' });
     } finally {
       setFetchingOsm(false);
     }
@@ -410,6 +419,9 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
 
     try {
       setSubmitting(true);
+      notify.loading('Onboarding Study Area', `Registering ${name.trim()} topology in persistence engine...`, {
+        id: 'study-area-onboard',
+      });
       const res = await onboardStudyArea({
         id: areaId.trim(),
         name: name.trim(),
@@ -425,10 +437,15 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
       setSuccessMsg(
         `Onboarded '${res.studyArea.name}' (${res.studyArea.intersectionsCount} intersections, ${res.studyArea.roadSegmentsCount} segments) as ${res.studyArea.status}.`
       );
+      notify.success('Study Area Onboarded', `${res.studyArea.name} (${res.studyArea.intersectionsCount} junctions) registered.`, {
+        id: 'study-area-onboard',
+      });
       setShowOnboardForm(false);
       await loadStudyAreas();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Onboarding failed');
+      const msg = err instanceof Error ? err.message : 'Onboarding failed';
+      setErrorMsg(msg);
+      notify.error('Onboarding Failed', msg, { id: 'study-area-onboard' });
     } finally {
       setSubmitting(false);
     }

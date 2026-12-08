@@ -6,6 +6,7 @@ import { LandingPageView } from './components/views/LandingPageView';
 import { DesktopViewportGuard } from './components/common/DesktopViewportGuard';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ViewLoadingFallback } from './components/common/ViewLoadingFallback';
+import { NotificationProvider, useNotify } from './components/common/NotificationContext';
 import {
   EntityCurrentState,
   IntersectionAsset,
@@ -92,7 +93,9 @@ function getStoredAuthUser(): AuthUser | null {
   }
 }
 
-export const App: React.FC = () => {
+const AppShell: React.FC = () => {
+  const notify = useNotify();
+  const prevStreamStateRef = useRef<StreamConnectionState>('connecting');
   // Municipal Authentication & Session State with localStorage persistence & cryptographic JWT validation
   const [authUser, setAuthUser] = useState<AuthUser | null>(getStoredAuthUser);
   const [hasOperationsError, setHasOperationsError] = useState<boolean>(false);
@@ -262,7 +265,8 @@ export const App: React.FC = () => {
     fetchStudyArea()
       .then((area) => setStudyAreaGeoJson(area))
       .catch(() => null);
-  }, []);
+    notify.info('Reference Corridor Restored', 'Workspace reset to default reference pilot corridor.');
+  }, [notify]);
   const [roadSegments, setRoadSegments] = useState<RoadSegmentAsset[]>([]);
   const [intersections, setIntersections] = useState<IntersectionAsset[]>([]);
   const [energyEntities, setEnergyEntities] = useState<BuildingAsset[]>([]);
@@ -323,7 +327,8 @@ export const App: React.FC = () => {
       : (allowedTabs.find(t => t !== 'landing' && t !== 'auth' && t !== 'provisioning') || 'recommendations');
     window.location.hash = targetTab;
     setActiveTab(targetTab);
-  }, []);
+    notify.success('Signed In', `${user.name} (${user.role}) session active.`);
+  }, [notify]);
 
   const handleSignOut = useCallback(() => {
     setAuthUser(null);
@@ -331,7 +336,8 @@ export const App: React.FC = () => {
     localStorage.removeItem('municipal_role');
     window.location.hash = 'landing';
     setActiveTab('landing');
-  }, []);
+    notify.info('Signed Out', 'Returned to Landing Overview.');
+  }, [notify]);
 
   // Synchronize visual theme dynamically
   useEffect(() => {
@@ -627,8 +633,23 @@ export const App: React.FC = () => {
       },
       (connected) => setWsConnected(connected),
       (info) => {
+        const prev = prevStreamStateRef.current;
+        prevStreamStateRef.current = info.state;
         setStreamState(info.state);
         setStreamRetryCount(info.retryCount);
+        if (info.state === 'reconnecting' && prev === 'connected') {
+          notify.warning('Telemetry Stream Interrupted', 'Attempting WebSocket reconnection...', {
+            id: 'ws-stream-status',
+          });
+        } else if (info.state === 'disconnected' && (prev === 'connected' || prev === 'reconnecting')) {
+          notify.error('Telemetry Stream Offline', 'Automatic WebSocket reconnection paused. Retry from header.', {
+            id: 'ws-stream-status',
+          });
+        } else if (info.state === 'connected' && (prev === 'reconnecting' || prev === 'disconnected')) {
+          notify.success('Telemetry Stream Connected', 'Live corridor WebSocket updates resumed.', {
+            id: 'ws-stream-status',
+          });
+        }
       }
     );
 
@@ -994,6 +1015,7 @@ export const App: React.FC = () => {
                 }
                 window.location.hash = 'operations';
                 setActiveTab('operations');
+                notify.success('Study Area Activated', `Loaded ${topology.studyAreaId} on Operations Map.`);
               }}
             />
           </Suspense>
@@ -1031,5 +1053,11 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
+export const App: React.FC = () => (
+  <NotificationProvider>
+    <AppShell />
+  </NotificationProvider>
+);
 
 

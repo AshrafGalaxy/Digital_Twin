@@ -13823,6 +13823,315 @@ body {
   }
 }
 
+/* ========================================================
+   Notification Toast Viewport & Contextual Loading System (ENH-30)
+   ======================================================== */
+.dt-toast-viewport {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.dt-toast-card {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+  pointer-events: auto;
+  animation: dtToastSlideIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes dtToastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dt-toast-rail {
+  width: 4px;
+  flex-shrink: 0;
+  background: var(--color-primary);
+}
+
+.dt-toast-success .dt-toast-rail {
+  background: var(--color-success);
+}
+
+.dt-toast-warning .dt-toast-rail {
+  background: var(--color-warning);
+}
+
+.dt-toast-error .dt-toast-rail {
+  background: var(--color-danger);
+}
+
+.dt-toast-info .dt-toast-rail,
+.dt-toast-loading .dt-toast-rail {
+  background: var(--color-primary);
+}
+
+.dt-toast-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 12px 12px 13px;
+}
+
+.dt-toast-icon-wrap {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-primary);
+}
+
+.dt-toast-success .dt-toast-icon-wrap {
+  color: var(--color-success);
+}
+
+.dt-toast-warning .dt-toast-icon-wrap {
+  color: var(--color-warning);
+}
+
+.dt-toast-error .dt-toast-icon-wrap {
+  color: var(--color-danger);
+}
+
+.dt-toast-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.dt-toast-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.dt-toast-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  word-break: break-word;
+}
+
+.dt-toast-action {
+  margin-top: 8px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.dt-toast-action:hover {
+  background: var(--color-primary-subtle);
+  border-color: var(--color-primary);
+}
+
+.dt-toast-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.dt-toast-close:hover {
+  background: var(--color-divider);
+  color: var(--color-text);
+}
+
+[data-theme="light"] .dt-toast-card {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .dt-toast-action {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+}
+
+/* Contextual Pipeline Loading Banner & Metric Skeletons */
+.dt-context-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: var(--color-surface-raised);
+}
+
+.dt-context-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dt-context-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dt-context-spinner {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.dt-context-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.dt-context-elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-context-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.dt-context-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.dt-context-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+}
+
+.dt-context-step-loading {
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--color-primary-hover);
+}
+
+.dt-context-step-done {
+  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(34, 197, 94, 0.10);
+  color: var(--color-success);
+}
+
+.dt-context-step-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-danger);
+}
+
+.dt-skeleton-value {
+  height: 24px;
+  width: 64%;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-subtle) 25%,
+    var(--color-border) 50%,
+    var(--color-surface-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: dtSkeletonShimmer 1.4s ease-in-out infinite;
+}
+
+.dt-skeleton-line {
+  height: 12px;
+  width: 82%;
+  margin-top: 8px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-subtle) 25%,
+    var(--color-border) 50%,
+    var(--color-surface-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: dtSkeletonShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes dtSkeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+[data-theme="light"] .dt-context-banner {
+  background: #F8FAFC;
+  border-color: rgba(37, 99, 235, 0.3);
+}
+
+@media (max-width: 640px) {
+  .dt-toast-viewport {
+    right: 12px;
+    left: 12px;
+    bottom: 12px;
+    width: auto;
+  }
+}
+
+
 
 
 
