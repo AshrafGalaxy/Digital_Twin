@@ -23,6 +23,7 @@ import {
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { ErrorBoundary } from '../common/ErrorBoundary';
+import { useNotify } from '../common/NotificationContext';
 import { WebsterTimingModal } from '../traffic/WebsterTimingModal';
 import { extractStudyAreaMapEntities } from '../../utils/studyAreaGeoJson';
 import {
@@ -103,6 +104,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
   streamState,
   liveSpatUpdates
 }) => {
+  const notify = useNotify();
   const [fetchedIntersections, setFetchedIntersections] = useState<IntersectionAsset[]>([]);
 
   const customAssets = useMemo(
@@ -430,7 +432,12 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             <button
               type="button"
               className={`analytics-mode-btn ${policyStandard === 'INDO_HCM' ? 'active' : ''}`}
-              onClick={() => setPolicyStandard('INDO_HCM')}
+              onClick={() => {
+                if (policyStandard !== 'INDO_HCM') {
+                  setPolicyStandard('INDO_HCM');
+                  notify.info('LOS Standard: Indo-HCM (IRC:106)', 'Evaluating arterial LOS using IRC:106-1990 dual criteria.');
+                }
+              }}
               title="Indian Highway Capacity Manual (IRC:106 dual criteria)"
             >
               Indo-HCM (IRC:106)
@@ -438,7 +445,12 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             <button
               type="button"
               className={`analytics-mode-btn ${policyStandard === 'US_HCM_6TH' ? 'active' : ''}`}
-              onClick={() => setPolicyStandard('US_HCM_6TH')}
+              onClick={() => {
+                if (policyStandard !== 'US_HCM_6TH') {
+                  setPolicyStandard('US_HCM_6TH');
+                  notify.info('LOS Standard: US HCM 6th Ed', 'Evaluating arterial LOS using HCM 6th Edition free-flow speed ratio.');
+                }
+              }}
               title="US Highway Capacity Manual 6th Edition"
             >
               US HCM 6th Ed

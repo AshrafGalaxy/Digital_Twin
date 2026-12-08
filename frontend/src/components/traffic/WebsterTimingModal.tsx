@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { WebsterPhaseResult, WebsterTimingPlan } from '../../types/twin';
 import { fetchIntersectionOptimalTiming } from '../../services/api';
+import { useNotify } from '../common/NotificationContext';
 
 export interface DistinctSignalPhase {
   phaseId: number;
@@ -57,6 +58,7 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
   intersectionName,
   onClose
 }) => {
+  const notify = useNotify();
   const [timingPlan, setTimingPlan] = useState<WebsterTimingPlan | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +73,9 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
       setTimingPlan(plan);
     } catch (err: any) {
       console.error('Failed to load optimal timing plan', err);
-      setError(err?.message || 'Failed to compute Webster optimal timing plan.');
+      const msg = err?.message || 'Failed to compute Webster optimal timing plan.';
+      setError(msg);
+      notify.error('Webster Optimization Failed', msg);
     } finally {
       setLoading(false);
     }

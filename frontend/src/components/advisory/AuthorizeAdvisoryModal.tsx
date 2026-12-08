@@ -29,6 +29,7 @@ import {
 } from '../../services/api';
 import { formatScenarioUrnText, parseSuggestedAction } from '../../utils/advisoryFormatting';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { useNotify } from '../common/NotificationContext';
 
 interface AuthorizeAdvisoryModalProps {
   advisory: AdvisoryRecommendation;
@@ -60,6 +61,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
   onAuthorized,
   onReviewed
 }) => {
+  const notify = useNotify();
   const authenticatedPrimaryName = currentUser?.name?.trim() || initialReviewerName;
   const authenticatedPrimarySubject = currentUser?.id?.trim() || 'UNAUTHENTICATED-SESSION';
   const authenticatedPrimaryDepartment =
@@ -167,9 +169,9 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
       onAuthorized(order);
     } catch (err: any) {
       console.error('Authorization dispatch error', err);
-      setError(
-        err?.message || 'Failed to authorize advisory and generate municipal dispatch order.'
-      );
+      const msg = err?.message || 'Failed to authorize advisory and generate municipal dispatch order.';
+      setError(msg);
+      notify.error('Authorization Failed', msg);
     } finally {
       setSubmitting(false);
     }
@@ -177,9 +179,14 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
 
   const handleCopyHash = () => {
     if (!issuedOrder) return;
-    navigator.clipboard.writeText(issuedOrder.tamperEvidentHash);
-    setCopiedHash(true);
-    setTimeout(() => setCopiedHash(false), 2000);
+    try {
+      navigator.clipboard?.writeText(issuedOrder.tamperEvidentHash);
+      setCopiedHash(true);
+      notify.success('Dispatch Hash Copied', 'SHA-256 verification digest copied to clipboard.');
+      setTimeout(() => setCopiedHash(false), 2000);
+    } catch {
+      notify.error('Clipboard Copy Failed', 'Unable to copy SHA-256 digest.');
+    }
   };
 
   const handleDownloadJson = () => {
@@ -193,6 +200,7 @@ export const AuthorizeAdvisoryModal: React.FC<AuthorizeAdvisoryModalProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    notify.success('Dispatch Order Exported', `Downloaded ${issuedOrder.dispatchOrderId}.json.`);
   };
 
   const handlePrint = () => {

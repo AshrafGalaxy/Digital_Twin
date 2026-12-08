@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Monitor, Share2, Copy, Check, Mail, ArrowLeft } from 'lucide-react';
+import { useNotify } from './NotificationContext';
 
 interface DesktopViewportGuardProps {
   minWidth?: number;
@@ -33,6 +34,7 @@ export const DesktopViewportGuard: React.FC<DesktopViewportGuardProps> = ({
   onReturnToLanding,
   onOpenProvisioning
 }) => {
+  const notify = useNotify();
   const [isSmallScreen, setIsSmallScreen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return window.innerWidth < minWidth;
@@ -71,9 +73,11 @@ export const DesktopViewportGuard: React.FC<DesktopViewportGuardProps> = ({
         document.body.removeChild(textarea);
       }
       setCopyStatus('copied');
+      notify.success('Desktop Handoff Copied', 'Console URL copied to clipboard.');
       window.setTimeout(() => setCopyStatus('idle'), 3000);
     } catch {
       setCopyStatus('error');
+      notify.error('Copy Failed', 'Unable to copy desktop handoff URL.');
       window.setTimeout(() => setCopyStatus('idle'), 3000);
     }
   };
@@ -87,6 +91,7 @@ export const DesktopViewportGuard: React.FC<DesktopViewportGuardProps> = ({
           url: desktopUrl
         });
         setCopyStatus('shared');
+        notify.success('Desktop Link Shared', 'Shared console URL via device share sheet.');
         window.setTimeout(() => setCopyStatus('idle'), 3000);
         return;
       } catch (err: any) {

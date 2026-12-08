@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { SourceMode, StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { useNotify } from '../common/NotificationContext';
 import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
   getWsStreamUrl,
@@ -67,6 +68,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   const activeStudyAreaId = activeStudyArea?.studyAreaId;
   const [healthData, setHealthData] = useState<any>(null);
   const [healthLatencyMs, setHealthLatencyMs] = useState<number | null>(null);
+  const notify = useNotify();
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [streamerError, setStreamerError] = useState<string | null>(null);
@@ -170,17 +172,39 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   };
 
   const handleStreamerAction = async (action: 'start' | 'stop' | 'pause' | 'resume' | 'tick_once') => {
+    const actionLabels: Record<'start' | 'stop' | 'pause' | 'resume' | 'tick_once', string> = {
+      start: 'Starting telemetry streamer',
+      stop: 'Stopping telemetry streamer',
+      pause: 'Pausing telemetry streamer',
+      resume: 'Resuming telemetry streamer',
+      tick_once: 'Emitting single telemetry tick',
+    };
+    const doneLabels: Record<'start' | 'stop' | 'pause' | 'resume' | 'tick_once', string> = {
+      start: 'Telemetry Streamer Active',
+      stop: 'Telemetry Streamer Stopped',
+      pause: 'Telemetry Streamer Paused',
+      resume: 'Telemetry Streamer Resumed',
+      tick_once: 'Single Stream Tick Broadcasted',
+    };
     try {
       setStreamerError(null);
       setStreamerActionLoading(action === 'tick_once' ? 'tick_once' : 'toggle');
+      notify.loading(actionLabels[action], 'Updating in-process telemetry generator state...', {
+        id: 'health-streamer-action',
+      });
       const res = await controlStreamer({ action });
       if (res) {
         setStreamerData(res);
         await fetchHealth();
       }
+      notify.success(doneLabels[action], 'Diagnostics and feed counters updated.', {
+        id: 'health-streamer-action',
+      });
     } catch (err: any) {
       console.error('Failed to control streamer', err);
-      setStreamerError(err?.message || `Failed to execute streamer ${action} action. Verify streamer process state.`);
+      const msg = err?.message || `Failed to execute streamer ${action} action. Verify streamer process state.`;
+      setStreamerError(msg);
+      notify.error('Streamer Control Failed', msg, { id: 'health-streamer-action' });
     } finally {
       setStreamerActionLoading(null);
     }
@@ -197,7 +221,9 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       }
     } catch (err: any) {
       console.error('Failed to load dataset manifest', err);
-      setManifestError(err?.message || `Failed to load manifest for dataset ${datasetId}.`);
+      const msg = err?.message || `Failed to load manifest for dataset ${datasetId}.`;
+      setManifestError(msg);
+      notify.error('Manifest Inspection Failed', msg);
     } finally {
       setLoadingManifestId(null);
     }

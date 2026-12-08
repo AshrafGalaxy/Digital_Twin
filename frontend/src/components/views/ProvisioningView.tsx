@@ -16,6 +16,7 @@ import {
   LogIn
 } from 'lucide-react';
 import { DigitalTwinLogo } from '../common/DigitalTwinLogo';
+import { useNotify } from '../common/NotificationContext';
 import { submitAccessInquiry } from '../../services/api';
 
 interface ProvisioningViewProps {
@@ -65,6 +66,7 @@ export const ProvisioningView: React.FC<ProvisioningViewProps> = ({
   onNavigateHome,
   onNavigateAuth
 }) => {
+  const notify = useNotify();
   const [organization, setOrganization] = useState<string>('');
   const [workEmail, setWorkEmail] = useState<string>('');
   const [contactName, setContactName] = useState<string>('');
@@ -119,9 +121,14 @@ export const ProvisioningView: React.FC<ProvisioningViewProps> = ({
 
   const handleCopyReference = () => {
     if (!referenceId || !navigator.clipboard) return;
-    navigator.clipboard.writeText(referenceId);
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 2000);
+    try {
+      navigator.clipboard.writeText(referenceId);
+      setCopiedId(true);
+      notify.success('Reference ID Copied', `Copied ${referenceId} to clipboard.`);
+      setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      notify.error('Clipboard Copy Failed', 'Unable to copy reference ID.');
+    }
   };
 
   const handleResetForm = () => {
@@ -169,10 +176,13 @@ export const ProvisioningView: React.FC<ProvisioningViewProps> = ({
       .then((res) => {
         setReferenceId(res.inquiry_id);
         setSubmitState('success');
+        notify.success('Access Inquiry Submitted', `Assigned reference ${res.inquiry_id}.`);
       })
       .catch((err) => {
         setSubmitState('idle');
-        setErrorMessage(err.message || 'Failed to submit provisioning request. Try again.');
+        const msg = err.message || 'Failed to submit provisioning request. Try again.';
+        setErrorMessage(msg);
+        notify.error('Submission Failed', msg);
       });
   };
 

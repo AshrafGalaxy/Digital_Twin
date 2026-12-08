@@ -23,6 +23,7 @@ import {
   normalizeZoneThermalState
 } from '../../services/api';
 import { BuildingAsset, SourceMode } from '../../types/twin';
+import { useNotify } from '../common/NotificationContext';
 
 const REFERENCE_CORRIDOR_ID = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR';
 
@@ -75,6 +76,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
   timezone = null,
   energyEntities = []
 }) => {
+  const notify = useNotify();
   const [selectedFacilityIdx, setSelectedFacilityIdx] = useState<number>(0);
   const [zonesStateMap, setZonesStateMap] = useState<Record<string, BuildingZoneThermalState>>({});
   const [selectedZoneId, setSelectedZoneId] = useState<string>('');
@@ -187,6 +189,9 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
     const targetZoneId = activeZoneState.zoneId;
     setIsAdvancing(true);
     setZoneError(null);
+    notify.loading('Stepping 2R-2C Thermal Envelope (+15m)', `Integrating ODE state for ${activeZoneState.zoneName}...`, {
+      id: 'thermal-step',
+    });
     try {
       const updated = await stepZoneSimulation(targetZoneId, {
         dtSeconds: 900.0,
@@ -200,8 +205,13 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
           [updated.zoneId]: normalizeZoneThermalState(baseline, updated)
         };
       });
+      notify.success('Thermal Step Computed', `${activeZoneState.zoneName} stepped forward 15 minutes.`, {
+        id: 'thermal-step',
+      });
     } catch (err: any) {
-      setZoneError(err?.message || 'Failed to advance 2R-2C thermal step.');
+      const msg = err?.message || 'Failed to advance 2R-2C thermal step.';
+      setZoneError(msg);
+      notify.error('Thermal Step Failed', msg, { id: 'thermal-step' });
     } finally {
       setIsAdvancing(false);
     }
@@ -217,6 +227,9 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
     setIsPrecoolingOpen(true);
     setIsPrecoolLoading(true);
     setZoneError(null);
+    notify.loading('Computing 24h Pre-Cooling Strategy', `Running RK4 HVAC trajectory for ${activeZoneState.zoneName}...`, {
+      id: 'thermal-precool',
+    });
     try {
       const res = await simulateZonePrecooling(targetZoneId, {
         targetPrecoolTempC: 22.0,
@@ -226,8 +239,13 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
         peakEndHour: 22
       });
       setPrecoolResult(res);
+      notify.success('24h Pre-Cooling Profile Ready', `${activeZoneState.zoneName} demand shift curve computed.`, {
+        id: 'thermal-precool',
+      });
     } catch (err: any) {
-      setZoneError(err?.message || 'Failed to execute 24h pre-cooling simulation.');
+      const msg = err?.message || 'Failed to execute 24h pre-cooling simulation.';
+      setZoneError(msg);
+      notify.error('Pre-Cooling Simulation Failed', msg, { id: 'thermal-precool' });
     } finally {
       setIsPrecoolLoading(false);
     }

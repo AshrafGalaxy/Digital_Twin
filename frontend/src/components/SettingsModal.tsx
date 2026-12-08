@@ -8,6 +8,7 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
+import { useNotify } from './common/NotificationContext';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -61,6 +62,7 @@ export const applyTheme = (theme: 'dark' | 'light') => {
 };
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+  const notify = useNotify();
   const [preferences, setPreferences] = useState<PlatformPreferences>(readPlatformPreferences);
   const [savedFeedback, setSavedFeedback] = useState<boolean>(false);
 
@@ -112,6 +114,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     applyTheme(preferences.theme);
     emitPreferencesChanged(preferences);
     setSavedFeedback(true);
+    notify.success(
+      'Preferences Saved',
+      `Active theme: ${preferences.theme === 'light' ? 'Light Civic Cartography' : 'Dark Operations Console'}.`
+    );
     setTimeout(() => {
       setSavedFeedback(false);
       onClose();
@@ -123,6 +129,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PREFERENCES));
     applyTheme(DEFAULT_PREFERENCES.theme);
     emitPreferencesChanged(DEFAULT_PREFERENCES);
+    notify.info('Preferences Reset', 'Restored default console theme and display preferences.');
   };
 
   return (

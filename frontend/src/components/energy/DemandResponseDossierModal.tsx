@@ -32,6 +32,7 @@ import {
   GridSafetyGatewayStatus,
   loginMunicipalUser
 } from '../../services/api';
+import { useNotify } from '../common/NotificationContext';
 
 interface DemandResponseDossierModalProps {
   advisory: EnergyAdvisoryDossier;
@@ -50,6 +51,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
   onClose,
   onAuthorized
 }) => {
+  const notify = useNotify();
   const isIndiaRegion = !timezone || timezone === 'Asia/Kolkata';
   const savingsUnitLabel = isIndiaRegion ? 'INR' : 'Cost Units';
   // Dual-control credentials: Primary Initiating Facility Engineer
@@ -169,21 +171,29 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
       };
       const order = await authorizeEnergyAdvisory(advisory.advisoryId, payload);
       setIssuedTicket(order);
+      notify.success('Energy Dispatch Authorized', `Issued dispatch order ${order.dispatchOrderId}.`);
       if (onAuthorized) {
         onAuthorized(order);
       }
     } catch (err: any) {
       console.error('Authorization dispatch error', err);
-      setError(err?.message || 'Failed to authorize energy demand response advisory.');
+      const msg = err?.message || 'Failed to authorize energy demand response advisory.';
+      setError(msg);
+      notify.error('Energy Authorization Failed', msg);
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleCopyHash = (hash: string) => {
-    navigator.clipboard.writeText(hash);
-    setCopiedHash(true);
-    setTimeout(() => setCopiedHash(false), 2000);
+    try {
+      navigator.clipboard?.writeText(hash);
+      setCopiedHash(true);
+      notify.success('Audit Hash Copied', 'SHA-256 tamper-evident signature copied to clipboard.');
+      setTimeout(() => setCopiedHash(false), 2000);
+    } catch {
+      notify.error('Clipboard Copy Failed', 'Unable to copy SHA-256 signature.');
+    }
   };
 
   const handleDownloadJson = (order: EnergyDispatchWorkOrder) => {
@@ -196,6 +206,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    notify.success('Work Order Exported', `Downloaded ${order.dispatchOrderId}.json.`);
   };
 
   const handlePrint = () => {

@@ -23,6 +23,7 @@ import {
 } from '../../services/api';
 import { ProvenanceBadge } from '../ProvenanceBadge';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { useNotify } from '../common/NotificationContext';
 
 interface EnvironmentContextViewProps {
   sourceMode: SourceMode;
@@ -35,6 +36,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
   environmentData,
   activeStudyArea = null
 }) => {
+  const notify = useNotify();
   const activeStudyAreaId = activeStudyArea?.studyAreaId ?? null;
   const [stations, setStations] = useState<AirQualityStationAsset[]>([]);
   const [selectedStationId, setSelectedStationId] = useState<string>('');
@@ -90,9 +92,18 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           setStationTelemetry(data);
           setFallbackAnomaly(data.anomalyEvaluation || null);
           setFetchError(null);
+          if (forceRefresh) {
+            notify.success('Environment Telemetry Refreshed', `Updated AQI & meteorological readings for ${stationId}.`, {
+              id: 'env-refresh',
+            });
+          }
         })
         .catch(() => {
-          setFetchError('Station telemetry feed is currently unreachable. Awaiting continuous monitoring broadcast.');
+          const msg = 'Station telemetry feed is currently unreachable. Awaiting continuous monitoring broadcast.';
+          setFetchError(msg);
+          if (forceRefresh) {
+            notify.error('Environment Refresh Failed', msg, { id: 'env-refresh' });
+          }
         })
         .finally(() => {
           setIsLoading(false);
@@ -110,6 +121,9 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
 
   const handleRefresh = () => {
     if (selectedStationId) {
+      notify.loading('Refreshing Environmental Feed', `Querying Open-Meteo & CPCB station ${selectedStationId}...`, {
+        id: 'env-refresh',
+      });
       loadStationData(selectedStationId, true);
     }
   };

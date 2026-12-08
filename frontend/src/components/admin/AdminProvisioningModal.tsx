@@ -15,6 +15,7 @@ import {
   ApproveInquiryResponse
 } from '../../services/api';
 import { readPlatformPreferences, PlatformPreferences } from '../SettingsModal';
+import { useNotify } from '../common/NotificationContext';
 
 const PYTEST_FIXTURE_EMAILS = new Set([
   'mobility.director@city.gov',
@@ -45,6 +46,7 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
   isOpen,
   onClose
 }) => {
+  const notify = useNotify();
   const [inquiries, setInquiries] = useState<AccessInquiryRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,9 +118,12 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
       });
       setApprovalResult(result);
       setSelectedInquiry(null);
+      notify.success('Access Inquiry Approved', `Magic access link issued for ${selectedInquiry.work_email} (${assignedRole}).`);
       loadInquiries();
     } catch (err: any) {
-      setError(err.message || 'Failed to approve inquiry.');
+      const msg = err.message || 'Failed to approve inquiry.';
+      setError(msg);
+      notify.error('Approval Failed', msg);
     } finally {
       setActionLoading(false);
     }
@@ -130,11 +135,14 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
     setError(null);
     try {
       await rejectAccessInquiry(rejectingInquiry.id, rejectionReason.trim());
+      notify.info('Access Inquiry Rejected', `Closed inquiry for ${rejectingInquiry.work_email}.`);
       setRejectingInquiry(null);
       setRejectionReason('');
       loadInquiries();
     } catch (err: any) {
-      setError(err.message || 'Failed to reject inquiry.');
+      const msg = err.message || 'Failed to reject inquiry.';
+      setError(msg);
+      notify.error('Rejection Failed', msg);
     } finally {
       setActionLoading(false);
     }
@@ -143,17 +151,27 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
   const handleCopyMagicLink = () => {
     if (!approvalResult) return;
     const fullUrl = `${window.location.origin}${approvalResult.magic_link}`;
-    navigator.clipboard.writeText(fullUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    try {
+      navigator.clipboard?.writeText(fullUrl);
+      setCopiedLink(true);
+      notify.success('Magic Link Copied', 'Single-use access link copied to clipboard.');
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      notify.error('Clipboard Copy Failed', 'Unable to copy magic access link.');
+    }
   };
 
   const handleCopyEmailDraft = () => {
     if (!approvalResult) return;
     const textToCopy = `Subject: ${approvalResult.email_payload.subject}\n\nTo: ${approvalResult.email_payload.to}\n\n${approvalResult.email_payload.body}`;
-    navigator.clipboard.writeText(textToCopy);
-    setCopiedEmail(true);
-    setTimeout(() => setCopiedEmail(false), 2000);
+    try {
+      navigator.clipboard?.writeText(textToCopy);
+      setCopiedEmail(true);
+      notify.success('Email Draft Copied', 'Onboarding email payload copied to clipboard.');
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      notify.error('Clipboard Copy Failed', 'Unable to copy onboarding email draft.');
+    }
   };
 
   const visibleInquiries = showTestFixtures

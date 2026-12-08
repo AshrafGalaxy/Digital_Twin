@@ -25,6 +25,7 @@ import { StreamConnectionState } from '../services/api';
 import { ProvenanceBadge } from './ProvenanceBadge';
 import { DigitalTwinLogo } from './common/DigitalTwinLogo';
 import { SettingsModal, applyTheme, STORAGE_KEY } from './SettingsModal';
+import { useNotify } from './common/NotificationContext';
 
 export type TabId =
   | 'landing'
@@ -92,6 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSignOut,
   onOpenAdminConsole
 }) => {
+  const notify = useNotify();
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
@@ -135,6 +137,11 @@ export const Header: React.FC<HeaderProps> = ({
     const next = currentTheme === 'dark' ? 'light' : 'dark';
     setCurrentTheme(next);
     applyTheme(next);
+    notify.info(
+      next === 'light' ? 'Light Theme Enabled' : 'Dark Console Enabled',
+      next === 'light' ? 'Civic Cartography palette active.' : 'Operations Console palette active.',
+      { id: 'theme-switch', durationMs: 2500 }
+    );
   };
 
   // Close profile dropdown on outside click or Escape key
@@ -270,7 +277,12 @@ export const Header: React.FC<HeaderProps> = ({
                     <button
                       type="button"
                       className="status-pill status-pill-btn status-pill-offline"
-                      onClick={onRetryStream}
+                      onClick={() => {
+                        notify.loading('Reconnecting Telemetry Stream', 'Opening WebSocket channel to backend...', {
+                          id: 'ws-stream-status',
+                        });
+                        onRetryStream();
+                      }}
                       title={statusTitle}
                     >
                       <span className={`dot ${dotClass}`} style={{ boxShadow: dotShadow }} />

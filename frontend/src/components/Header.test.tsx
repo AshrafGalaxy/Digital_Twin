@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Header } from './Header';
+import { NotificationProvider } from './common/NotificationContext';
 
 describe('Header stream connection pill', () => {
   const baseProps = {
@@ -40,5 +41,27 @@ describe('Header stream connection pill', () => {
       <Header {...baseProps} wsConnected={true} streamState="connected" onRetryStream={onRetry} />
     );
     expect(screen.getByText('Stream Active')).toBeInTheDocument();
+  });
+
+  it('emits toast feedback when toggling visual theme or retrying disconnected stream (ENH-31)', () => {
+    const onRetry = vi.fn();
+    render(
+      <NotificationProvider>
+        <Header
+          {...baseProps}
+          wsConnected={false}
+          streamState="disconnected"
+          streamRetryCount={3}
+          onRetryStream={onRetry}
+        />
+      </NotificationProvider>
+    );
+
+    fireEvent.click(screen.getByLabelText(/Toggle visual theme/i));
+    expect(screen.getByText('Light Theme Enabled')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Backend Offline/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Reconnecting Telemetry Stream')).toBeInTheDocument();
   });
 });

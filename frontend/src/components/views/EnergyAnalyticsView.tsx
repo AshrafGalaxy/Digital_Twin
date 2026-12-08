@@ -31,6 +31,7 @@ import {
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { useNotify } from '../common/NotificationContext';
 import { ElectricalTopologyTree } from '../energy/ElectricalTopologyTree';
 import { ThreePhaseTelemetryCard } from '../energy/ThreePhaseTelemetryCard';
 import { FeederThermalLoadingCard } from '../energy/FeederThermalLoadingCard';
@@ -62,6 +63,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   activeStudyArea = null,
   liveStates
 }) => {
+  const notify = useNotify();
   const activeStudyAreaId = activeStudyArea?.studyAreaId ?? null;
   const activeTimezone = activeStudyArea?.timezone ?? null;
   // Navigation Sub-tab
@@ -92,12 +94,16 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         setSelectedAdvisory(list[0]);
         setShowDossierModal(true);
       } else {
-        setActionError('No active demand-response advisory dossiers found for this study area.');
+        const msg = 'No active demand-response advisory dossiers found for this study area.';
+        setActionError(msg);
+        notify.warning('No Active DR Advisories', msg);
       }
     } catch (err: any) {
-      setActionError(err?.message || 'Failed to load energy demand-response advisory dossiers.');
+      const msg = err?.message || 'Failed to load energy demand-response advisory dossiers.';
+      setActionError(msg);
+      notify.error('Demand-Response Load Failed', msg);
     }
-  }, [activeStudyAreaId]);
+  }, [activeStudyAreaId, notify]);
 
   // Facility Forecasting State (sourced strictly from registered catalog entities)
   const facilities = useMemo(() => {
@@ -235,22 +241,32 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         setRefreshTick((t) => t + 1);
       } catch (err: any) {
         setAutoAdvance(false);
-        setActionError(err?.message || 'Auto-advance stopped due to telemetry tick error.');
+        const msg = err?.message || 'Auto-advance stopped due to telemetry tick error.';
+        setActionError(msg);
+        notify.error('Microgrid Auto-Advance Stopped', msg, { id: 'energy-auto-advance' });
       }
     }, 10000);
     return () => clearInterval(interval);
-  }, [autoAdvance, loadNetworkData, activeStudyAreaId]);
+  }, [autoAdvance, loadNetworkData, activeStudyAreaId, notify]);
 
   // Manual Step Advance Handler
   const handleAdvanceStep = async () => {
     setIsAdvancing(true);
     setActionError(null);
+    notify.loading('Stepping Microgrid Physics (+60s)', 'Recalculating 3-phase AC power flow and feeder thermal margins...', {
+      id: 'energy-step',
+    });
     try {
       await advanceEnergyTelemetry(60, activeStudyAreaId);
       await loadNetworkData();
       setRefreshTick((t) => t + 1);
+      notify.success('Microgrid Telemetry Advanced (+60s)', 'Updated feeder currents, bus voltages, and power balance.', {
+        id: 'energy-step',
+      });
     } catch (err: any) {
-      setActionError(err?.message || 'Failed to advance microgrid telemetry simulation.');
+      const msg = err?.message || 'Failed to advance microgrid telemetry simulation.';
+      setActionError(msg);
+      notify.error('Microgrid Step Failed', msg, { id: 'energy-step' });
     } finally {
       setIsAdvancing(false);
     }
@@ -594,7 +610,19 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
 
           <button
             type="button"
-            onClick={() => setAutoAdvance(!autoAdvance)}
+            onClick={() => {
+              const next = !autoAdvance;
+              setAutoAdvance(next);
+              if (next) {
+                notify.info('Microgrid Auto-Advance Enabled', 'Advancing simulated microgrid clock every 10 seconds.', {
+                  id: 'energy-auto-advance',
+                });
+              } else {
+                notify.info('Microgrid Auto-Advance Paused', 'Switched back to manual or passive telemetry sync.', {
+                  id: 'energy-auto-advance',
+                });
+              }
+            }}
             className={`analytics-action-btn ${autoAdvance ? 'analytics-action-btn-success' : 'analytics-action-btn-neutral'}`}
             title="Toggle continuous background simulation advancement"
           >
