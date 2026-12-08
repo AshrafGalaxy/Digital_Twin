@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
@@ -15,6 +14,7 @@ import {
   MultiHorizonLoadForecastResponse,
   QuantileHorizonForecast
 } from '../../services/api';
+import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
 
 export interface QuantileLoadForecastPanelProps {
   buildingId: string;
@@ -373,21 +373,21 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
       {/* Loading State */}
       {isInitialLoading && !forecast && (
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            padding: '28px 16px',
-            borderRadius: '6px',
-            backgroundColor: 'var(--color-surface-subtle)',
-            border: '1px solid var(--color-border)',
-            color: 'var(--color-text-secondary)',
-            fontSize: '12px'
-          }}
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
         >
-          <Activity size={16} className="animate-spin" />
-          <span>Computing 15m, 60m, 4h, and 24h quantile forecasts...</span>
+          <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px' }}>
+            Computing 15m, 60m, 4h, and 24h quantile forecasts...
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
+            <SkeletonCard compact rows={1} />
+            <SkeletonCard compact rows={1} />
+            <SkeletonCard compact rows={1} />
+            <SkeletonCard compact rows={1} />
+          </div>
+          <SkeletonBlock height="110px" radius="6px" />
         </div>
       )}
 

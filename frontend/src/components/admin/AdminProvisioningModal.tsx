@@ -15,6 +15,7 @@ import {
   ApproveInquiryResponse
 } from '../../services/api';
 import { readPlatformPreferences, PlatformPreferences } from '../SettingsModal';
+import { SkeletonCard } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 const PYTEST_FIXTURE_EMAILS = new Set([
@@ -655,8 +656,17 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
 
           {/* Inquiries List Table */}
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px', color: 'var(--color-text-muted)', fontSize: '13px' }}>
-              Loading access inquiries from authoritative database...
+            <div
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '6px 0' }}
+            >
+              <span style={{ color: 'var(--color-text-muted)', fontSize: '12.5px' }}>
+                Loading access inquiries from authoritative database...
+              </span>
+              <SkeletonCard rows={2} showHeader showFooter />
+              <SkeletonCard rows={2} showHeader showFooter />
             </div>
           ) : visibleInquiries.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--color-text-muted)', fontSize: '13px' }}>

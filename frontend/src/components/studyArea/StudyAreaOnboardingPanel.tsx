@@ -20,6 +20,7 @@ import {
   fetchOsmCorridorTopology,
   enrichStudyAreaOsm
 } from '../../services/api';
+import { SkeletonTableRows } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 const LAYER_LABELS: { key: string; label: string }[] = [
@@ -842,7 +843,10 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
               </tr>
             </thead>
             <tbody>
-              {studyAreas.map((area) => {
+              {loading && studyAreas.length === 0 ? (
+                <SkeletonTableRows rows={3} columns={6} />
+              ) : (
+                studyAreas.map((area) => {
                 const hasTopology = area.intersectionsCount > 0 || area.roadSegmentsCount > 0;
                 const isVerifying = verifyingId === area.id;
                 const checkedCount = LAYER_LABELS.filter((layer) => Boolean(draftLayers[layer.key])).length;
@@ -984,7 +988,8 @@ export const StudyAreaOnboardingPanel: React.FC<StudyAreaOnboardingPanelProps> =
                     )}
                   </React.Fragment>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>

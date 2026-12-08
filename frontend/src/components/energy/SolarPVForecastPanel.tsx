@@ -6,10 +6,10 @@ import {
   Cloud,
   AlertTriangle,
   CheckCircle2,
-  ShieldAlert,
-  RefreshCw
+  ShieldAlert
 } from 'lucide-react';
 import { EnergyAssetTelemetry } from '../../types/twin';
+import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
 import {
   SolarPVArrayInfo,
   SolarPVForecastResponse,
@@ -272,9 +272,22 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
       </div>
 
       {loading && !forecast && (
-        <div style={{ padding: '24px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
-          <RefreshCw size={16} className="animate-spin" style={{ display: 'inline', marginRight: '8px' }} />
-          Computing physical solar irradiance and Sandia thermal derating curve...
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+        >
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            Computing physical solar irradiance and Sandia thermal derating curve...
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
+            <SkeletonCard rows={3} showHeader showFooter />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <SkeletonCard compact rows={2} showHeader />
+              <SkeletonBlock height="68px" radius="6px" />
+            </div>
+          </div>
         </div>
       )}
 

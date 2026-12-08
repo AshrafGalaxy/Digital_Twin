@@ -23,6 +23,7 @@ import {
 } from '../../services/api';
 import { ProvenanceBadge } from '../ProvenanceBadge';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { SkeletonKpiGrid } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 interface EnvironmentContextViewProps {
@@ -350,6 +351,16 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
       )}
 
       {/* Main Metric Cards: AQI & Weather */}
+      {(stationsLoading || isLoading) && !hasReading && !fetchError ? (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Loading atmospheric telemetry metrics"
+        >
+          <SkeletonKpiGrid count={4} className="quick-metrics-row-four energy-kpi-grid" />
+        </div>
+      ) : (
       <div className="quick-metrics-row-four energy-kpi-grid">
         {/* AQI Composite */}
         <div className="metric-box">
@@ -451,6 +462,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Main Grid: Particulate Breakdown & Anomaly Detection */}
       <div className="analytics-grid-two-col">

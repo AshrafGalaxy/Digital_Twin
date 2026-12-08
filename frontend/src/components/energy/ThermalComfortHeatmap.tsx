@@ -23,6 +23,7 @@ import {
   normalizeZoneThermalState
 } from '../../services/api';
 import { BuildingAsset, SourceMode } from '../../types/twin';
+import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 const REFERENCE_CORRIDOR_ID = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR';
@@ -883,9 +884,21 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             </div>
 
             {isPrecoolLoading ? (
-              <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-                <RefreshCw size={28} color="var(--color-primary)" className="animate-spin" style={{ margin: '0 auto 10px', display: 'block' }} />
-                <p style={{ margin: 0, fontSize: '13px' }}>Computing 24-hour comparative diurnal physics...</p>
+              <div
+                role="status"
+                aria-live="polite"
+                aria-busy="true"
+                style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '12px 0' }}
+              >
+                <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+                  Computing 24-hour comparative diurnal physics...
+                </p>
+                <div className="thermal-kpi-strip">
+                  <SkeletonCard compact rows={1} />
+                  <SkeletonCard compact rows={1} />
+                  <SkeletonCard compact rows={1} />
+                </div>
+                <SkeletonBlock height="180px" radius="8px" />
               </div>
             ) : precoolResult ? (
               <div>

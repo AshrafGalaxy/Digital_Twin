@@ -31,6 +31,7 @@ import {
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { SkeletonKpiGrid } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 import { ElectricalTopologyTree } from '../energy/ElectricalTopologyTree';
 import { ThreePhaseTelemetryCard } from '../energy/ThreePhaseTelemetryCard';
@@ -443,6 +444,16 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       </div>
 
       {/* Corridor Microgrid Power Flow & Balance Summary Banner */}
+      {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Loading microgrid telemetry summary"
+        >
+          <SkeletonKpiGrid count={4} className="quick-metrics-row-four energy-kpi-grid" />
+        </div>
+      ) : (
       <div className="quick-metrics-row-four energy-kpi-grid">
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -548,6 +559,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Secondary Metrics Strip: PF, Frequency, Carbon, Monitored Load */}
       <div className="energy-summary-strip">

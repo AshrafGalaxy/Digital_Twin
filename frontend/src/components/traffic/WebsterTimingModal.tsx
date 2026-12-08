@@ -6,11 +6,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   X,
-  Sliders,
-  RefreshCw
+  Sliders
 } from 'lucide-react';
 import { WebsterPhaseResult, WebsterTimingPlan } from '../../types/twin';
 import { fetchIntersectionOptimalTiming } from '../../services/api';
+import { SkeletonBlock, SkeletonCard, SkeletonTableRows } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 export interface DistinctSignalPhase {
@@ -170,9 +170,28 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
 
         {/* Loading / Error States */}
         {loading && (
-          <div style={{ padding: '36px', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: '13px' }}>
-            <RefreshCw size={24} className="animate-spin text-muted" style={{ margin: '0 auto 10px' }} />
-            Computing Webster delay minimization and pedestrian clearance invariants...
+          <div
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '8px 0' }}
+          >
+            <span style={{ color: 'var(--color-text-secondary)', fontSize: '12.5px' }}>
+              Computing Webster delay minimization and pedestrian clearance invariants...
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+              <SkeletonCard compact rows={1} />
+              <SkeletonCard compact rows={1} />
+              <SkeletonCard compact rows={1} />
+            </div>
+            <div className="table-responsive analytics-table-frame">
+              <table className="analytics-table">
+                <tbody>
+                  <SkeletonTableRows rows={3} columns={4} />
+                </tbody>
+              </table>
+            </div>
+            <SkeletonBlock height="28px" radius="6px" />
           </div>
         )}
 

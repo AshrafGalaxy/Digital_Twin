@@ -23,6 +23,7 @@ import {
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { ErrorBoundary } from '../common/ErrorBoundary';
+import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 import { WebsterTimingModal } from '../traffic/WebsterTimingModal';
 import { extractStudyAreaMapEntities } from '../../utils/studyAreaGeoJson';
@@ -685,11 +686,26 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
               </div>
             </div>
           </div>
+        ) : loadingSpat ? (
+          <div
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '8px 0' }}
+          >
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>
+              Connecting to controller SPaT feed...
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
+              <SkeletonCard compact rows={1} showHeader={false} />
+              <SkeletonCard compact rows={1} showHeader={false} />
+              <SkeletonCard compact rows={1} showHeader={false} />
+            </div>
+            <SkeletonBlock height="14px" radius="4px" />
+          </div>
         ) : (
           <div style={{ padding: '16px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '12px' }}>
-            {loadingSpat
-              ? 'Connecting to controller SPaT feed...'
-              : streamState === 'disconnected'
+            {streamState === 'disconnected'
               ? 'Backend offline: controller SPaT feed unavailable.'
               : 'No active SPaT controller telemetry available.'}
           </div>

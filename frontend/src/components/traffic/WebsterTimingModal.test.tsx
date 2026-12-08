@@ -118,4 +118,29 @@ describe('WebsterTimingModal BUG-72 shared phase visualization', () => {
     expect(screen.getAllByText('47s')).toHaveLength(2);
     expect(screen.getByText('35s')).toBeInTheDocument();
   });
+
+  it('displays structured KPI and table skeletons while Webster optimization computes', async () => {
+    let resolveTiming!: (plan: WebsterTimingPlan) => void;
+    mockFetchOptimalTiming.mockImplementation(
+      () => new Promise<WebsterTimingPlan>((resolve) => { resolveTiming = resolve; })
+    );
+
+    const { container } = render(
+      <WebsterTimingModal
+        isOpen={true}
+        intersectionId="urn:ngsi-ld:Intersection:PUNE:INT-VN-01"
+        intersectionName="Arterial Junction 01"
+        onClose={() => {}}
+      />
+    );
+
+    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelectorAll('tr.dt-skeleton-table-row').length).toBeGreaterThanOrEqual(3);
+
+    resolveTiming(SHARED_PHASE_PLAN);
+    await waitFor(() => {
+      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+      expect(container.querySelectorAll('tr.dt-skeleton-table-row')).toHaveLength(0);
+    });
+  });
 });

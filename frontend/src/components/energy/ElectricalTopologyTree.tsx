@@ -12,6 +12,7 @@ import {
   Layers
 } from 'lucide-react';
 import { EnergyNodeAsset, EnergyNodeType, EnergyTopologyTreeResponse } from '../../types/twin';
+import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
 
 interface ElectricalTopologyTreeProps {
   topology: EnergyTopologyTreeResponse | null;
@@ -315,11 +316,30 @@ export const ElectricalTopologyTree: React.FC<ElectricalTopologyTreeProps> = ({
 }) => {
   if (isLoading && !topology) {
     return (
-      <div className="analytics-card" style={{ padding: '40px', textAlign: 'center', height: '100%', justifyContent: 'center' }}>
-        <Activity size={24} className="animate-spin text-muted" style={{ margin: '0 auto 10px' }} />
-        <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-          Loading electrical network topology...
-        </span>
+      <div
+        className="analytics-card"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        aria-label="Loading electrical network topology"
+        style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}
+      >
+        <div className="analytics-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Layers size={16} color="var(--color-primary, #2F81F7)" />
+            <span className="card-title">Electrical Single-Line Hierarchy</span>
+          </div>
+          <span className="analytics-meta-pill" style={{ fontSize: '11px', padding: '2px 8px' }}>
+            Loading electrical network topology...
+          </span>
+        </div>
+        <SkeletonCard compact rows={1} showHeader />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '18px' }}>
+          <SkeletonBlock width="88%" height="34px" radius="6px" />
+          <SkeletonBlock width="78%" height="34px" radius="6px" style={{ marginLeft: '16px' }} />
+          <SkeletonBlock width="74%" height="34px" radius="6px" style={{ marginLeft: '16px' }} />
+          <SkeletonBlock width="66%" height="34px" radius="6px" style={{ marginLeft: '32px' }} />
+        </div>
       </div>
     );
   }

@@ -17,6 +17,7 @@ import {
 import { EntityCurrentState, RoadSegmentAsset, IntersectionAsset, SPaTState, SourceMode } from '../types/twin';
 import { ForecastPanel } from './ForecastPanel';
 import { ErrorBoundary } from './common/ErrorBoundary';
+import { SkeletonBlock } from './common/Skeleton';
 import { fetchSegmentComparison, fetchIntersectionSPaT, SegmentComparisonResult } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -411,8 +412,16 @@ export const EntityDetailDrawer: React.FC<EntityDetailDrawerProps> = ({
           <>
             {/* Directional Imbalance Banner */}
             {loadingCompare && (
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', fontStyle: 'italic', padding: '2px 0' }}>
-                Analyzing comparative corridor telemetry...
+              <div
+                role="status"
+                aria-busy="true"
+                style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '6px 0' }}
+              >
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Analyzing comparative corridor telemetry...
+                </span>
+                <SkeletonBlock height="40px" radius="6px" />
+                <SkeletonBlock width="78%" height="14px" radius="4px" />
               </div>
             )}
             {comparisonResult?.directionalImbalance && (

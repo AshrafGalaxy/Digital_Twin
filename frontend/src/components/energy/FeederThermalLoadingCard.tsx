@@ -8,6 +8,7 @@ import {
   fetchPowerBalance,
   PowerBalanceResponse
 } from '../../services/api';
+import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
 
 interface FeederThermalLoadingCardProps {
   substationId?: string;
@@ -163,8 +164,23 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
           No electrical substation or feeder branches are registered for {studyAreaId ? `study area ${studyAreaId}` : 'this corridor'}.
         </div>
       ) : !data ? (
-        <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '12px' }}>
-          Computing live Kirchhoff power conservation and branch thermal margins...
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+        >
+          <span style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>
+            Computing live Kirchhoff power conservation and branch thermal margins...
+          </span>
+          <div className="kirchhoff-kpi-grid">
+            <SkeletonCard compact rows={1} />
+            <SkeletonCard compact rows={1} />
+            <SkeletonCard compact rows={1} />
+            <SkeletonCard compact rows={1} />
+          </div>
+          <SkeletonBlock height="44px" radius="6px" />
+          <SkeletonBlock height="44px" radius="6px" />
         </div>
       ) : (
         <>

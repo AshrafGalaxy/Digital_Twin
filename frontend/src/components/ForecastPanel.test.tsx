@@ -79,4 +79,47 @@ describe('ForecastPanel multi-horizon speed selector (ENH-10)', () => {
     expect(screen.getByText('60-Min Speed Forecast')).toBeInTheDocument();
     expect(screen.getByText('traffic-xgb-v1-60m')).toBeInTheDocument();
   });
+
+  it('displays predictive inference skeleton while initial forecast resolves', async () => {
+    let resolveForecast!: (val: any) => void;
+    vi.mocked(api.fetchTrafficForecast).mockImplementation(
+      () => new Promise((resolve) => { resolveForecast = resolve; })
+    );
+
+    const { container } = render(
+      <ForecastPanel
+        entityType="RoadSegment"
+        entityId="urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01"
+        currentValue={28.0}
+      />
+    );
+
+    expect(container.querySelector('.forecast-panel-loading')).not.toBeNull();
+    expect(container.querySelectorAll('.dt-skeleton-card').length).toBe(1);
+
+    await waitFor(() => {
+      expect(api.fetchTrafficForecast).toHaveBeenCalled();
+    });
+
+    resolveForecast({
+      entityId: 'urn:ngsi-ld:RoadSegment:PUNE:SEG-NR-EB-01',
+      targetMetric: 'averageSpeedKmh',
+      sourceMode: 'PREDICTED',
+      generatedAt: '2026-12-07T14:00:00Z',
+      targetTimestamp: '2026-12-07T14:15:00Z',
+      horizonMinutes: 15,
+      predictedValue: 29.4,
+      confidenceLower: 24.0,
+      confidenceUpper: 35.0,
+      unit: 'km/h',
+      modelVersion: 'traffic-xgb-v1',
+      inputQualityStatus: 'VALID',
+      localityNotice: 'Calibrated simulation series.',
+    });
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+    });
+    expect(screen.getByText('15-Min Speed Forecast')).toBeInTheDocument();
+  });
 });

@@ -2,7 +2,6 @@ import React, { useEffect, useState, useRef } from 'react';
 import {
   TrendingUp,
   Zap,
-  Activity,
   AlertTriangle,
   CheckCircle,
   HelpCircle,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react';
 import { TrafficForecast, EnergyForecast, ConformalIntervalsPayload, ConformalInterval } from '../types/twin';
 import { fetchTrafficForecast, fetchEnergyForecast } from '../services/api';
+import { SkeletonBlock, SkeletonCard } from './common/Skeleton';
 
 interface ConformalCalibrationBoxProps {
   conformalIntervals?: ConformalIntervalsPayload;
@@ -160,11 +160,18 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
 
   if (isInitialLoading && !trafficForecast && !energyForecast) {
     return (
-      <div className="forecast-panel-loading">
-        <Activity size={18} className="animate-spin text-muted" />
+      <div
+        className="forecast-panel-loading"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}
+      >
         <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
           Computing 15m/60m predictive inference...
         </span>
+        <SkeletonCard compact rows={2} showHeader showFooter />
+        <SkeletonBlock height="56px" radius="6px" />
       </div>
     );
   }

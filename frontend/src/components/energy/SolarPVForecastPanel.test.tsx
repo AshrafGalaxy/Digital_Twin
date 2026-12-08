@@ -125,4 +125,54 @@ describe('SolarPVForecastPanel authentic PR evaluation', () => {
     });
     expect(await screen.findByText('91.3%')).toBeInTheDocument();
   });
+
+  it('renders structured solar curve skeleton cards while initial irradiance forecast resolves', async () => {
+    let resolveForecast!: (val: any) => void;
+    vi.mocked(api.fetchSolarPVForecast).mockImplementation(
+      () => new Promise((resolve) => { resolveForecast = resolve; })
+    );
+
+    const { container } = render(<SolarPVForecastPanel activeFacilityId="FAC-01" liveTelemetryMap={{}} />);
+
+    await waitFor(() => {
+      expect(api.fetchSolarPVForecast).toHaveBeenCalled();
+    });
+    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(2);
+
+    resolveForecast({
+      arrayId: 'AST-PV-01',
+      facilityId: 'FAC-01',
+      inverterId: 'INV-01',
+      forecastGeneratedAt: '2026-10-23T06:00:00Z',
+      sourceMode: 'SIMULATION',
+      qualityStatus: 'VALID',
+      ratedPeakPowerKw: 1200,
+      collectorAreaSqm: 6500,
+      nominalEfficiency: 0.185,
+      thermalDeratingCoeff: 0.004,
+      peakExpectedPowerKw: 980,
+      dailyExpectedEnergyKwh: 5200,
+      advisoryNotice: 'Advisory only',
+      horizons: [],
+      curve24h: [
+        {
+          horizonMinutes: 60,
+          targetTimestamp: '2026-10-23T12:00:00Z',
+          localHour: 12,
+          ghiWPerSqm: 820,
+          poaIrradianceWPerSqm: 845,
+          ambientTemperatureC: 31,
+          cellTemperatureC: 54,
+          thermalDeratingFactor: 0.884,
+          thermalDeratingLossPct: 11.6,
+          expectedPowerKw: 865,
+          isDaylight: true,
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+    });
+  });
 });
