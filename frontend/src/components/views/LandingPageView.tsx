@@ -15,7 +15,9 @@ import {
   LogIn,
   LogOut,
   Gauge,
-  MapPin
+  MapPin,
+  TrendingUp,
+  HelpCircle
 } from 'lucide-react';
 import { TabId } from '../Header';
 import { AuthUser } from '../../types/twin';
@@ -40,6 +42,73 @@ interface LandingPageViewProps {
   onSignOut?: () => void;
 }
 
+interface FeatureNavItem {
+  id: string;
+  label: string;
+  description: string;
+  group: 'Architecture & Analytics' | 'Trust & Operations';
+  icon: React.ReactNode;
+}
+
+const LANDING_FEATURE_ITEMS: FeatureNavItem[] = [
+  {
+    id: 'pillars',
+    label: 'Telemetry',
+    description: 'Multi-domain urban sensors and KPI pillars',
+    group: 'Architecture & Analytics',
+    icon: <Activity size={15} />,
+  },
+  {
+    id: 'assets-showcase',
+    label: 'Physical Assets',
+    description: 'Intersections, transit stops, segments and facilities',
+    group: 'Architecture & Analytics',
+    icon: <Layers size={15} />,
+  },
+  {
+    id: 'transformation',
+    label: 'Impact Comparison',
+    description: 'Baseline vs digital twin performance deltas',
+    group: 'Architecture & Analytics',
+    icon: <TrendingUp size={15} />,
+  },
+  {
+    id: 'how-it-works',
+    label: 'Execution Pipeline',
+    description: 'Ingestion, XGBoost inference and SUMO simulation',
+    group: 'Architecture & Analytics',
+    icon: <Cpu size={15} />,
+  },
+  {
+    id: 'governance',
+    label: 'Governance Protocol',
+    description: 'Advisory authorization and audit trail',
+    group: 'Trust & Operations',
+    icon: <ShieldCheck size={15} />,
+  },
+  {
+    id: 'operations',
+    label: 'Agency Operations',
+    description: 'Role-scoped municipal command consoles',
+    group: 'Trust & Operations',
+    icon: <Gauge size={15} />,
+  },
+  {
+    id: 'provenance',
+    label: 'Provenance',
+    description: 'Source isolation and data honesty guarantees',
+    group: 'Trust & Operations',
+    icon: <Database size={15} />,
+  },
+  {
+    id: 'faq',
+    label: 'FAQ',
+    description: 'Safety boundaries, privacy and onboarding answers',
+    group: 'Trust & Operations',
+    icon: <HelpCircle size={15} />,
+  },
+];
+
 export const LandingPageView: React.FC<LandingPageViewProps> = ({
   onLaunchConsole,
   onNavigateAuth,
@@ -49,6 +118,9 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 }) => {
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isFeaturesMenuOpen, setIsFeaturesMenuOpen] = useState<boolean>(false);
+  const featuresMenuRef = useRef<HTMLDivElement | null>(null);
+  const featuresButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const handleOpenProvisioning = () => {
     if (onNavigateProvisioning) {
@@ -82,8 +154,33 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
 
 
+  useEffect(() => {
+    if (!isFeaturesMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        featuresMenuRef.current &&
+        !featuresMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsFeaturesMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsFeaturesMenuOpen(false);
+        featuresButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFeaturesMenuOpen]);
+
   const scrollToAnchor = (id: string) => {
     setIsMobileMenuOpen(false);
+    setIsFeaturesMenuOpen(false);
     const element = document.getElementById(id);
     if (element) {
       element.scrollIntoView({ behavior: 'smooth' });
@@ -130,15 +227,55 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <span className="brand-name">Digital Twin</span>
           </div>
 
-          <div className="landing-nav-links">
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('pillars')}>Telemetry</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('assets-showcase')}>Assets</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('transformation')}>Impact</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('how-it-works')}>Pipeline</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('governance')}>Governance</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('operations')}>Operations</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('provenance')}>Provenance</button>
-            <button className="landing-nav-link" onClick={() => scrollToAnchor('faq')}>FAQ</button>
+          <div className="landing-nav-links" ref={featuresMenuRef}>
+            <button
+              ref={featuresButtonRef}
+              type="button"
+              className={`landing-nav-link landing-features-trigger ${isFeaturesMenuOpen ? 'open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={isFeaturesMenuOpen}
+              onClick={() => setIsFeaturesMenuOpen((prev) => !prev)}
+            >
+              <span>Features</span>
+              <ChevronDown
+                size={14}
+                className={`landing-features-chevron ${isFeaturesMenuOpen ? 'rotated' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {isFeaturesMenuOpen && (
+              <div
+                className="landing-features-menu"
+                role="menu"
+                aria-label="Platform Features Navigation"
+              >
+                {(['Architecture & Analytics', 'Trust & Operations'] as const).map((groupName) => (
+                  <div key={groupName} className="landing-features-group">
+                    <div className="landing-features-group-title">{groupName}</div>
+                    <div className="landing-features-group-list">
+                      {LANDING_FEATURE_ITEMS.filter((item) => item.group === groupName).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="menuitem"
+                          className="landing-features-item"
+                          onClick={() => scrollToAnchor(item.id)}
+                        >
+                          <span className="landing-features-item-icon" aria-hidden="true">
+                            {item.icon}
+                          </span>
+                          <span className="landing-features-item-copy">
+                            <span className="landing-features-item-label">{item.label}</span>
+                            <span className="landing-features-item-desc">{item.description}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="landing-nav-actions">
@@ -197,14 +334,20 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
         {/* Mobile Dropdown Panel */}
         {isMobileMenuOpen && (
           <div className="landing-mobile-menu">
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('pillars')}>Telemetry</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('assets-showcase')}>Physical Assets</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('transformation')}>Impact Comparison</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('how-it-works')}>Execution Pipeline</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('governance')}>Governance Protocol</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('operations')}>Agency Operations</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('provenance')}>Provenance</button>
-            <button className="landing-mobile-item" onClick={() => scrollToAnchor('faq')}>FAQ</button>
+            <div className="landing-mobile-group-label">Features</div>
+            {LANDING_FEATURE_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="landing-mobile-item"
+                onClick={() => scrollToAnchor(item.id)}
+              >
+                <span className="landing-mobile-item-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            ))}
             {authUser && (
               <>
                 <button className="landing-mobile-item" onClick={onSignOut}>
