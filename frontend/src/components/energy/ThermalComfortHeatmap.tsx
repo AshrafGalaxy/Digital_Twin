@@ -23,7 +23,7 @@ import {
   normalizeZoneThermalState
 } from '../../services/api';
 import { BuildingAsset, SourceMode } from '../../types/twin';
-import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 const REFERENCE_CORRIDOR_ID = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR';
@@ -888,15 +888,19 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                 role="status"
                 aria-live="polite"
                 aria-busy="true"
-                style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '12px 0' }}
+                aria-label="Computing 24-hour pre-cooling comparison"
+                style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
               >
-                <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                  Computing 24-hour comparative diurnal physics...
-                </p>
                 <div className="thermal-kpi-strip">
-                  <SkeletonCard compact rows={1} />
-                  <SkeletonCard compact rows={1} />
-                  <SkeletonCard compact rows={1} />
+                  {['Cost Savings', 'Peak Demand Shaved', 'Pre-Cooling Total Cost'].map((label) => (
+                    <div key={label} className="thermal-stat-tile">
+                      <div className="thermal-stat-label">{label}:</div>
+                      <div style={{ margin: '4px 0' }}>
+                        <SkeletonBlock width="84px" height="20px" radius="4px" />
+                      </div>
+                      <SkeletonBlock width="104px" height="12px" radius="4px" />
+                    </div>
+                  ))}
                 </div>
                 <SkeletonBlock height="180px" radius="8px" />
               </div>

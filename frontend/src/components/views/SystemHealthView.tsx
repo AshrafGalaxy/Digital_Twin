@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { SourceMode, StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
-import { SkeletonKpiGrid, SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonBlock, SkeletonTableRows } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
@@ -90,83 +90,70 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
   const [streamerActionLoading, setStreamerActionLoading] = useState<'tick_once' | 'toggle' | null>(null);
 
   const fetchHealth = async () => {
-    try {
-      setRefreshing(true);
-      setFetchError(null);
-      setCatalogError(null);
-      setRollupsError(null);
-      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const [healthRes, catalogRes, quarantineRes, rollupsRes, streamerRes, driftRes, shmRes] = await Promise.allSettled([
-        fetchSystemHealth(activeStudyAreaId),
-        fetchDatasetManifests(),
-        fetchQuarantineQueue(),
-        fetchTrafficRollups(),
-        fetchStreamerStatus(),
-        fetchFeatureDrift(6),
-        fetchShmStructures(activeStudyAreaId)
-      ]);
-      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    setRefreshing(true);
+    setFetchError(null);
+    setCatalogError(null);
+    setRollupsError(null);
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-      if (healthRes.status === 'fulfilled') {
-        setHealthData(healthRes.value);
+    const healthPromise = fetchSystemHealth(activeStudyAreaId)
+      .then((data) => {
+        const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        setHealthData(data);
         setHealthLatencyMs(Math.round((t1 - t0) * 10) / 10);
-      } else {
+      })
+      .catch((err: any) => {
         setHealthLatencyMs(null);
         setHealthData(null);
         setFetchError(
-          healthRes.reason?.message ||
+          err?.message ||
             'Health telemetry service currently unreachable. Subsystem status may be incomplete.'
         );
-      }
+      });
 
-      if (catalogRes.status === 'fulfilled') {
-        setCatalogData(catalogRes.value);
-      } else {
+    const catalogPromise = fetchDatasetManifests()
+      .then((data) => setCatalogData(data))
+      .catch((err: any) => {
         setCatalogData(null);
-        setCatalogError(catalogRes.reason?.message || 'Failed to load dataset governance catalog.');
-      }
+        setCatalogError(err?.message || 'Failed to load dataset governance catalog.');
+      });
 
-      if (quarantineRes.status === 'fulfilled') {
-        setQuarantineData(quarantineRes.value);
-      } else {
-        setQuarantineData(null);
-      }
+    const quarantinePromise = fetchQuarantineQueue()
+      .then((data) => setQuarantineData(data))
+      .catch(() => setQuarantineData(null));
 
-      if (rollupsRes.status === 'fulfilled') {
-        setRollupsData(rollupsRes.value);
-      } else {
+    const rollupsPromise = fetchTrafficRollups()
+      .then((data) => setRollupsData(data))
+      .catch((err: any) => {
         setRollupsData(null);
-        setRollupsError(rollupsRes.reason?.message || 'Failed to query 15-minute traffic rollups.');
-      }
+        setRollupsError(err?.message || 'Failed to query 15-minute traffic rollups.');
+      });
 
-      if (streamerRes.status === 'fulfilled') {
-        setStreamerData(streamerRes.value);
-      } else {
+    const streamerPromise = fetchStreamerStatus()
+      .then((data) => setStreamerData(data))
+      .catch((err: any) => {
         setStreamerData(null);
-        setStreamerError(
-          (prev) => prev || streamerRes.reason?.message || 'Streamer status unavailable.'
-        );
-      }
+        setStreamerError((prev) => prev || err?.message || 'Streamer status unavailable.');
+      });
 
-      if (driftRes.status === 'fulfilled') {
-        setDriftData(driftRes.value);
-      } else {
-        setDriftData(null);
-      }
+    const driftPromise = fetchFeatureDrift(6)
+      .then((data) => setDriftData(data))
+      .catch(() => setDriftData(null));
 
-      if (shmRes.status === 'fulfilled' && Array.isArray(shmRes.value)) {
-        setShmStructures(shmRes.value);
-      } else {
-        setShmStructures([]);
-      }
-    } catch (err: any) {
-      console.error('Failed to fetch system health, manifests, quarantine, or streamer status', err);
-      setHealthData(null);
-      setHealthLatencyMs(null);
-      setFetchError(
-        err?.message ||
-          'Failed to fetch system health diagnostics and telemetry catalog. Please verify backend service availability.'
-      );
+    const shmPromise = fetchShmStructures(activeStudyAreaId)
+      .then((data) => setShmStructures(Array.isArray(data) ? data : []))
+      .catch(() => setShmStructures([]));
+
+    try {
+      await Promise.allSettled([
+        healthPromise,
+        catalogPromise,
+        quarantinePromise,
+        rollupsPromise,
+        streamerPromise,
+        driftPromise,
+        shmPromise,
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -360,80 +347,105 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       )}
 
       {/* Subsystem Health KPI Cards Grid */}
-      {refreshing && !healthData && !fetchError ? (
-        <div role="status" aria-live="polite" aria-busy="true" aria-label="Loading subsystem health telemetry">
-          <SkeletonKpiGrid count={4} />
-        </div>
-      ) : (
-        <div className="eval-kpi-grid">
-          {/* Database Persistence Engine */}
-          <div className="analytics-card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-                {subsystems.databaseBackend === 'postgresql' ? 'PostgreSQL / TimescaleDB' : 'SQLite Resilient Engine'}
-              </span>
-              <Database size={14} color="var(--color-primary)" />
-            </div>
-            <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.database ? 'var(--color-success)' : 'var(--color-warning)', fontFamily: 'var(--font-mono)' }}>
-              {subsystems.database
-                ? (subsystems.databaseBackend === 'postgresql' ? 'Online & Synced' : 'Online (Resilient Local)')
-                : 'Degraded / Offline'}
-            </div>
-            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-              {subsystems.databaseTablesCount ?? 0} schema tables |{' '}
-              {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
-            </div>
+      <div className="eval-kpi-grid" aria-busy={refreshing && !healthData && !fetchError}>
+        {/* Database Persistence Engine */}
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              {subsystems.databaseBackend === 'postgresql' ? 'PostgreSQL / TimescaleDB' : 'Database Engine'}
+            </span>
+            <Database size={14} color="var(--color-primary)" />
           </div>
+          {refreshing && !healthData && !fetchError ? (
+            <>
+              <div style={{ padding: '2px 0' }}>
+                <SkeletonBlock width="142px" height="20px" radius="4px" />
+              </div>
+              <div style={{ marginTop: '6px' }}>
+                <SkeletonBlock width="168px" height="12px" radius="4px" />
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.database ? 'var(--color-success)' : 'var(--color-warning)', fontFamily: 'var(--font-mono)' }}>
+                {subsystems.database
+                  ? (subsystems.databaseBackend === 'postgresql' ? 'Online & Synced' : 'Online (Resilient Local)')
+                  : 'Degraded / Offline'}
+              </div>
+              <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                {subsystems.databaseTablesCount ?? 0} schema tables |{' '}
+                {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
+              </div>
+            </>
+          )}
+        </div>
 
-          {/* Traffic XGBoost Model */}
-          <div className="analytics-card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-                Traffic ML Inference
-              </span>
-              <Cpu size={14} color="var(--color-warning)" />
+        {/* Traffic XGBoost Model */}
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              Traffic ML Inference
+            </span>
+            <Cpu size={14} color="var(--color-warning)" />
+          </div>
+          {refreshing && !healthData && !fetchError ? (
+            <div style={{ padding: '2px 0' }}>
+              <SkeletonBlock width="118px" height="20px" radius="4px" />
             </div>
+          ) : (
             <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlTrafficModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
               {subsystems.mlTrafficModel ? 'Model Active' : 'Offline'}
             </div>
-            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-              XGBoost speed forecaster (15-min horizon)
-            </div>
+          )}
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            XGBoost speed forecaster (15-min horizon)
           </div>
+        </div>
 
-          {/* Energy XGBoost Model */}
-          <div className="analytics-card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-                Energy ML Inference
-              </span>
-              <Cpu size={14} color="var(--color-success)" />
+        {/* Energy XGBoost Model */}
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              Energy ML Inference
+            </span>
+            <Cpu size={14} color="var(--color-success)" />
+          </div>
+          {refreshing && !healthData && !fetchError ? (
+            <div style={{ padding: '2px 0' }}>
+              <SkeletonBlock width="118px" height="20px" radius="4px" />
             </div>
+          ) : (
             <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlEnergyModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
               {subsystems.mlEnergyModel ? 'Model Active' : 'Offline'}
             </div>
-            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-              XGBoost load forecaster (60-min horizon)
-            </div>
+          )}
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            XGBoost load forecaster (60-min horizon)
           </div>
+        </div>
 
-          {/* Simulation Engine */}
-          <div className="analytics-card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-                SUMO Simulation Engine
-              </span>
-              <Layers size={14} color="var(--color-primary)" />
+        {/* Simulation Engine */}
+        <div className="analytics-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+              SUMO Simulation Engine
+            </span>
+            <Layers size={14} color="var(--color-primary)" />
+          </div>
+          {refreshing && !healthData && !fetchError ? (
+            <div style={{ padding: '2px 0' }}>
+              <SkeletonBlock width="148px" height="20px" radius="4px" />
             </div>
+          ) : (
             <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.simulationEngine ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
               {subsystems.simulationEngine ? 'Ready & Calibrated' : 'Offline'}
             </div>
-            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-              Microscopic corridor kinematics sandbox
-            </div>
+          )}
+          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+            Microscopic corridor kinematics sandbox
           </div>
         </div>
-      )}
+      </div>
 
       {/* Main Grid: Pipeline Diagnostics & Ingestion Quality */}
       <div className="health-diagnostics-grid">
@@ -491,34 +503,48 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {refreshing && !healthData && !fetchError ? (
-                  <SkeletonTableRows rows={5} columns={4} />
-                ) : (
-                  <>
                 <tr>
                   <td>Schema Compliance (NGSI-LD)</td>
                   <td className="mono-cell">
-                    {isBackendOffline || subsystems.schemaCompliancePct === undefined
-                      ? 'Unavailable'
-                      : `${Number(subsystems.schemaCompliancePct).toFixed(1)}%`}
+                    {refreshing && !healthData && !fetchError ? (
+                      <SkeletonBlock width="68px" height="14px" radius="4px" />
+                    ) : isBackendOffline || subsystems.schemaCompliancePct === undefined ? (
+                      'Unavailable'
+                    ) : (
+                      `${Number(subsystems.schemaCompliancePct).toFixed(1)}%`
+                    )}
                   </td>
                   <td>Pydantic canonical validator</td>
                   <td>
-                    <span className={`status-pill ${isBackendOffline ? 'status-review' : 'status-active'}`}>
-                      {isBackendOffline ? 'Offline' : 'Pass'}
-                    </span>
+                    {refreshing && !healthData && !fetchError ? (
+                      <SkeletonBlock width="58px" height="20px" radius="999px" />
+                    ) : (
+                      <span className={`status-pill ${isBackendOffline ? 'status-review' : 'status-active'}`}>
+                        {isBackendOffline ? 'Offline' : 'Pass'}
+                      </span>
+                    )}
                   </td>
                 </tr>
                 <tr>
                   <td>MQTT Transport Broker</td>
-                  <td className="mono-cell">{subsystems.mqttBrokerHost || '127.0.0.1:1883'}</td>
+                  <td className="mono-cell">
+                    {refreshing && !healthData && !fetchError ? (
+                      <SkeletonBlock width="108px" height="14px" radius="4px" />
+                    ) : (
+                      subsystems.mqttBrokerHost || '127.0.0.1:1883'
+                    )}
+                  </td>
                   <td>In-process fallback when broker absent</td>
                   <td>
-                    <span className={`status-pill ${
-                      isBackendOffline ? 'status-review' : subsystems.mqttBrokerConnected ? 'status-active' : 'status-review'
-                    }`}>
-                      {isBackendOffline ? 'Offline' : subsystems.mqttBrokerConnected ? 'Connected' : 'Standby (In-Process)'}
-                    </span>
+                    {refreshing && !healthData && !fetchError ? (
+                      <SkeletonBlock width="84px" height="20px" radius="999px" />
+                    ) : (
+                      <span className={`status-pill ${
+                        isBackendOffline ? 'status-review' : subsystems.mqttBrokerConnected ? 'status-active' : 'status-review'
+                      }`}>
+                        {isBackendOffline ? 'Offline' : subsystems.mqttBrokerConnected ? 'Connected' : 'Standby (In-Process)'}
+                      </span>
+                    )}
                   </td>
                 </tr>
                 <tr>
@@ -542,17 +568,27 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 <tr>
                   <td>API Diagnostic Latency</td>
                   <td className="mono-cell">
-                    {isBackendOffline || healthLatencyMs === null ? 'Unreachable' : `${healthLatencyMs.toFixed(1)} ms`}
+                    {refreshing && !healthData && !fetchError ? (
+                      <SkeletonBlock width="64px" height="14px" radius="4px" />
+                    ) : isBackendOffline || healthLatencyMs === null ? (
+                      'Unreachable'
+                    ) : (
+                      `${healthLatencyMs.toFixed(1)} ms`
+                    )}
                   </td>
                   <td>&lt; 250 ms target SLA</td>
                   <td>
-                    <span className={`status-pill ${
-                      isBackendOffline || healthLatencyMs === null || healthLatencyMs >= 250
-                        ? 'status-review'
-                        : 'status-active'
-                    }`}>
-                      {isBackendOffline || healthLatencyMs === null ? 'Offline' : healthLatencyMs < 250 ? 'Nominal' : 'Slow'}
-                    </span>
+                    {refreshing && !healthData && !fetchError ? (
+                      <SkeletonBlock width="62px" height="20px" radius="999px" />
+                    ) : (
+                      <span className={`status-pill ${
+                        isBackendOffline || healthLatencyMs === null || healthLatencyMs >= 250
+                          ? 'status-review'
+                          : 'status-active'
+                      }`}>
+                        {isBackendOffline || healthLatencyMs === null ? 'Offline' : healthLatencyMs < 250 ? 'Nominal' : 'Slow'}
+                      </span>
+                    )}
                   </td>
                 </tr>
                 <tr>
@@ -658,35 +694,41 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 <tr>
                   <td>Continuous 15m Aggregates</td>
                   <td className="mono-cell">
-                    {rollupsError
-                      ? 'Unavailable'
-                      : rollupsData
-                      ? `${rollupsData.totalRecords} rollup windows`
-                      : 'Unavailable'}
+                    {refreshing && !rollupsData && !rollupsError ? (
+                      <SkeletonBlock width="108px" height="14px" radius="4px" />
+                    ) : rollupsError ? (
+                      'Unavailable'
+                    ) : rollupsData ? (
+                      `${rollupsData.totalRecords} rollup windows`
+                    ) : (
+                      'Unavailable'
+                    )}
                   </td>
                   <td>900-second window materialization</td>
                   <td>
-                    <span
-                      className={`status-pill ${
-                        rollupsError || isBackendOffline
-                          ? 'status-review'
+                    {refreshing && !rollupsData && !rollupsError ? (
+                      <SkeletonBlock width="58px" height="20px" radius="999px" />
+                    ) : (
+                      <span
+                        className={`status-pill ${
+                          rollupsError || isBackendOffline
+                            ? 'status-review'
+                            : rollupsData && rollupsData.totalRecords > 0
+                            ? 'status-active'
+                            : 'status-review'
+                        }`}
+                      >
+                        {rollupsError
+                          ? 'Error'
+                          : isBackendOffline
+                          ? 'Offline'
                           : rollupsData && rollupsData.totalRecords > 0
-                          ? 'status-active'
-                          : 'status-review'
-                      }`}
-                    >
-                      {rollupsError
-                        ? 'Error'
-                        : isBackendOffline
-                        ? 'Offline'
-                        : rollupsData && rollupsData.totalRecords > 0
-                        ? 'Active'
-                        : 'Empty'}
-                    </span>
+                          ? 'Active'
+                          : 'Empty'}
+                      </span>
+                    )}
                   </td>
                 </tr>
-                  </>
-                )}
               </tbody>
             </table>
           </div>

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { WebsterPhaseResult, WebsterTimingPlan } from '../../types/twin';
 import { fetchIntersectionOptimalTiming } from '../../services/api';
-import { SkeletonBlock, SkeletonCard, SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonBlock, SkeletonTableRows } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 export interface DistinctSignalPhase {
@@ -174,24 +174,48 @@ export const WebsterTimingModal: React.FC<WebsterTimingModalProps> = ({
             role="status"
             aria-live="polite"
             aria-busy="true"
-            style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '8px 0' }}
+            aria-label="Computing Webster delay minimization timing plan"
+            style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
           >
-            <span style={{ color: 'var(--color-text-secondary)', fontSize: '12.5px' }}>
-              Computing Webster delay minimization and pedestrian clearance invariants...
-            </span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
-              <SkeletonCard compact rows={1} />
-              <SkeletonCard compact rows={1} />
-              <SkeletonCard compact rows={1} />
+            <div className="quick-metrics-row-four">
+              {[
+                'Optimal Cycle Length',
+                'Average Vehicle Delay',
+                'Estimated Delay Reduction',
+                'Critical Flow Ratio (Y)'
+              ].map((label) => (
+                <div key={label} className="metric-box">
+                  <span className="metric-box-label">{label}</span>
+                  <span className="metric-box-val">
+                    <SkeletonBlock width="78px" height="22px" radius="4px" />
+                  </span>
+                  <span className="metric-box-sub">
+                    <SkeletonBlock width="118px" height="12px" radius="4px" />
+                  </span>
+                </div>
+              ))}
             </div>
-            <div className="table-responsive analytics-table-frame">
+            <SkeletonBlock width="100%" height="14px" radius="4px" />
+            <div className="table-responsive">
               <table className="analytics-table">
+                <thead>
+                  <tr>
+                    <th>Phase</th>
+                    <th>Approach</th>
+                    <th>Baseline (s)</th>
+                    <th>Green (s)</th>
+                    <th>Split</th>
+                    <th>Flow Ratio (y)</th>
+                    <th>Saturation (x)</th>
+                    <th>Ped Clear (s)</th>
+                    <th>Delay (s/veh)</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  <SkeletonTableRows rows={3} columns={4} />
+                  <SkeletonTableRows rows={3} columns={9} />
                 </tbody>
               </table>
             </div>
-            <SkeletonBlock height="28px" radius="6px" />
           </div>
         )}
 

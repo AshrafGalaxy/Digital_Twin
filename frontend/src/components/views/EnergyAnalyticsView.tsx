@@ -31,7 +31,7 @@ import {
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
-import { SkeletonKpiGrid } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 import { ElectricalTopologyTree } from '../energy/ElectricalTopologyTree';
 import { ThreePhaseTelemetryCard } from '../energy/ThreePhaseTelemetryCard';
@@ -444,23 +444,17 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       </div>
 
       {/* Corridor Microgrid Power Flow & Balance Summary Banner */}
-      {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          aria-label="Loading microgrid telemetry summary"
-        >
-          <SkeletonKpiGrid count={4} className="quick-metrics-row-four energy-kpi-grid" />
-        </div>
-      ) : (
       <div className="quick-metrics-row-four energy-kpi-grid">
         <div className="metric-box">
           <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>Net Grid Import</span>
             <GitFork size={13} color="var(--color-warning)" />
           </span>
-          {typeof summaryGridImportKw === 'number' ? (
+          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
+            <span className="metric-box-val">
+              <SkeletonBlock width="92px" height="22px" radius="4px" />
+            </span>
+          ) : typeof summaryGridImportKw === 'number' ? (
             <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
               {summaryGridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small>kW</small>
             </span>
@@ -479,7 +473,16 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
             <span>Rooftop Solar PV</span>
             <Sun size={13} color="var(--color-success)" />
           </span>
-          {typeof summaryGenKw === 'number' ? (
+          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="92px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="136px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof summaryGenKw === 'number' ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: 'var(--color-success)' }}>
                 +{summaryGenKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small>kW</small>
@@ -507,7 +510,16 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
             <span>BESS Storage</span>
             <BatteryCharging size={13} color="var(--color-accent-violet)" />
           </span>
-          {typeof summaryBessKw === 'number' && typeof summaryBessSoc === 'number' ? (
+          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="84px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="128px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof summaryBessKw === 'number' && typeof summaryBessSoc === 'number' ? (
             <>
               <span
                 className="metric-box-val font-mono"
@@ -536,7 +548,16 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
             <span>EV Charging Plaza</span>
             <Car size={13} color="var(--color-accent-violet)" />
           </span>
-          {typeof summaryEvLoadKw === 'number' ? (
+          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="88px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="132px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof summaryEvLoadKw === 'number' ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: 'var(--color-accent-violet)' }}>
                 {summaryEvLoadKw.toFixed(0)} <small>kW</small>
@@ -559,7 +580,6 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
           )}
         </div>
       </div>
-      )}
 
       {/* Secondary Metrics Strip: PF, Frequency, Carbon, Monitored Load */}
       <div className="energy-summary-strip">

@@ -55,12 +55,12 @@ describe('Skeleton primitives and ViewLoadingFallback', () => {
     expect(firstCellBar.style.width).toBe('20%');
   });
 
-  it('renders ViewLoadingFallback with accessible loading announcement and skeleton layout', () => {
+  it('renders ViewLoadingFallback with accessible neutral status shell', () => {
     const { container } = render(<ViewLoadingFallback label="System Health" />);
     const status = screen.getByRole('status');
     expect(status.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByText('Loading System Health...')).toBeInTheDocument();
     expect(screen.getByText('Initializing module chunk')).toBeInTheDocument();
-    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(6);
+    expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
   });
 });

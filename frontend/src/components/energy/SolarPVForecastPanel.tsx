@@ -9,7 +9,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { EnergyAssetTelemetry } from '../../types/twin';
-import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 import {
   SolarPVArrayInfo,
   SolarPVForecastResponse,
@@ -276,17 +276,19 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
           role="status"
           aria-live="polite"
           aria-busy="true"
-          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+          aria-label="Loading solar irradiance forecast"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}
         >
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Computing physical solar irradiance and Sandia thermal derating curve...
-          </span>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
-            <SkeletonCard rows={3} showHeader showFooter />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <SkeletonCard compact rows={2} showHeader />
-              <SkeletonBlock height="68px" radius="6px" />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+              <span style={{ fontWeight: 600 }}>24-Hour Yield (kW) & GHI Irradiance (W/m2)</span>
+              <SkeletonBlock width="140px" height="13px" radius="4px" />
             </div>
+            <SkeletonBlock width="100%" height="190px" radius="6px" />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <SkeletonBlock width="100%" height="108px" radius="6px" />
+            <SkeletonBlock width="100%" height="96px" radius="6px" />
           </div>
         </div>
       )}

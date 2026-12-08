@@ -23,7 +23,7 @@ import {
 } from '../../types/twin';
 import { ForecastPanel } from '../ForecastPanel';
 import { ErrorBoundary } from '../common/ErrorBoundary';
-import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 import { WebsterTimingModal } from '../traffic/WebsterTimingModal';
 import { extractStudyAreaMapEntities } from '../../utils/studyAreaGeoJson';
@@ -688,20 +688,51 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
           </div>
         ) : loadingSpat ? (
           <div
+            className="spat-metrics-grid"
             role="status"
             aria-live="polite"
             aria-busy="true"
-            style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '8px 0' }}
+            aria-label="Connecting to controller SPaT feed"
           >
-            <span style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>
-              Connecting to controller SPaT feed...
-            </span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' }}>
-              <SkeletonCard compact rows={1} showHeader={false} />
-              <SkeletonCard compact rows={1} showHeader={false} />
-              <SkeletonCard compact rows={1} showHeader={false} />
+            <div className="spat-metric-tile">
+              <div className="spat-signal-housing" aria-hidden="true">
+                <div className="spat-lamp" />
+                <div className="spat-lamp" />
+                <div className="spat-lamp" />
+              </div>
+              <div className="spat-metric-body">
+                <span className="spat-metric-label">Active Aspect</span>
+                <div className="spat-metric-inline">
+                  <SkeletonBlock width="64px" height="16px" radius="4px" />
+                  <SkeletonBlock width="58px" height="16px" radius="999px" />
+                </div>
+              </div>
             </div>
-            <SkeletonBlock height="14px" radius="4px" />
+            <div className="spat-metric-tile">
+              <div className="spat-metric-body">
+                <span className="spat-metric-label">Controlled Movement</span>
+                <div className="spat-metric-inline">
+                  <SkeletonBlock width="128px" height="16px" radius="4px" />
+                  <SkeletonBlock width="68px" height="16px" radius="999px" />
+                </div>
+              </div>
+            </div>
+            <div className="spat-metric-tile">
+              <Clock size={16} color="#2DD4BF" style={{ flexShrink: 0 }} aria-hidden="true" />
+              <div className="spat-metric-body">
+                <span className="spat-metric-label">Stage Countdown</span>
+                <SkeletonBlock width="58px" height="18px" radius="4px" />
+              </div>
+            </div>
+            <div className="spat-metric-tile spat-cycle-tile">
+              <div className="spat-cycle-header">
+                <span className="spat-metric-label">Cycle Elapsed</span>
+                <SkeletonBlock width="64px" height="13px" radius="4px" />
+              </div>
+              <div className="spat-cycle-track">
+                <SkeletonBlock width="100%" height="6px" radius="3px" />
+              </div>
+            </div>
           </div>
         ) : (
           <div style={{ padding: '16px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '12px' }}>

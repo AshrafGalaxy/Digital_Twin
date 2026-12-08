@@ -241,9 +241,11 @@ describe('SystemHealthView BUG-86 dynamic metrics, real rollups, and error propa
       />
     );
 
-    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll('.eval-kpi-grid .dt-skeleton-line').length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll('table.analytics-table .dt-skeleton-line').length).toBeGreaterThanOrEqual(6);
     expect(container.querySelectorAll('tr.dt-skeleton-table-row').length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByText('Degraded / Offline')).not.toBeInTheDocument();
+    expect(screen.getByText('Schema Compliance (NGSI-LD)')).toBeInTheDocument();
 
     resolveHealth({
       status: 'HEALTHY',
@@ -265,7 +267,7 @@ describe('SystemHealthView BUG-86 dynamic metrics, real rollups, and error propa
     });
 
     await waitFor(() => {
-      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+      expect(container.querySelectorAll('.eval-kpi-grid .dt-skeleton-line')).toHaveLength(0);
       expect(container.querySelectorAll('tr.dt-skeleton-table-row')).toHaveLength(0);
     });
     expect(screen.getByText('No dataset manifests returned by catalog service.')).toBeInTheDocument();

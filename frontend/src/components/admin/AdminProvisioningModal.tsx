@@ -15,7 +15,7 @@ import {
   ApproveInquiryResponse
 } from '../../services/api';
 import { readPlatformPreferences, PlatformPreferences } from '../SettingsModal';
-import { SkeletonCard } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 const PYTEST_FIXTURE_EMAILS = new Set([
@@ -660,13 +660,36 @@ export const AdminProvisioningModal: React.FC<AdminProvisioningModalProps> = ({
               role="status"
               aria-live="polite"
               aria-busy="true"
-              style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '6px 0' }}
+              aria-label="Loading access inquiries"
+              style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
             >
-              <span style={{ color: 'var(--color-text-muted)', fontSize: '12.5px' }}>
-                Loading access inquiries from authoritative database...
-              </span>
-              <SkeletonCard rows={2} showHeader showFooter />
-              <SkeletonCard rows={2} showHeader showFooter />
+              {[0, 1].map((idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                    boxShadow: 'var(--shadow-sm)'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <SkeletonBlock width="96px" height="14px" radius="4px" />
+                      <SkeletonBlock width="68px" height="18px" radius="12px" />
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <SkeletonBlock width="68px" height="26px" radius="4px" />
+                      <SkeletonBlock width="64px" height="26px" radius="4px" />
+                    </div>
+                  </div>
+                  <SkeletonBlock width="54%" height="14px" radius="4px" />
+                </div>
+              ))}
             </div>
           ) : visibleInquiries.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--color-text-muted)', fontSize: '13px' }}>

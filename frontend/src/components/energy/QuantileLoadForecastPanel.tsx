@@ -14,7 +14,7 @@ import {
   MultiHorizonLoadForecastResponse,
   QuantileHorizonForecast
 } from '../../services/api';
-import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 
 export interface QuantileLoadForecastPanelProps {
   buildingId: string;
@@ -72,7 +72,8 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
   useEffect(() => {
     let isActive = true;
 
-    if (prevBuildingRef.current !== buildingId) {
+    const buildingSwitched = prevBuildingRef.current !== buildingId;
+    if (buildingSwitched) {
       prevBuildingRef.current = buildingId;
       setForecast(null);
       setIsInitialLoading(true);
@@ -82,7 +83,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
     }
     setError(null);
 
-    const timer = setTimeout(() => {
+    const runFetch = () => {
       fetchMultiHorizonLoadForecast(buildingId, {
         currentKw,
         contractKw: contractDemandKw
@@ -102,11 +103,17 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
           setIsInitialLoading(false);
           setIsRefreshing(false);
         });
-    }, 250);
+    };
+
+    const shouldFetchImmediately = buildingSwitched || forecast === null;
+    const timer = shouldFetchImmediately ? undefined : setTimeout(runFetch, 250);
+    if (shouldFetchImmediately) {
+      runFetch();
+    }
 
     return () => {
       isActive = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
     };
   }, [buildingId, currentKw, contractDemandKw, refreshToken]);
 
@@ -376,18 +383,39 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
           role="status"
           aria-live="polite"
           aria-busy="true"
-          style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+          aria-label="Loading multi-horizon quantile forecast"
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
         >
-          <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px' }}>
-            Computing 15m, 60m, 4h, and 24h quantile forecasts...
-          </span>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
-            <SkeletonCard compact rows={1} />
-            <SkeletonCard compact rows={1} />
-            <SkeletonCard compact rows={1} />
-            <SkeletonCard compact rows={1} />
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: '10px'
+            }}
+          >
+            {['Peak p90 Envelope', 'Contract Demand Limit', '24h Contract Risk Status'].map((label) => (
+              <div
+                key={label}
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--color-surface-subtle)',
+                  border: '1px solid var(--color-border)'
+                }}
+              >
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  {label}
+                </div>
+                <div style={{ marginTop: '4px' }}>
+                  <SkeletonBlock width="92px" height="22px" radius="4px" />
+                </div>
+                <div style={{ marginTop: '4px' }}>
+                  <SkeletonBlock width="128px" height="12px" radius="4px" />
+                </div>
+              </div>
+            ))}
           </div>
-          <SkeletonBlock height="110px" radius="6px" />
+          <SkeletonBlock height="180px" radius="6px" />
         </div>
       )}
 

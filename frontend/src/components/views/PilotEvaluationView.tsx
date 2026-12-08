@@ -20,7 +20,7 @@ import {
   ShieldAlert,
   X
 } from 'lucide-react';
-import { SkeletonBlock, SkeletonCard, SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonBlock, SkeletonTableRows } from '../common/Skeleton';
 import {
   fetchEvaluationBenchmarks,
   fetchExecutiveSummary,
@@ -685,47 +685,63 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
             </div>
 
             <div style={{ padding: '12px 0' }}>
-              {benchStage === 'loading' && !benchmarks ? (
-                <div role="status" aria-busy="true" aria-label="Loading conformal uncertainty calibration">
-                  <SkeletonCard rows={3} showHeader={false} compact />
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                    90% Nominal Confidence Interval
+                  </span>
+                  {benchStage === 'loading' && !benchmarks ? (
+                    <SkeletonBlock width="86px" height="16px" radius="4px" />
+                  ) : (
+                    <span className="mono-cell" style={{ color: 'var(--color-primary)' }}>
+                      {showNum(cov?.target90?.empiricalCoveragePct, 1)}% coverage
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <>
-                  <div style={{ marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
-                        90% Nominal Confidence Interval
-                      </span>
-                      <span className="mono-cell" style={{ color: 'var(--color-primary)' }}>
-                        {showNum(cov?.target90?.empiricalCoveragePct, 1)}% coverage
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                      Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target90?.halfWidthKmh)} km/h</strong> around the point prediction.
-                    </div>
-                    <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
-                      <div style={{ width: `${typeof cov?.target90?.empiricalCoveragePct === 'number' ? cov.target90.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
-                    </div>
-                  </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                  {benchStage === 'loading' && !benchmarks ? (
+                    <SkeletonBlock width="210px" height="14px" radius="4px" />
+                  ) : (
+                    <>Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target90?.halfWidthKmh)} km/h</strong> around the point prediction.</>
+                  )}
+                </div>
+                <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                  {benchStage === 'loading' && !benchmarks ? (
+                    <SkeletonBlock width="100%" height="6px" radius="3px" />
+                  ) : (
+                    <div style={{ width: `${typeof cov?.target90?.empiricalCoveragePct === 'number' ? cov.target90.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
+                  )}
+                </div>
+              </div>
 
-                  <div style={{ marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
-                        95% Nominal Confidence Interval
-                      </span>
-                      <span className="mono-cell" style={{ color: 'var(--color-success)' }}>
-                        {showNum(cov?.target95?.empiricalCoveragePct, 1)}% coverage
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                      Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target95?.halfWidthKmh)} km/h</strong> around the point prediction.
-                    </div>
-                    <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
-                      <div style={{ width: `${typeof cov?.target95?.empiricalCoveragePct === 'number' ? cov.target95.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
-                    </div>
-                  </div>
-                </>
-              )}
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                    95% Nominal Confidence Interval
+                  </span>
+                  {benchStage === 'loading' && !benchmarks ? (
+                    <SkeletonBlock width="86px" height="16px" radius="4px" />
+                  ) : (
+                    <span className="mono-cell" style={{ color: 'var(--color-success)' }}>
+                      {showNum(cov?.target95?.empiricalCoveragePct, 1)}% coverage
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                  {benchStage === 'loading' && !benchmarks ? (
+                    <SkeletonBlock width="210px" height="14px" radius="4px" />
+                  ) : (
+                    <>Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target95?.halfWidthKmh)} km/h</strong> around the point prediction.</>
+                  )}
+                </div>
+                <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                  {benchStage === 'loading' && !benchmarks ? (
+                    <SkeletonBlock width="100%" height="6px" radius="3px" />
+                  ) : (
+                    <div style={{ width: `${typeof cov?.target95?.empiricalCoveragePct === 'number' ? cov.target95.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
+                  )}
+                </div>
+              </div>
 
               <div style={{ background: 'var(--color-surface-subtle)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '12px', marginTop: '16px' }}>
                 <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
@@ -805,10 +821,33 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
                 role="status"
                 aria-busy="true"
                 aria-label="Loading formatted executive briefing"
-                style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
               >
-                <SkeletonCard rows={3} showHeader showFooter />
-                <SkeletonCard rows={4} showHeader showFooter />
+                <div className="briefing-masthead">
+                  <span className="briefing-org-label">SMART CITY TWIN &amp; URBAN MOBILITY CELL</span>
+                  <div style={{ margin: '8px 0' }}>
+                    <SkeletonBlock width="62%" height="24px" radius="4px" />
+                  </div>
+                  <SkeletonBlock width="42%" height="14px" radius="4px" />
+                  <div className="briefing-meta-grid" style={{ marginTop: '14px' }}>
+                    {['Document ID', 'Publication Date', 'Platform Classification', 'Corridor Distance'].map((key) => (
+                      <div key={key} className="briefing-meta-item">
+                        <span className="briefing-meta-key">{key}</span>
+                        <SkeletonBlock width="110px" height="14px" radius="4px" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="briefing-kpi-deck" style={{ marginTop: '18px' }}>
+                  {['Signalized Intersections', 'Road Segments', 'Corridor Telemetry Feeds', 'Commercial Asset Zone'].map((label) => (
+                    <div key={label} className="briefing-kpi-card">
+                      <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>{label}</span>
+                      <div style={{ margin: '6px 0' }}>
+                        <SkeletonBlock width="48px" height="22px" radius="4px" />
+                      </div>
+                      <SkeletonBlock width="84px" height="12px" radius="4px" />
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : (
             <div className="briefing-paper-surface">
@@ -1159,53 +1198,33 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
               </span>
             </div>
 
-            {summaryStage === 'loading' && !report ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="Loading provenance breakdown"
-                style={{ padding: '12px 0', display: 'flex', flexDirection: 'column', gap: '12px' }}
-              >
-                <SkeletonBlock height="20px" />
-                <SkeletonBlock height="20px" />
-                <SkeletonBlock height="20px" />
-                <SkeletonBlock height="20px" />
-                <SkeletonBlock height="20px" />
-              </div>
-            ) : (
-            <div style={{ padding: '12px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>LIVE Observations</span>
-                <span className="provenance-badge badge-live">
-                  {sourceCount(report?.provenanceAudit?.sourceModes?.LIVE)} FEEDS
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>REPLAY Telemetry</span>
-                <span className="provenance-badge badge-replay">
-                  {sourceCount(report?.provenanceAudit?.sourceModes?.REPLAY)} SENSORS
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>SIMULATION Scenarios</span>
-                <span className="provenance-badge badge-simulation">
-                  {sourceCount(report?.provenanceAudit?.sourceModes?.SIMULATION)} RUNS
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>PREDICTED Machine Learning</span>
-                <span className="provenance-badge badge-predicted">
-                  {sourceCount(report?.provenanceAudit?.sourceModes?.PREDICTED)} HORIZONS
-                </span>
-              </div>
+            <div style={{ padding: '12px 0' }} aria-busy={summaryStage === 'loading' && !report}>
+              {[
+                { label: 'LIVE Observations', count: `${sourceCount(report?.provenanceAudit?.sourceModes?.LIVE)} FEEDS`, cls: 'badge-live' },
+                { label: 'REPLAY Telemetry', count: `${sourceCount(report?.provenanceAudit?.sourceModes?.REPLAY)} SENSORS`, cls: 'badge-replay' },
+                { label: 'SIMULATION Scenarios', count: `${sourceCount(report?.provenanceAudit?.sourceModes?.SIMULATION)} RUNS`, cls: 'badge-simulation' },
+                { label: 'PREDICTED Machine Learning', count: `${sourceCount(report?.provenanceAudit?.sourceModes?.PREDICTED)} HORIZONS`, cls: 'badge-predicted' },
+              ].map((item) => (
+                <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>{item.label}</span>
+                  {summaryStage === 'loading' && !report ? (
+                    <SkeletonBlock width="82px" height="20px" radius="4px" />
+                  ) : (
+                    <span className={`provenance-badge ${item.cls}`}>{item.count}</span>
+                  )}
+                </div>
+              ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
                 <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>Quarantined Invalid Packets</span>
-                <span className={`provenance-badge ${quarantinedCount > 0 ? 'badge-warning' : 'badge-live'}`}>
-                  {quarantinedCount} QUARANTINED
-                </span>
+                {summaryStage === 'loading' && !report ? (
+                  <SkeletonBlock width="96px" height="20px" radius="4px" />
+                ) : (
+                  <span className={`provenance-badge ${quarantinedCount > 0 ? 'badge-warning' : 'badge-live'}`}>
+                    {quarantinedCount} QUARANTINED
+                  </span>
+                )}
               </div>
             </div>
-            )}
 
             <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
               <ShieldCheck size={14} color="#34D399" />

@@ -23,7 +23,7 @@ import {
 } from '../../services/api';
 import { ProvenanceBadge } from '../ProvenanceBadge';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
-import { SkeletonKpiGrid } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 
 interface EnvironmentContextViewProps {
@@ -351,21 +351,20 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
       )}
 
       {/* Main Metric Cards: AQI & Weather */}
-      {(stationsLoading || isLoading) && !hasReading && !fetchError ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          aria-label="Loading atmospheric telemetry metrics"
-        >
-          <SkeletonKpiGrid count={4} className="quick-metrics-row-four energy-kpi-grid" />
-        </div>
-      ) : (
       <div className="quick-metrics-row-four energy-kpi-grid">
         {/* AQI Composite */}
         <div className="metric-box">
           <span className="metric-box-label">Composite AQI (NAAQS Scale)</span>
-          {typeof aqi === 'number' && aqiCategory ? (
+          {(stationsLoading || isLoading) && !hasReading && !fetchError ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="108px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="142px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof aqi === 'number' && aqiCategory ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: getAqiColor(aqi) }}>
                 {aqi} <small style={{ fontSize: '12px', fontWeight: 600 }}>{aqiCategory}</small>
@@ -389,7 +388,16 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
         {/* Ambient Temperature */}
         <div className="metric-box">
           <span className="metric-box-label">Ambient Temperature</span>
-          {typeof temperatureC === 'number' ? (
+          {(stationsLoading || isLoading) && !hasReading && !fetchError ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="84px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="118px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof temperatureC === 'number' ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
                 {temperatureC.toFixed(1)} <small>°C</small>
@@ -415,7 +423,16 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
         {/* Relative Humidity */}
         <div className="metric-box">
           <span className="metric-box-label">Relative Humidity</span>
-          {typeof humidityPct === 'number' ? (
+          {(stationsLoading || isLoading) && !hasReading && !fetchError ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="76px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="128px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof humidityPct === 'number' ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
                 {Math.round(humidityPct)} <small>%</small>
@@ -441,7 +458,16 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
         {/* Wind Speed & Direction */}
         <div className="metric-box">
           <span className="metric-box-label">Corridor Wind Speed & Flow</span>
-          {typeof windSpeedKmh === 'number' ? (
+          {(stationsLoading || isLoading) && !hasReading && !fetchError ? (
+            <>
+              <span className="metric-box-val">
+                <SkeletonBlock width="94px" height="22px" radius="4px" />
+              </span>
+              <span className="metric-box-sub">
+                <SkeletonBlock width="112px" height="12px" radius="4px" />
+              </span>
+            </>
+          ) : typeof windSpeedKmh === 'number' ? (
             <>
               <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
                 {windSpeedKmh.toFixed(1)} <small>km/h</small>
@@ -462,7 +488,6 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
           )}
         </div>
       </div>
-      )}
 
       {/* Main Grid: Particulate Breakdown & Anomaly Detection */}
       <div className="analytics-grid-two-col">

@@ -94,8 +94,8 @@ describe('ForecastPanel multi-horizon speed selector (ENH-10)', () => {
       />
     );
 
-    expect(container.querySelector('.forecast-panel-loading')).not.toBeNull();
-    expect(container.querySelectorAll('.dt-skeleton-card').length).toBe(1);
+    expect(container.querySelector('.forecast-container.forecast-panel-loading')).not.toBeNull();
+    expect(container.querySelectorAll('.forecast-hero-card .dt-skeleton-line').length).toBeGreaterThanOrEqual(3);
 
     await waitFor(() => {
       expect(api.fetchTrafficForecast).toHaveBeenCalled();
@@ -118,7 +118,7 @@ describe('ForecastPanel multi-horizon speed selector (ENH-10)', () => {
     });
 
     await waitFor(() => {
-      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+      expect(container.querySelectorAll('.dt-skeleton-line')).toHaveLength(0);
     });
     expect(screen.getByText('15-Min Speed Forecast')).toBeInTheDocument();
   });

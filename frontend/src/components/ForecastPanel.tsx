@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { TrafficForecast, EnergyForecast, ConformalIntervalsPayload, ConformalInterval } from '../types/twin';
 import { fetchTrafficForecast, fetchEnergyForecast } from '../services/api';
-import { SkeletonBlock, SkeletonCard } from './common/Skeleton';
+import { SkeletonBlock } from './common/Skeleton';
 
 interface ConformalCalibrationBoxProps {
   conformalIntervals?: ConformalIntervalsPayload;
@@ -114,7 +114,10 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
     }
     setError(null);
 
-    const debounceTimer = setTimeout(() => {
+    const needsImmediateFetch =
+      (!trafficForecast && !energyForecast) || prevEntityIdRef.current !== entityId;
+
+    const runFetch = () => {
       if (entityType === 'RoadSegment') {
         fetchTrafficForecast(entityId, currentValue, selectedHorizon)
           .then((data) => {
@@ -150,28 +153,61 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
             if (isSubscribed) setIsInitialLoading(false);
           });
       }
-    }, 250);
+    };
+
+    const debounceTimer = needsImmediateFetch
+      ? undefined
+      : setTimeout(runFetch, 250);
+    if (needsImmediateFetch) {
+      runFetch();
+    }
 
     return () => {
       isSubscribed = false;
-      clearTimeout(debounceTimer);
+      if (debounceTimer) clearTimeout(debounceTimer);
     };
   }, [entityType, entityId, currentValue, selectedHorizon]);
 
   if (isInitialLoading && !trafficForecast && !energyForecast) {
     return (
       <div
-        className="forecast-panel-loading"
+        className="forecast-container forecast-panel-loading"
         role="status"
         aria-live="polite"
         aria-busy="true"
-        style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}
+        aria-label="Loading predictive inference"
       >
-        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
-          Computing 15m/60m predictive inference...
-        </span>
-        <SkeletonCard compact rows={2} showHeader showFooter />
-        <SkeletonBlock height="56px" radius="6px" />
+        <div className="forecast-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <TrendingUp size={16} color="#2DD4BF" />
+            <span className="forecast-title">
+              {entityType === 'RoadSegment' ? `${selectedHorizon}-Min Speed Forecast` : '60-Min Load Forecast'}
+            </span>
+          </div>
+          <span className="provenance-badge badge-predicted">PREDICTED</span>
+        </div>
+        <div className="forecast-hero-card">
+          <div className="forecast-metric-row">
+            <div>
+              <div className="forecast-label">
+                {entityType === 'RoadSegment' ? `Projected Speed (t + ${selectedHorizon}m)` : 'Projected Load (t + 60m)'}
+              </div>
+              <div style={{ marginTop: '4px' }}>
+                <SkeletonBlock width="110px" height="28px" radius="4px" />
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div className="forecast-label">Quantile Band (p10 - p90)</div>
+              <div style={{ marginTop: '4px', display: 'flex', justifyContent: 'flex-end' }}>
+                <SkeletonBlock width="124px" height="18px" radius="4px" />
+              </div>
+            </div>
+          </div>
+          <div className="forecast-sub-meta">
+            <SkeletonBlock width="140px" height="12px" radius="4px" />
+            <SkeletonBlock width="108px" height="12px" radius="4px" />
+          </div>
+        </div>
       </div>
     );
   }

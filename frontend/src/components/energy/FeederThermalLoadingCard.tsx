@@ -8,7 +8,7 @@ import {
   fetchPowerBalance,
   PowerBalanceResponse
 } from '../../services/api';
-import { SkeletonBlock, SkeletonCard } from '../common/Skeleton';
+import { SkeletonBlock } from '../common/Skeleton';
 
 interface FeederThermalLoadingCardProps {
   substationId?: string;
@@ -168,19 +168,54 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
           role="status"
           aria-live="polite"
           aria-busy="true"
+          aria-label="Computing Kirchhoff power balance and branch thermal margins"
           style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
         >
-          <span style={{ color: 'var(--color-text-muted)', fontSize: '12px' }}>
-            Computing live Kirchhoff power conservation and branch thermal margins...
-          </span>
-          <div className="kirchhoff-kpi-grid">
-            <SkeletonCard compact rows={1} />
-            <SkeletonCard compact rows={1} />
-            <SkeletonCard compact rows={1} />
-            <SkeletonCard compact rows={1} />
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '6px',
+              backgroundColor: 'var(--color-surface-subtle)',
+              border: '1px solid var(--color-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px'
+            }}
+          >
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Kirchhoff Active Power Conservation Balance
+            </span>
+            <div className="kirchhoff-kpi-grid">
+              {['PCC Grid Import', 'Solar Generation', 'BESS Net Power', 'Facility Total Load', 'Technical Losses'].map((label) => (
+                <div key={label} className="metric-box kirchhoff-metric-box">
+                  <span className="metric-box-label">{label}</span>
+                  <span className="metric-box-val">
+                    <SkeletonBlock width="72px" height="20px" radius="4px" />
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-          <SkeletonBlock height="44px" radius="6px" />
-          <SkeletonBlock height="44px" radius="6px" />
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-sm)',
+                backgroundColor: 'var(--color-surface-subtle)',
+                border: '1px solid var(--color-border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <SkeletonBlock width="180px" height="14px" radius="4px" />
+                <SkeletonBlock width="76px" height="16px" radius="999px" />
+              </div>
+              <SkeletonBlock width="100%" height="6px" radius="3px" />
+            </div>
+          ))}
         </div>
       ) : (
         <>

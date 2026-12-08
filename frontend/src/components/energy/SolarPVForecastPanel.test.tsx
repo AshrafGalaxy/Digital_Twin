@@ -137,7 +137,7 @@ describe('SolarPVForecastPanel authentic PR evaluation', () => {
     await waitFor(() => {
       expect(api.fetchSolarPVForecast).toHaveBeenCalled();
     });
-    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('.dt-skeleton-line').length).toBeGreaterThanOrEqual(3);
 
     resolveForecast({
       arrayId: 'AST-PV-01',
@@ -172,7 +172,7 @@ describe('SolarPVForecastPanel authentic PR evaluation', () => {
     });
 
     await waitFor(() => {
-      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+      expect(container.querySelectorAll('.dt-skeleton-line')).toHaveLength(0);
     });
   });
 });

@@ -134,12 +134,13 @@ describe('WebsterTimingModal BUG-72 shared phase visualization', () => {
       />
     );
 
-    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(3);
-    expect(container.querySelectorAll('tr.dt-skeleton-table-row').length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelectorAll('.quick-metrics-row-four .metric-box').length).toBe(4);
+    expect(container.querySelectorAll('.quick-metrics-row-four .dt-skeleton-line').length).toBe(8);
+    expect(container.querySelectorAll('tr.dt-skeleton-table-row').length).toBe(3);
 
     resolveTiming(SHARED_PHASE_PLAN);
     await waitFor(() => {
-      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+      expect(container.querySelectorAll('.quick-metrics-row-four .dt-skeleton-line')).toHaveLength(0);
       expect(container.querySelectorAll('tr.dt-skeleton-table-row')).toHaveLength(0);
     });
   });

@@ -1,6 +1,5 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
-import { SkeletonBlock, SkeletonCard, SkeletonKpiGrid } from './Skeleton';
 
 interface ViewLoadingFallbackProps {
   label?: string;
@@ -14,48 +13,54 @@ export const ViewLoadingFallback: React.FC<ViewLoadingFallbackProps> = ({ label 
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="dt-view-fallback-shell"
-      style={{ background: 'var(--color-surface)' }}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '100%',
+        height: '100%',
+        minHeight: '320px',
+        padding: '24px',
+        background: 'var(--color-surface)',
+        color: 'var(--color-text)',
+      }}
     >
-      <div className="dt-view-fallback-status">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Loader2
-            size={16}
-            className="animate-spin"
-            style={{ color: 'var(--color-primary, #2563EB)', flexShrink: 0 }}
-            aria-hidden="true"
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span
-              style={{
-                fontSize: '13px',
-                fontWeight: 600,
-                color: 'var(--color-text, #E2E8F0)',
-              }}
-            >
-              {displayLabel}
-            </span>
-            <span
-              style={{
-                fontSize: '11px',
-                color: 'var(--color-text-muted, #94A3B8)',
-              }}
-            >
-              Initializing module chunk
-            </span>
-          </div>
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '10px 16px',
+          borderRadius: 'var(--radius-md, 8px)',
+          border: '1px solid var(--color-border)',
+          background: 'var(--color-surface-raised, var(--color-surface))',
+        }}
+      >
+        <Loader2
+          size={16}
+          className="animate-spin"
+          style={{ color: 'var(--color-primary, #2563EB)', flexShrink: 0 }}
+          aria-hidden="true"
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <span
+            style={{
+              fontSize: '13px',
+              fontWeight: 600,
+              color: 'var(--color-text)',
+            }}
+          >
+            {displayLabel}
+          </span>
+          <span
+            style={{
+              fontSize: '11px',
+              color: 'var(--color-text-muted)',
+            }}
+          >
+            Initializing module chunk
+          </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <SkeletonBlock width="84px" height="24px" radius="6px" />
-          <SkeletonBlock width="108px" height="24px" radius="6px" />
-        </div>
-      </div>
-
-      <SkeletonKpiGrid count={4} />
-
-      <div className="dt-view-fallback-panels">
-        <SkeletonCard rows={5} showHeader showFooter />
-        <SkeletonCard rows={5} showHeader showFooter />
       </div>
     </div>
   );

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Eye
 } from 'lucide-react';
-import { SkeletonCard, SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonTableRows } from '../common/Skeleton';
 import {
   AdvisoryAuditLogRecord,
   AdvisoryRecommendation,
@@ -335,18 +335,54 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
       {activeTabMode === 'DOSSIERS' ? (
         <div className="advisory-full-list">
           {loading && recommendations.length === 0 ? (
-            <div
-              role="status"
-              aria-live="polite"
-              aria-busy="true"
-              style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
-            >
-              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                Loading advisory dossiers...
-              </span>
-              <SkeletonCard rows={2} showHeader showFooter />
-              <SkeletonCard rows={2} showHeader showFooter />
-              <SkeletonCard rows={2} showHeader showFooter />
+            <div className="analytics-card" style={{ gap: '10px' }} role="status" aria-live="polite" aria-busy="true">
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--color-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  background: 'var(--color-surface-subtle)'
+                }}
+              >
+                <div className="analytics-card-title-group">
+                  <span className="analytics-heading-icon" aria-hidden="true">
+                    <ShieldCheck size={14} />
+                  </span>
+                  <div>
+                    <h3 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}>
+                      Active Advisory Decision Queue
+                    </h3>
+                    <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                      Select any dossier row to inspect evidence, safety checks, parameter deltas, and audit history
+                    </span>
+                  </div>
+                </div>
+                <span className="analytics-meta-pill" style={{ height: '24px', fontSize: '11px' }}>
+                  Loading dossiers...
+                </span>
+              </div>
+
+              <div className="table-responsive analytics-table-frame">
+                <table className="analytics-table advisory-queue-table">
+                  <thead>
+                    <tr>
+                      <th>Advisory &amp; Governance Status</th>
+                      <th>Target Asset</th>
+                      <th>Delta / Evidence</th>
+                      <th>Audit</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <SkeletonTableRows rows={3} columns={5} columnWidths={['82%', '56%', '62%', '44%', '64%']} />
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : recommendations.length === 0 ? (
             domainFilter !== 'ALL' || statusFilter !== 'ALL' ? (
@@ -593,19 +629,24 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               role="status"
               aria-live="polite"
               aria-busy="true"
-              className="analytics-card"
-              style={{ gap: '10px' }}
+              className="table-responsive analytics-table-frame"
             >
-              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                Querying advisory_audit_log table...
-              </span>
-              <div className="table-responsive analytics-table-frame">
-                <table className="analytics-table">
-                  <tbody>
-                    <SkeletonTableRows rows={4} columns={5} />
-                  </tbody>
-                </table>
-              </div>
+              <table className="analytics-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Dispatch Order ID</th>
+                    <th>Target Asset</th>
+                    <th>Authorized By</th>
+                    <th>Decision</th>
+                    <th>Cryptographic Hash</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <SkeletonTableRows rows={4} columns={7} columnWidths={['72%', '68%', '64%', '58%', '46%', '74%', '82%']} />
+                </tbody>
+              </table>
             </div>
           ) : auditLogs.length === 0 ? (
             <div className="empty-results-box" style={{ padding: '32px' }}>
