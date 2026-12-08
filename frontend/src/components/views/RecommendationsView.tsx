@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Eye
 } from 'lucide-react';
+import { SkeletonCard, SkeletonTableRows } from '../common/Skeleton';
 import {
   AdvisoryAuditLogRecord,
   AdvisoryRecommendation,
@@ -333,10 +334,19 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
 
       {activeTabMode === 'DOSSIERS' ? (
         <div className="advisory-full-list">
-          {loading ? (
-            <div className="analytics-card" style={{ padding: '32px', alignItems: 'center', textAlign: 'center', gap: '8px' }}>
-              <span className="btn-spinner" />
-              <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>Loading advisory dossiers...</span>
+          {loading && recommendations.length === 0 ? (
+            <div
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+            >
+              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                Loading advisory dossiers...
+              </span>
+              <SkeletonCard rows={2} showHeader showFooter />
+              <SkeletonCard rows={2} showHeader showFooter />
+              <SkeletonCard rows={2} showHeader showFooter />
             </div>
           ) : recommendations.length === 0 ? (
             domainFilter !== 'ALL' || statusFilter !== 'ALL' ? (
@@ -578,10 +588,24 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
             </span>
           </div>
 
-          {loadingAudit ? (
-            <div className="empty-results-box" style={{ padding: '32px' }}>
-              <span className="btn-spinner" />
-              <span style={{ marginTop: '8px', fontSize: '12px' }}>Querying advisory_audit_log table...</span>
+          {loadingAudit && auditLogs.length === 0 ? (
+            <div
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              className="analytics-card"
+              style={{ gap: '10px' }}
+            >
+              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                Querying advisory_audit_log table...
+              </span>
+              <div className="table-responsive analytics-table-frame">
+                <table className="analytics-table">
+                  <tbody>
+                    <SkeletonTableRows rows={4} columns={5} />
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : auditLogs.length === 0 ? (
             <div className="empty-results-box" style={{ padding: '32px' }}>

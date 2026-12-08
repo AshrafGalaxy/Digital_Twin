@@ -206,4 +206,68 @@ describe('SystemHealthView BUG-86 dynamic metrics, real rollups, and error propa
       ).toBeInTheDocument();
     });
   });
+
+  it('shows initial KPI and table skeletons while health and catalog requests are pending and transitions cleanly', async () => {
+    let resolveHealth!: (value: any) => void;
+    let resolveCatalog!: (value: any) => void;
+    vi.mocked(api.fetchSystemHealth).mockImplementation(
+      () => new Promise((resolve) => { resolveHealth = resolve; })
+    );
+    vi.mocked(api.fetchDatasetManifests).mockImplementation(
+      () => new Promise((resolve) => { resolveCatalog = resolve; })
+    );
+    vi.mocked(api.fetchQuarantineQueue).mockResolvedValue({
+      totalQuarantined: 0,
+      reasonsBreakdown: {},
+      dataHonestyStatus: 'CLEAN',
+      records: [],
+    });
+    vi.mocked(api.fetchTrafficRollups).mockResolvedValue({ totalRecords: 0, hoursAgo: 12, rollups: [] });
+    vi.mocked(api.fetchStreamerStatus).mockResolvedValue({
+      isRunning: true,
+      isPaused: false,
+      ticksCount: 1,
+      intervalSec: 5,
+      sourceMode: 'SIMULATION',
+    });
+
+    const { container } = render(
+      <SystemHealthView
+        wsConnected={true}
+        streamState="connected"
+        sourceMode="SIMULATION"
+        lastUpdated="2026-12-07T14:00:00Z"
+        activeStudyArea={CUSTOM_AREA}
+      />
+    );
+
+    expect(container.querySelectorAll('.dt-skeleton-card').length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll('tr.dt-skeleton-table-row').length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText('Degraded / Offline')).not.toBeInTheDocument();
+
+    resolveHealth({
+      status: 'HEALTHY',
+      version: '1.0.0',
+      subsystems: {
+        database: true,
+        databaseTablesCount: 45,
+        mlTrafficModel: true,
+        mlEnergyModel: true,
+        simulationEngine: true,
+      },
+    });
+    resolveCatalog({
+      catalogVersion: '1.1.0',
+      updatedAt: '2026-12-07T14:00:00Z',
+      studyArea: CUSTOM_AREA.studyAreaId,
+      totalDatasets: 0,
+      datasets: [],
+    });
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.dt-skeleton-card')).toHaveLength(0);
+      expect(container.querySelectorAll('tr.dt-skeleton-table-row')).toHaveLength(0);
+    });
+    expect(screen.getByText('No dataset manifests returned by catalog service.')).toBeInTheDocument();
+  });
 });

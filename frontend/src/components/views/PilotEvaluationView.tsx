@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   X
 } from 'lucide-react';
+import { SkeletonBlock, SkeletonCard, SkeletonTableRows } from '../common/Skeleton';
 import {
   fetchEvaluationBenchmarks,
   fetchExecutiveSummary,
@@ -610,41 +611,47 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
                 </tr>
               </thead>
               <tbody>
-                {horizonEntries.map(([horizonKey, h]) => (
-                  <tr key={horizonKey}>
-                    <td>
-                      <div className="metric-row-name">{h?.label || `${horizonKey} Horizon`}</div>
-                      <div className="metric-row-sub">{h?.targetLabel || h?.targetMetric || 'Trained Horizon'}</div>
-                    </td>
-                    <td className="mono-cell">
-                      {typeof h?.persistenceMae === 'number' ? `${showNum(h.persistenceMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
-                    </td>
-                    <td className="mono-cell" style={{ color: 'var(--color-primary)' }}>
-                      {typeof h?.modelMae === 'number' ? `${showNum(h.modelMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
-                    </td>
-                    <td className="mono-cell" style={{ color: 'var(--color-success)' }}>
-                      {showNum(h?.skillScore, 3)}
-                    </td>
-                    <td>{renderImprovementBadge(h?.improvementPct)}</td>
-                  </tr>
-                ))}
+                {benchStage === 'loading' && !benchmarks ? (
+                  <SkeletonTableRows rows={3} columns={5} />
+                ) : (
+                  <>
+                    {horizonEntries.map(([horizonKey, h]) => (
+                      <tr key={horizonKey}>
+                        <td>
+                          <div className="metric-row-name">{h?.label || `${horizonKey} Horizon`}</div>
+                          <div className="metric-row-sub">{h?.targetLabel || h?.targetMetric || 'Trained Horizon'}</div>
+                        </td>
+                        <td className="mono-cell">
+                          {typeof h?.persistenceMae === 'number' ? `${showNum(h.persistenceMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
+                        </td>
+                        <td className="mono-cell" style={{ color: 'var(--color-primary)' }}>
+                          {typeof h?.modelMae === 'number' ? `${showNum(h.modelMae)} ${h.unit || 'km/h'}` : 'Unavailable'}
+                        </td>
+                        <td className="mono-cell" style={{ color: 'var(--color-success)' }}>
+                          {showNum(h?.skillScore, 3)}
+                        </td>
+                        <td>{renderImprovementBadge(h?.improvementPct)}</td>
+                      </tr>
+                    ))}
 
-                <tr>
-                  <td>
-                    <div className="metric-row-name">{be?.horizonMinutes || 60}-Minute Commercial Load</div>
-                    <div className="metric-row-sub">
-                      {be?.facilityName || 'Commercial facility'} ({be?.unit || 'kW'})
-                    </div>
-                  </td>
-                  <td className="mono-cell">
-                    {typeof be?.persistenceMae === 'number' ? `${showNum(be.persistenceMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
-                  </td>
-                  <td className="mono-cell">
-                    {typeof be?.modelMae === 'number' ? `${showNum(be.modelMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
-                  </td>
-                  <td className="mono-cell">{showNum(be?.skillScore, 3)}</td>
-                  <td>{renderImprovementBadge(be?.improvementPct)}</td>
-                </tr>
+                    <tr>
+                      <td>
+                        <div className="metric-row-name">{be?.horizonMinutes || 60}-Minute Commercial Load</div>
+                        <div className="metric-row-sub">
+                          {be?.facilityName || 'Commercial facility'} ({be?.unit || 'kW'})
+                        </div>
+                      </td>
+                      <td className="mono-cell">
+                        {typeof be?.persistenceMae === 'number' ? `${showNum(be.persistenceMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
+                      </td>
+                      <td className="mono-cell">
+                        {typeof be?.modelMae === 'number' ? `${showNum(be.modelMae)} ${be?.unit || 'kW'}` : 'Unavailable'}
+                      </td>
+                      <td className="mono-cell">{showNum(be?.skillScore, 3)}</td>
+                      <td>{renderImprovementBadge(be?.improvementPct)}</td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
 
@@ -678,39 +685,47 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
             </div>
 
             <div style={{ padding: '12px 0' }}>
-              <div style={{ marginBottom: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
-                    90% Nominal Confidence Interval
-                  </span>
-                  <span className="mono-cell" style={{ color: 'var(--color-primary)' }}>
-                    {showNum(cov?.target90?.empiricalCoveragePct, 1)}% coverage
-                  </span>
+              {benchStage === 'loading' && !benchmarks ? (
+                <div role="status" aria-busy="true" aria-label="Loading conformal uncertainty calibration">
+                  <SkeletonCard rows={3} showHeader={false} compact />
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                  Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target90?.halfWidthKmh)} km/h</strong> around the point prediction.
-                </div>
-                <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
-                  <div style={{ width: `${typeof cov?.target90?.empiricalCoveragePct === 'number' ? cov.target90.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                        90% Nominal Confidence Interval
+                      </span>
+                      <span className="mono-cell" style={{ color: 'var(--color-primary)' }}>
+                        {showNum(cov?.target90?.empiricalCoveragePct, 1)}% coverage
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                      Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target90?.halfWidthKmh)} km/h</strong> around the point prediction.
+                    </div>
+                    <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                      <div style={{ width: `${typeof cov?.target90?.empiricalCoveragePct === 'number' ? cov.target90.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
+                    </div>
+                  </div>
 
-              <div style={{ marginBottom: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
-                    95% Nominal Confidence Interval
-                  </span>
-                  <span className="mono-cell" style={{ color: 'var(--color-success)' }}>
-                    {showNum(cov?.target95?.empiricalCoveragePct, 1)}% coverage
-                  </span>
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                  Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target95?.halfWidthKmh)} km/h</strong> around the point prediction.
-                </div>
-                <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
-                  <div style={{ width: `${typeof cov?.target95?.empiricalCoveragePct === 'number' ? cov.target95.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
-                </div>
-              </div>
+                  <div style={{ marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                        95% Nominal Confidence Interval
+                      </span>
+                      <span className="mono-cell" style={{ color: 'var(--color-success)' }}>
+                        {showNum(cov?.target95?.empiricalCoveragePct, 1)}% coverage
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                      Holdout half-width: <strong style={{ color: 'var(--text-main)' }}>+/- {showNum(cov?.target95?.halfWidthKmh)} km/h</strong> around the point prediction.
+                    </div>
+                    <div style={{ height: '6px', background: 'var(--color-surface-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+                      <div style={{ width: `${typeof cov?.target95?.empiricalCoveragePct === 'number' ? cov.target95.empiricalCoveragePct : 0}%`, height: '100%', background: 'var(--color-success)' }} />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div style={{ background: 'var(--color-surface-subtle)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '12px', marginTop: '16px' }}>
                 <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
@@ -784,6 +799,18 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
           </div>
 
           {briefingMode === 'formatted' ? (
+            summaryStage === 'loading' && !report ? (
+              <div
+                className="briefing-paper-surface"
+                role="status"
+                aria-busy="true"
+                aria-label="Loading formatted executive briefing"
+                style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+              >
+                <SkeletonCard rows={3} showHeader showFooter />
+                <SkeletonCard rows={4} showHeader showFooter />
+              </div>
+            ) : (
             <div className="briefing-paper-surface">
               {/* Document Masthead */}
               <div className="briefing-masthead">
@@ -1077,10 +1104,23 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
                 </div>
               </div>
             </div>
+            )
           ) : (
             /* Raw Markdown Source View */
             <div>
-              {markdownText ? (
+              {markdownStage === 'loading' && !markdownText ? (
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading markdown executive briefing"
+                  style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '16px' }}
+                >
+                  <SkeletonBlock width="64%" height="14px" />
+                  <SkeletonBlock width="94%" height="12px" />
+                  <SkeletonBlock width="88%" height="12px" />
+                  <SkeletonBlock width="76%" height="12px" />
+                </div>
+              ) : markdownText ? (
                 <pre className="briefing-raw-pre">
                   {markdownText}
                 </pre>
@@ -1115,10 +1155,24 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
                 <span className="card-title">Telemetry Provenance Breakdown</span>
               </div>
               <span className="provenance-badge badge-live">
-                {report ? 'AUDITED' : 'UNAVAILABLE'}
+                {summaryStage === 'loading' && !report ? 'AUDITING' : report ? 'AUDITED' : 'UNAVAILABLE'}
               </span>
             </div>
 
+            {summaryStage === 'loading' && !report ? (
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading provenance breakdown"
+                style={{ padding: '12px 0', display: 'flex', flexDirection: 'column', gap: '12px' }}
+              >
+                <SkeletonBlock height="20px" />
+                <SkeletonBlock height="20px" />
+                <SkeletonBlock height="20px" />
+                <SkeletonBlock height="20px" />
+                <SkeletonBlock height="20px" />
+              </div>
+            ) : (
             <div style={{ padding: '12px 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
                 <span style={{ fontSize: '13px', color: 'var(--text-main)' }}>LIVE Observations</span>
@@ -1151,6 +1205,7 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
                 </span>
               </div>
             </div>
+            )}
 
             <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
               <ShieldCheck size={14} color="#34D399" />
@@ -1171,7 +1226,18 @@ export const PilotEvaluationView: React.FC<PilotEvaluationViewProps> = ({ active
               </span>
             </div>
 
-            {error || !report ? (
+            {summaryStage === 'loading' && !report ? (
+              <div
+                role="status"
+                aria-busy="true"
+                aria-label="Loading physical corridor assets"
+                style={{ padding: '12px 0', display: 'flex', flexDirection: 'column', gap: '12px' }}
+              >
+                <SkeletonBlock height="22px" />
+                <SkeletonBlock width="88%" height="22px" />
+                <SkeletonBlock width="72%" height="22px" />
+              </div>
+            ) : error || !report ? (
               <div style={{ padding: '20px 0', color: 'var(--color-danger)', fontSize: '12.5px' }}>
                 Physical asset inventory could not be loaded from the executive report endpoint.
               </div>

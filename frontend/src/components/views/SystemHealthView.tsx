@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { SourceMode, StudyAreaTopology } from '../../types/twin';
 import { CaveatNoticePill } from '../common/CaveatNoticePill';
+import { SkeletonKpiGrid, SkeletonTableRows } from '../common/Skeleton';
 import { useNotify } from '../common/NotificationContext';
 import { StudyAreaOnboardingPanel } from '../studyArea/StudyAreaOnboardingPanel';
 import {
@@ -359,74 +360,80 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
       )}
 
       {/* Subsystem Health KPI Cards Grid */}
-      <div className="eval-kpi-grid">
-        {/* Database Persistence Engine */}
-        <div className="analytics-card" style={{ padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              {subsystems.databaseBackend === 'postgresql' ? 'PostgreSQL / TimescaleDB' : 'SQLite Resilient Engine'}
-            </span>
-            <Database size={14} color="var(--color-primary)" />
-          </div>
-          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.database ? 'var(--color-success)' : 'var(--color-warning)', fontFamily: 'var(--font-mono)' }}>
-            {subsystems.database
-              ? (subsystems.databaseBackend === 'postgresql' ? 'Online & Synced' : 'Online (Resilient Local)')
-              : 'Degraded / Offline'}
-          </div>
-          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            {subsystems.databaseTablesCount ?? 0} schema tables |{' '}
-            {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
-          </div>
+      {refreshing && !healthData && !fetchError ? (
+        <div role="status" aria-live="polite" aria-busy="true" aria-label="Loading subsystem health telemetry">
+          <SkeletonKpiGrid count={4} />
         </div>
+      ) : (
+        <div className="eval-kpi-grid">
+          {/* Database Persistence Engine */}
+          <div className="analytics-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                {subsystems.databaseBackend === 'postgresql' ? 'PostgreSQL / TimescaleDB' : 'SQLite Resilient Engine'}
+              </span>
+              <Database size={14} color="var(--color-primary)" />
+            </div>
+            <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.database ? 'var(--color-success)' : 'var(--color-warning)', fontFamily: 'var(--font-mono)' }}>
+              {subsystems.database
+                ? (subsystems.databaseBackend === 'postgresql' ? 'Online & Synced' : 'Online (Resilient Local)')
+                : 'Degraded / Offline'}
+            </div>
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+              {subsystems.databaseTablesCount ?? 0} schema tables |{' '}
+              {subsystems.databaseBackend === 'postgresql' ? 'TimescaleDB partitioned' : 'Zero-dependency local'}
+            </div>
+          </div>
 
-        {/* Traffic XGBoost Model */}
-        <div className="analytics-card" style={{ padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              Traffic ML Inference
-            </span>
-            <Cpu size={14} color="var(--color-warning)" />
+          {/* Traffic XGBoost Model */}
+          <div className="analytics-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                Traffic ML Inference
+              </span>
+              <Cpu size={14} color="var(--color-warning)" />
+            </div>
+            <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlTrafficModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
+              {subsystems.mlTrafficModel ? 'Model Active' : 'Offline'}
+            </div>
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+              XGBoost speed forecaster (15-min horizon)
+            </div>
           </div>
-          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlTrafficModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
-            {subsystems.mlTrafficModel ? 'Model Active' : 'Offline'}
-          </div>
-          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            XGBoost speed forecaster (15-min horizon)
-          </div>
-        </div>
 
-        {/* Energy XGBoost Model */}
-        <div className="analytics-card" style={{ padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              Energy ML Inference
-            </span>
-            <Cpu size={14} color="var(--color-success)" />
+          {/* Energy XGBoost Model */}
+          <div className="analytics-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                Energy ML Inference
+              </span>
+              <Cpu size={14} color="var(--color-success)" />
+            </div>
+            <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlEnergyModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
+              {subsystems.mlEnergyModel ? 'Model Active' : 'Offline'}
+            </div>
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+              XGBoost load forecaster (60-min horizon)
+            </div>
           </div>
-          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.mlEnergyModel ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
-            {subsystems.mlEnergyModel ? 'Model Active' : 'Offline'}
-          </div>
-          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            XGBoost load forecaster (60-min horizon)
-          </div>
-        </div>
 
-        {/* Simulation Engine */}
-        <div className="analytics-card" style={{ padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-              SUMO Simulation Engine
-            </span>
-            <Layers size={14} color="var(--color-primary)" />
-          </div>
-          <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.simulationEngine ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
-            {subsystems.simulationEngine ? 'Ready & Calibrated' : 'Offline'}
-          </div>
-          <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            Microscopic corridor kinematics sandbox
+          {/* Simulation Engine */}
+          <div className="analytics-card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                SUMO Simulation Engine
+              </span>
+              <Layers size={14} color="var(--color-primary)" />
+            </div>
+            <div style={{ fontSize: '19px', fontWeight: 700, color: subsystems.simulationEngine ? 'var(--color-success)' : 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
+              {subsystems.simulationEngine ? 'Ready & Calibrated' : 'Offline'}
+            </div>
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-muted)' }}>
+              Microscopic corridor kinematics sandbox
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Grid: Pipeline Diagnostics & Ingestion Quality */}
       <div className="health-diagnostics-grid">
@@ -484,6 +491,10 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                 </tr>
               </thead>
               <tbody>
+                {refreshing && !healthData && !fetchError ? (
+                  <SkeletonTableRows rows={5} columns={4} />
+                ) : (
+                  <>
                 <tr>
                   <td>Schema Compliance (NGSI-LD)</td>
                   <td className="mono-cell">
@@ -674,6 +685,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                     </span>
                   </td>
                 </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>
@@ -933,13 +946,13 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
                     </td>
                   </tr>
                 ))
+              ) : refreshing && !catalogData && !catalogError ? (
+                <SkeletonTableRows rows={4} columns={6} />
               ) : (
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'center', padding: '18px', color: 'var(--color-text-secondary)', fontSize: '12px' }}>
                     {catalogError
                       ? 'Dataset governance catalog unavailable due to an API error.'
-                      : refreshing
-                      ? 'Loading registered dataset manifests...'
                       : 'No dataset manifests returned by catalog service.'}
                   </td>
                 </tr>

@@ -17,6 +17,7 @@ import {
   X,
   ChevronDown
 } from 'lucide-react';
+import { SkeletonTableRows } from '../common/Skeleton';
 import { ScenarioTemplate, ScenarioRunResult, StudyAreaTopology } from '../../types/twin';
 import {
   fetchScenarioTemplates,
@@ -1040,6 +1041,30 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+          ) : isRunning ? (
+            <div
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              aria-label="Running microscopic simulation comparison"
+              style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+            >
+              <div className="table-responsive analytics-table-frame">
+                <table className="kpi-compare-table">
+                  <thead>
+                    <tr>
+                      <th>Corridor Mobility KPI</th>
+                      <th>Baseline</th>
+                      <th>Intervention</th>
+                      <th>Delta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <SkeletonTableRows rows={5} columns={4} />
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

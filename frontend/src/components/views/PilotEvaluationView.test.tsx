@@ -168,11 +168,12 @@ describe('PilotEvaluationView BUG-84 dynamic horizons, asset audit, and error se
     });
     vi.mocked(api.fetchExecutiveSummaryMarkdown).mockResolvedValue('# Fast Report');
 
-    render(<PilotEvaluationView activeStudyArea={CUSTOM_STUDY_AREA} />);
+    const { container } = render(<PilotEvaluationView activeStudyArea={CUSTOM_STUDY_AREA} />);
 
     expect(screen.getByTestId('contextual-loading-banner')).toBeInTheDocument();
     expect(screen.getByText(/Computing Model Evaluation & Corridor Report/i)).toBeInTheDocument();
     expect(screen.getByText(/ML Holdout & DB Windows/i)).toBeInTheDocument();
+    expect(container.querySelectorAll('tr.dt-skeleton-table-row').length).toBeGreaterThan(0);
 
     resolveBench({
       studyAreaId: CUSTOM_STUDY_AREA.studyAreaId,
@@ -183,6 +184,7 @@ describe('PilotEvaluationView BUG-84 dynamic horizons, asset audit, and error se
 
     await waitFor(() => {
       expect(screen.queryByTestId('contextual-loading-banner')).not.toBeInTheDocument();
+      expect(container.querySelectorAll('tr.dt-skeleton-table-row')).toHaveLength(0);
     });
   });
 });
