@@ -37,6 +37,7 @@ export interface NotificationApi {
   warning: (title: string, description?: string, options?: Partial<NotifyOptions>) => string;
   error: (title: string, description?: string, options?: Partial<NotifyOptions>) => string;
   loading: (title: string, description?: string, options?: Partial<NotifyOptions>) => string;
+  setSurfaceTheme: (theme: 'dark' | 'light' | null) => void;
 }
 
 const MAX_VISIBLE_TOASTS = 4;
@@ -65,6 +66,7 @@ const NOOP_NOTIFY: NotificationApi = {
   warning: (_title, _desc, options) => options?.id || 'noop-toast',
   error: (_title, _desc, options) => options?.id || 'noop-toast',
   loading: (_title, _desc, options) => options?.id || 'noop-toast',
+  setSurfaceTheme: () => undefined,
 };
 
 const NotificationContext = createContext<NotificationApi>(NOOP_NOTIFY);
@@ -150,6 +152,7 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, onDismiss }) => {
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<NotificationItem[]>([]);
+  const [surfaceTheme, setSurfaceTheme] = useState<'dark' | 'light' | null>(null);
   const seqRef = useRef<number>(1);
 
   const dismiss = useCallback((id: string) => {
@@ -221,6 +224,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         show({ ...options, title, description, variant: 'error' }),
       loading: (title, description, options) =>
         show({ ...options, title, description, variant: 'loading' }),
+      setSurfaceTheme,
     }),
     [show, update, dismiss, clearAll]
   );
@@ -233,6 +237,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         role="region"
         aria-label="Platform Notifications"
         data-testid="notification-viewport"
+        data-surface-theme={surfaceTheme ?? undefined}
       >
         {items.map((item) => (
           <ToastCard key={item.id} item={item} onDismiss={dismiss} />

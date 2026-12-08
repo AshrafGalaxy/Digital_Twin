@@ -13983,6 +13983,42 @@ body {
   border-color: #CBD5E1;
 }
 
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-card,
+[data-theme="light"] .dt-toast-viewport[data-surface-theme="dark"] .dt-toast-card {
+  background: #18181B;
+  border-color: #3F3F46;
+  color: #FAFAFA;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-title {
+  color: #FAFAFA;
+}
+
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-desc {
+  color: #D4D4D8;
+}
+
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-action {
+  background: #111113;
+  border-color: #3F3F46;
+  color: #60A5FA;
+}
+
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-action:hover {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: #3B82F6;
+}
+
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-close {
+  color: #A1A1AA;
+}
+
+.dt-toast-viewport[data-surface-theme="dark"] .dt-toast-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FAFAFA;
+}
+
 /* Contextual Pipeline Loading Banner & Metric Skeletons */
 .dt-context-banner {
   display: flex;

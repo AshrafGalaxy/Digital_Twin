@@ -104,4 +104,34 @@ describe('NotificationProvider & ToastViewport (ENH-30)', () => {
     expect(screen.queryByText('Request Failed')).not.toBeInTheDocument();
     expect(screen.getByText('Retrying')).toBeInTheDocument();
   });
+
+  it('applies dark toast surface override when setSurfaceTheme("dark") is active', () => {
+    const ThemeHarness: React.FC = () => {
+      const notify = useNotify();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            notify.setSurfaceTheme('dark');
+            notify.info('Signed Out', 'Returned to Landing Overview.');
+          }}
+        >
+          Trigger Dark Surface Toast
+        </button>
+      );
+    };
+
+    document.documentElement.setAttribute('data-theme', 'light');
+    render(
+      <NotificationProvider>
+        <ThemeHarness />
+      </NotificationProvider>
+    );
+
+    fireEvent.click(screen.getByText('Trigger Dark Surface Toast'));
+    const viewport = screen.getByTestId('notification-viewport');
+    expect(viewport.getAttribute('data-surface-theme')).toBe('dark');
+    expect(screen.getByText('Signed Out')).toBeInTheDocument();
+    document.documentElement.removeAttribute('data-theme');
+  });
 });

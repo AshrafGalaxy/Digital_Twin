@@ -221,25 +221,31 @@ const AppShell: React.FC = () => {
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, [activeTab, authUser]);
+  const isPublicDarkSurface =
+    activeTab === 'landing' || activeTab === 'auth' || activeTab === 'provisioning';
+
   const [currentTheme, setCurrentTheme] = useState<'dark' | 'light'>(() => {
+    let preferred: 'dark' | 'light' = 'dark';
     try {
       const saved = localStorage.getItem('digital_twin_platform_preferences');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.theme === 'light' || parsed.theme === 'dark') {
-          if (typeof document !== 'undefined' && document.documentElement) {
-            document.documentElement.setAttribute('data-theme', parsed.theme);
-          }
-          return parsed.theme;
+          preferred = parsed.theme;
         }
       }
     } catch {
       // Fallback
     }
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.setAttribute('data-theme', 'dark');
+      const isInitialDarkOnly =
+        activeTab === 'landing' || activeTab === 'auth' || activeTab === 'provisioning';
+      document.documentElement.setAttribute(
+        'data-theme',
+        isInitialDarkOnly ? 'dark' : preferred
+      );
     }
-    return 'dark';
+    return preferred;
   });
 
   useEffect(() => {
@@ -327,8 +333,12 @@ const AppShell: React.FC = () => {
       : (allowedTabs.find(t => t !== 'landing' && t !== 'auth' && t !== 'provisioning') || 'recommendations');
     window.location.hash = targetTab;
     setActiveTab(targetTab);
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.setAttribute('data-theme', currentTheme);
+    }
+    notify.setSurfaceTheme(currentTheme);
     notify.success('Signed In', `${user.name} (${user.role}) session active.`);
-  }, [notify]);
+  }, [notify, currentTheme]);
 
   const handleSignOut = useCallback(() => {
     setAuthUser(null);
@@ -336,13 +346,20 @@ const AppShell: React.FC = () => {
     localStorage.removeItem('municipal_role');
     window.location.hash = 'landing';
     setActiveTab('landing');
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    notify.setSurfaceTheme('dark');
     notify.info('Signed Out', 'Returned to Landing Overview.');
   }, [notify]);
 
-  // Synchronize visual theme dynamically
+  // Synchronize visual theme dynamically: keep dark surface on logged-out pages
+  // while restoring stored user preference inside authenticated workspace views.
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', currentTheme);
-  }, [currentTheme]);
+    const resolvedTheme = isPublicDarkSurface ? 'dark' : currentTheme;
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+    notify.setSurfaceTheme(resolvedTheme);
+  }, [currentTheme, isPublicDarkSurface, notify]);
 
   // Automatic single-use Magic Access Link redemption on URL detection
   useEffect(() => {
