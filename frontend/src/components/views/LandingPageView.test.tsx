@@ -49,37 +49,54 @@ describe('LandingPageView mobile responsiveness and dark asset showcase', () => 
     expect(screen.getByText(/TWIN ENTITY: TRN-01/i)).toBeInTheDocument();
   });
 
-  it('consolidates section links into a single Features dropdown menu that scrolls and dismisses on Escape', () => {
+  it('renders separate Features dropdown, Who Its For, FAQ nav links and scrolls without transform glitch', () => {
     const scrollIntoViewMock = vi.fn();
-    const targetEl = document.createElement('section');
-    targetEl.id = 'governance';
-    targetEl.scrollIntoView = scrollIntoViewMock;
-    document.body.appendChild(targetEl);
+    const govEl = document.createElement('section');
+    govEl.id = 'governance';
+    govEl.scrollIntoView = scrollIntoViewMock;
+    const faqEl = document.createElement('section');
+    faqEl.id = 'faq';
+    faqEl.scrollIntoView = scrollIntoViewMock;
+    document.body.appendChild(govEl);
+    document.body.appendChild(faqEl);
 
     render(<LandingPageView onLaunchConsole={vi.fn()} />);
 
     const nav = screen.getByRole('navigation', { name: /Main Navigation/i });
     const featuresBtn = within(nav).getByRole('button', { name: /Features/i });
+    const whoBtn = within(nav).getByRole('button', { name: /Who It's For/i });
+    const faqBtn = within(nav).getByRole('button', { name: /FAQ/i });
+
+    expect(whoBtn).toBeInTheDocument();
+    expect(faqBtn).toBeInTheDocument();
     expect(featuresBtn).toHaveAttribute('aria-expanded', 'false');
-    expect(within(nav).queryByRole('menuitem', { name: /Governance Protocol/i })).not.toBeInTheDocument();
 
     fireEvent.click(featuresBtn);
     expect(featuresBtn).toHaveAttribute('aria-expanded', 'true');
 
     const menu = screen.getByRole('menu', { name: /Platform Features Navigation/i });
-    expect(within(menu).getAllByRole('menuitem')).toHaveLength(8);
-    expect(within(menu).getByText('Architecture & Analytics')).toBeInTheDocument();
-    expect(within(menu).getByText('Trust & Operations')).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(6);
+    expect(within(menu).getByText('Architecture & Capabilities')).toBeInTheDocument();
+    expect(within(menu).getByText('Assurance & Governance')).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: /FAQ/i })).not.toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Governance Protocol/i }));
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
     expect(screen.queryByRole('menu', { name: /Platform Features Navigation/i })).not.toBeInTheDocument();
+
+    fireEvent.click(faqBtn);
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
 
     fireEvent.click(featuresBtn);
     expect(screen.getByRole('menu', { name: /Platform Features Navigation/i })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('menu', { name: /Platform Features Navigation/i })).not.toBeInTheDocument();
 
-    targetEl.remove();
+    expect(screen.getByText('Who this platform is built for')).toBeInTheDocument();
+    expect(screen.getByText('Traffic Systems Engineers')).toBeInTheDocument();
+    expect(screen.getByText('Energy & Microgrid Managers')).toBeInTheDocument();
+
+    govEl.remove();
+    faqEl.remove();
   });
 });

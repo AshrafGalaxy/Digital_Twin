@@ -17,7 +17,7 @@ import {
   Gauge,
   MapPin,
   TrendingUp,
-  HelpCircle
+  Navigation
 } from 'lucide-react';
 import { TabId } from '../Header';
 import { AuthUser } from '../../types/twin';
@@ -46,7 +46,7 @@ interface FeatureNavItem {
   id: string;
   label: string;
   description: string;
-  group: 'Architecture & Analytics' | 'Trust & Operations';
+  group: 'Architecture & Capabilities' | 'Assurance & Governance';
   icon: React.ReactNode;
 }
 
@@ -55,57 +55,82 @@ const LANDING_FEATURE_ITEMS: FeatureNavItem[] = [
     id: 'pillars',
     label: 'Telemetry',
     description: 'Multi-domain urban sensors and KPI pillars',
-    group: 'Architecture & Analytics',
+    group: 'Architecture & Capabilities',
     icon: <Activity size={15} />,
   },
   {
     id: 'assets-showcase',
     label: 'Physical Assets',
     description: 'Intersections, transit stops, segments and facilities',
-    group: 'Architecture & Analytics',
+    group: 'Architecture & Capabilities',
     icon: <Layers size={15} />,
   },
   {
     id: 'transformation',
     label: 'Impact Comparison',
     description: 'Baseline vs digital twin performance deltas',
-    group: 'Architecture & Analytics',
+    group: 'Architecture & Capabilities',
     icon: <TrendingUp size={15} />,
   },
   {
     id: 'how-it-works',
     label: 'Execution Pipeline',
     description: 'Ingestion, XGBoost inference and SUMO simulation',
-    group: 'Architecture & Analytics',
+    group: 'Architecture & Capabilities',
     icon: <Cpu size={15} />,
   },
   {
     id: 'governance',
     label: 'Governance Protocol',
     description: 'Advisory authorization and audit trail',
-    group: 'Trust & Operations',
+    group: 'Assurance & Governance',
     icon: <ShieldCheck size={15} />,
-  },
-  {
-    id: 'operations',
-    label: 'Agency Operations',
-    description: 'Role-scoped municipal command consoles',
-    group: 'Trust & Operations',
-    icon: <Gauge size={15} />,
   },
   {
     id: 'provenance',
     label: 'Provenance',
     description: 'Source isolation and data honesty guarantees',
-    group: 'Trust & Operations',
+    group: 'Assurance & Governance',
     icon: <Database size={15} />,
   },
+];
+
+const TARGET_AUDIENCE_CARDS = [
   {
-    id: 'faq',
-    label: 'FAQ',
-    description: 'Safety boundaries, privacy and onboarding answers',
-    group: 'Trust & Operations',
-    icon: <HelpCircle size={15} />,
+    id: 'traffic-engineers',
+    role: 'Traffic Systems Engineers',
+    scope: 'Arterial Signal & Flow Control',
+    summary:
+      'Calibrate multi-junction signal splits, inspect queue spillback thresholds, and validate green-wave interventions in SUMO before field scheduling.',
+    accent: '#38BDF8',
+    icon: <Car size={18} color="#38BDF8" />,
+  },
+  {
+    id: 'energy-operators',
+    role: 'Energy & Microgrid Managers',
+    scope: 'Substation & Building Load Dispatch',
+    summary:
+      'Monitor Kirchhoff 3-phase power balance, feeder ampacity thermal margins, rooftop solar derating, and 24-hour chiller pre-cooling peak shaving.',
+    accent: '#F59E0B',
+    icon: <Zap size={18} color="#F59E0B" />,
+  },
+  {
+    id: 'transit-planners',
+    role: 'Regional Transit Planners',
+    scope: 'Bus Priority & Platform Safety',
+    summary:
+      'Track multimodal headway adherence, predict stop dwell times, detect passenger crowding surge risk, and coordinate transit signal priority requests.',
+    accent: '#10B981',
+    icon: <Navigation size={18} color="#10B981" />,
+  },
+  {
+    id: 'executive-auditors',
+    role: 'Executive & Governance Auditors',
+    scope: 'Compliance, Accuracy & Safety Oversight',
+    summary:
+      'Audit chronological holdout MAE benchmarks, conformal prediction bounds, PSI distribution drift, and immutable non-actuation sign-off records.',
+    accent: '#A78BFA',
+    icon: <ShieldCheck size={18} color="#A78BFA" />,
   },
 ];
 
@@ -121,6 +146,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   const [isFeaturesMenuOpen, setIsFeaturesMenuOpen] = useState<boolean>(false);
   const featuresMenuRef = useRef<HTMLDivElement | null>(null);
   const featuresButtonRef = useRef<HTMLButtonElement | null>(null);
+  const featuresCloseTimerRef = useRef<number | null>(null);
 
   const handleOpenProvisioning = () => {
     if (onNavigateProvisioning) {
@@ -132,6 +158,32 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
   // Scroll Reveal Observer for Sections
   const revealRefs = useRef<(HTMLElement | null)[]>([]);
+
+  const openFeaturesMenu = () => {
+    if (featuresCloseTimerRef.current !== null) {
+      window.clearTimeout(featuresCloseTimerRef.current);
+      featuresCloseTimerRef.current = null;
+    }
+    setIsFeaturesMenuOpen(true);
+  };
+
+  const scheduleCloseFeaturesMenu = () => {
+    if (featuresCloseTimerRef.current !== null) {
+      window.clearTimeout(featuresCloseTimerRef.current);
+    }
+    featuresCloseTimerRef.current = window.setTimeout(() => {
+      setIsFeaturesMenuOpen(false);
+      featuresCloseTimerRef.current = null;
+    }, 120);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (featuresCloseTimerRef.current !== null) {
+        window.clearTimeout(featuresCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -151,8 +203,6 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
     return () => observer.disconnect();
   }, []);
-
-
 
   useEffect(() => {
     if (!isFeaturesMenuOpen) return;
@@ -227,53 +277,80 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <span className="brand-name">Digital Twin</span>
           </div>
 
-          <div className="landing-nav-links" ref={featuresMenuRef}>
+          <div
+            className="landing-nav-links"
+            ref={featuresMenuRef}
+            onMouseLeave={scheduleCloseFeaturesMenu}
+          >
+            <div className="landing-features-anchor" onMouseEnter={openFeaturesMenu}>
+              <button
+                ref={featuresButtonRef}
+                type="button"
+                className={`landing-nav-link landing-features-trigger ${isFeaturesMenuOpen ? 'open' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={isFeaturesMenuOpen}
+                onClick={() => setIsFeaturesMenuOpen((prev) => !prev)}
+              >
+                <span>Features</span>
+                <ChevronDown
+                  size={14}
+                  className={`landing-features-chevron ${isFeaturesMenuOpen ? 'rotated' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
             <button
-              ref={featuresButtonRef}
               type="button"
-              className={`landing-nav-link landing-features-trigger ${isFeaturesMenuOpen ? 'open' : ''}`}
-              aria-haspopup="menu"
-              aria-expanded={isFeaturesMenuOpen}
-              onClick={() => setIsFeaturesMenuOpen((prev) => !prev)}
+              className="landing-nav-link"
+              onClick={() => scrollToAnchor('who-its-for')}
             >
-              <span>Features</span>
-              <ChevronDown
-                size={14}
-                className={`landing-features-chevron ${isFeaturesMenuOpen ? 'rotated' : ''}`}
-                aria-hidden="true"
-              />
+              Who It&apos;s For
+            </button>
+
+            <button
+              type="button"
+              className="landing-nav-link"
+              onClick={() => scrollToAnchor('faq')}
+            >
+              FAQ
             </button>
 
             {isFeaturesMenuOpen && (
               <div
-                className="landing-features-menu"
-                role="menu"
-                aria-label="Platform Features Navigation"
+                className="landing-features-menu-wrap"
+                onMouseEnter={openFeaturesMenu}
               >
-                {(['Architecture & Analytics', 'Trust & Operations'] as const).map((groupName) => (
-                  <div key={groupName} className="landing-features-group">
-                    <div className="landing-features-group-title">{groupName}</div>
-                    <div className="landing-features-group-list">
-                      {LANDING_FEATURE_ITEMS.filter((item) => item.group === groupName).map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="menuitem"
-                          className="landing-features-item"
-                          onClick={() => scrollToAnchor(item.id)}
-                        >
-                          <span className="landing-features-item-icon" aria-hidden="true">
-                            {item.icon}
-                          </span>
-                          <span className="landing-features-item-copy">
-                            <span className="landing-features-item-label">{item.label}</span>
-                            <span className="landing-features-item-desc">{item.description}</span>
-                          </span>
-                        </button>
-                      ))}
+                <div
+                  className="landing-features-menu"
+                  role="menu"
+                  aria-label="Platform Features Navigation"
+                >
+                  {(['Architecture & Capabilities', 'Assurance & Governance'] as const).map((groupName) => (
+                    <div key={groupName} className="landing-features-group">
+                      <div className="landing-features-group-title">{groupName}</div>
+                      <div className="landing-features-group-list">
+                        {LANDING_FEATURE_ITEMS.filter((item) => item.group === groupName).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            className="landing-features-item"
+                            onClick={() => scrollToAnchor(item.id)}
+                          >
+                            <span className="landing-features-item-icon" aria-hidden="true">
+                              {item.icon}
+                            </span>
+                            <span className="landing-features-item-copy">
+                              <span className="landing-features-item-label">{item.label}</span>
+                              <span className="landing-features-item-desc">{item.description}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -348,6 +425,21 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 <span>{item.label}</span>
               </button>
             ))}
+            <div className="landing-mobile-group-label" style={{ marginTop: '6px' }}>Explore</div>
+            <button
+              type="button"
+              className="landing-mobile-item"
+              onClick={() => scrollToAnchor('who-its-for')}
+            >
+              <span>Who It&apos;s For</span>
+            </button>
+            <button
+              type="button"
+              className="landing-mobile-item"
+              onClick={() => scrollToAnchor('faq')}
+            >
+              <span>FAQ</span>
+            </button>
             {authUser && (
               <>
                 <button className="landing-mobile-item" onClick={onSignOut}>
@@ -933,6 +1025,39 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
       {/* 8. End-to-End Decision Delivery Protocol */}
       <GovernanceProtocolFlow />
+
+      {/* 8B. Target Audience & Operational Stakeholders ("Who It's For") */}
+      <section id="who-its-for" className="landing-section dark-alt">
+        <div className="section-header">
+          <span className="section-eyebrow font-mono">Target Stakeholders</span>
+          <h2 className="section-title">Who this platform is built for</h2>
+          <p className="section-subtitle">
+            Purpose-built for municipal agencies, corridor engineering teams, microgrid managers, transit schedulers, and oversight auditors operating complex urban corridors.
+          </p>
+        </div>
+
+        <div className="who-its-for-grid">
+          {TARGET_AUDIENCE_CARDS.map((card) => (
+            <article key={card.id} className="who-its-for-card">
+              <div
+                className="who-its-for-accent-bar"
+                style={{ background: card.accent }}
+                aria-hidden="true"
+              />
+              <div className="who-its-for-card-header">
+                <div className="who-its-for-icon-wrap" aria-hidden="true">
+                  {card.icon}
+                </div>
+                <div>
+                  <h3 className="who-its-for-role">{card.role}</h3>
+                  <span className="who-its-for-scope font-mono">{card.scope}</span>
+                </div>
+              </div>
+              <p className="who-its-for-summary">{card.summary}</p>
+            </article>
+          ))}
+        </div>
+      </section>
 
       {/* 9. Multi-Domain Municipal Agency Command Hub */}
       <AgencyCommandShowcase />
