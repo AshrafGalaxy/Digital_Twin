@@ -49,54 +49,68 @@ describe('LandingPageView mobile responsiveness and dark asset showcase', () => 
     expect(screen.getByText(/TWIN ENTITY: TRN-01/i)).toBeInTheDocument();
   });
 
-  it('renders separate Features dropdown, Who Its For, FAQ nav links and scrolls without transform glitch', () => {
+  it('renders 3 categorized navbar dropdowns, glides highlight, places Who Its For directly above FAQ, and scrolls smoothly', () => {
     const scrollIntoViewMock = vi.fn();
     const govEl = document.createElement('section');
     govEl.id = 'governance';
     govEl.scrollIntoView = scrollIntoViewMock;
+    const pillarsEl = document.createElement('section');
+    pillarsEl.id = 'pillars';
+    pillarsEl.scrollIntoView = scrollIntoViewMock;
     const faqEl = document.createElement('section');
     faqEl.id = 'faq';
     faqEl.scrollIntoView = scrollIntoViewMock;
     document.body.appendChild(govEl);
+    document.body.appendChild(pillarsEl);
     document.body.appendChild(faqEl);
 
     render(<LandingPageView onLaunchConsole={vi.fn()} />);
 
     const nav = screen.getByRole('navigation', { name: /Main Navigation/i });
-    const featuresBtn = within(nav).getByRole('button', { name: /Features/i });
+    const analyticsBtn = within(nav).getByRole('button', { name: /Analytics/i });
+    const operationsBtn = within(nav).getByRole('button', { name: /Operations/i });
+    const trustBtn = within(nav).getByRole('button', { name: /Trust/i });
     const whoBtn = within(nav).getByRole('button', { name: /Who It's For/i });
     const faqBtn = within(nav).getByRole('button', { name: /FAQ/i });
 
+    expect(analyticsBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(operationsBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(trustBtn).toHaveAttribute('aria-expanded', 'false');
     expect(whoBtn).toBeInTheDocument();
     expect(faqBtn).toBeInTheDocument();
-    expect(featuresBtn).toHaveAttribute('aria-expanded', 'false');
 
-    fireEvent.click(featuresBtn);
-    expect(featuresBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(analyticsBtn);
+    expect(analyticsBtn).toHaveAttribute('aria-expanded', 'true');
+    const analyticsMenu = screen.getByRole('menu', { name: /Analytics Navigation/i });
+    expect(within(analyticsMenu).getAllByRole('menuitem')).toHaveLength(3);
 
-    const menu = screen.getByRole('menu', { name: /Platform Features Navigation/i });
-    expect(within(menu).getAllByRole('menuitem')).toHaveLength(6);
-    expect(within(menu).getByText('Architecture & Capabilities')).toBeInTheDocument();
-    expect(within(menu).getByText('Assurance & Governance')).toBeInTheDocument();
-    expect(within(menu).queryByRole('menuitem', { name: /FAQ/i })).not.toBeInTheDocument();
-
-    fireEvent.click(within(menu).getByRole('menuitem', { name: /Governance Protocol/i }));
+    fireEvent.click(within(analyticsMenu).getByRole('menuitem', { name: /Telemetry Pillars/i }));
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
-    expect(screen.queryByRole('menu', { name: /Platform Features Navigation/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu', { name: /Analytics Navigation/i })).not.toBeInTheDocument();
+
+    fireEvent.click(trustBtn);
+    const trustMenu = screen.getByRole('menu', { name: /Trust Navigation/i });
+    expect(within(trustMenu).getAllByRole('menuitem')).toHaveLength(2);
+    expect(within(trustMenu).getByRole('menuitem', { name: /Governance Protocol/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: /Trust Navigation/i })).not.toBeInTheDocument();
 
     fireEvent.click(faqBtn);
     expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
 
-    fireEvent.click(featuresBtn);
-    expect(screen.getByRole('menu', { name: /Platform Features Navigation/i })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('menu', { name: /Platform Features Navigation/i })).not.toBeInTheDocument();
-
-    expect(screen.getByText('Who this platform is built for')).toBeInTheDocument();
-    expect(screen.getByText('Traffic Systems Engineers')).toBeInTheDocument();
-    expect(screen.getByText('Energy & Microgrid Managers')).toBeInTheDocument();
+    // Verify Who It's For renders uniform cards and sits immediately before #faq in DOM order
+    const whoSection = document.getElementById('who-its-for');
+    const renderedFaq = Array.from(document.querySelectorAll('section#faq')).pop();
+    expect(whoSection).not.toBeNull();
+    expect(whoSection?.nextElementSibling).toBe(renderedFaq);
+    expect(within(whoSection!).getByText('Traffic Systems Engineers')).toBeInTheDocument();
+    expect(within(whoSection!).getByText('Microgrid & Energy Desk')).toBeInTheDocument();
+    expect(within(whoSection!).getByText('Regional Transit Planners')).toBeInTheDocument();
+    expect(within(whoSection!).getByText('Governance Auditors')).toBeInTheDocument();
 
     govEl.remove();
+    pillarsEl.remove();
     faqEl.remove();
   });
 });

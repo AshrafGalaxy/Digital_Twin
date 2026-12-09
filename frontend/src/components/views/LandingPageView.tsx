@@ -17,7 +17,8 @@ import {
   Gauge,
   MapPin,
   TrendingUp,
-  Navigation
+  Navigation,
+  Radio
 } from 'lucide-react';
 import { TabId } from '../Header';
 import { AuthUser } from '../../types/twin';
@@ -42,95 +43,136 @@ interface LandingPageViewProps {
   onSignOut?: () => void;
 }
 
-interface FeatureNavItem {
+type NavGroupId = 'analytics' | 'operations' | 'trust';
+
+interface NavMenuItem {
   id: string;
   label: string;
   description: string;
-  group: 'Architecture & Capabilities' | 'Assurance & Governance';
   icon: React.ReactNode;
 }
 
-const LANDING_FEATURE_ITEMS: FeatureNavItem[] = [
+interface NavCategoryGroup {
+  id: NavGroupId;
+  label: string;
+  headerTitle: string;
+  countLabel: string;
+  items: NavMenuItem[];
+}
+
+const NAV_CATEGORY_GROUPS: NavCategoryGroup[] = [
   {
-    id: 'pillars',
-    label: 'Telemetry',
-    description: 'Multi-domain urban sensors and KPI pillars',
-    group: 'Architecture & Capabilities',
-    icon: <Activity size={15} />,
+    id: 'analytics',
+    label: 'Analytics',
+    headerTitle: 'Telemetry & Modeling',
+    countLabel: '03',
+    items: [
+      {
+        id: 'pillars',
+        label: 'Telemetry Pillars',
+        description: 'Urban flow curves, energy loads and loops',
+        icon: <Activity size={15} />,
+      },
+      {
+        id: 'assets-showcase',
+        label: 'Physical Assets',
+        description: 'Junctions, transit links and facilities',
+        icon: <Layers size={15} />,
+      },
+      {
+        id: 'how-it-works',
+        label: 'Execution Pipeline',
+        description: 'Ingestion, ML inference and SUMO simulation',
+        icon: <Cpu size={15} />,
+      },
+    ],
   },
   {
-    id: 'assets-showcase',
-    label: 'Physical Assets',
-    description: 'Intersections, transit stops, segments and facilities',
-    group: 'Architecture & Capabilities',
-    icon: <Layers size={15} />,
+    id: 'operations',
+    label: 'Operations',
+    headerTitle: 'Corridor Coordination',
+    countLabel: '02',
+    items: [
+      {
+        id: 'transformation',
+        label: 'Impact Comparison',
+        description: 'Baseline vs synchronized performance delta',
+        icon: <TrendingUp size={15} />,
+      },
+      {
+        id: 'operations',
+        label: 'Agency Command',
+        description: 'Unified dispatch across municipal desks',
+        icon: <Radio size={15} />,
+      },
+    ],
   },
   {
-    id: 'transformation',
-    label: 'Impact Comparison',
-    description: 'Baseline vs digital twin performance deltas',
-    group: 'Architecture & Capabilities',
-    icon: <TrendingUp size={15} />,
-  },
-  {
-    id: 'how-it-works',
-    label: 'Execution Pipeline',
-    description: 'Ingestion, XGBoost inference and SUMO simulation',
-    group: 'Architecture & Capabilities',
-    icon: <Cpu size={15} />,
-  },
-  {
-    id: 'governance',
-    label: 'Governance Protocol',
-    description: 'Advisory authorization and audit trail',
-    group: 'Assurance & Governance',
-    icon: <ShieldCheck size={15} />,
-  },
-  {
-    id: 'provenance',
-    label: 'Provenance',
-    description: 'Source isolation and data honesty guarantees',
-    group: 'Assurance & Governance',
-    icon: <Database size={15} />,
+    id: 'trust',
+    label: 'Trust',
+    headerTitle: 'Integrity & Safety',
+    countLabel: '02',
+    items: [
+      {
+        id: 'governance',
+        label: 'Governance Protocol',
+        description: 'Four-stage human-authorized advisory gate',
+        icon: <ShieldCheck size={15} />,
+      },
+      {
+        id: 'provenance',
+        label: 'Provenance Contract',
+        description: 'Observed, simulated and predicted isolation',
+        icon: <Database size={15} />,
+      },
+    ],
   },
 ];
 
 const TARGET_AUDIENCE_CARDS = [
   {
     id: 'traffic-engineers',
+    code: 'ROLE 01',
     role: 'Traffic Systems Engineers',
-    scope: 'Arterial Signal & Flow Control',
+    scope: 'Arterial Flow & Phasing',
     summary:
-      'Calibrate multi-junction signal splits, inspect queue spillback thresholds, and validate green-wave interventions in SUMO before field scheduling.',
+      'Calibrate signal timing splits, track queue spillback limits, and validate green-wave plans in SUMO prior to field review.',
+    workspace: 'Operations / Scenarios',
     accent: '#38BDF8',
-    icon: <Car size={18} color="#38BDF8" />,
+    icon: <Car size={17} color="#38BDF8" />,
   },
   {
     id: 'energy-operators',
-    role: 'Energy & Microgrid Managers',
-    scope: 'Substation & Building Load Dispatch',
+    code: 'ROLE 02',
+    role: 'Microgrid & Energy Desk',
+    scope: 'Grid & Chiller Dispatch',
     summary:
-      'Monitor Kirchhoff 3-phase power balance, feeder ampacity thermal margins, rooftop solar derating, and 24-hour chiller pre-cooling peak shaving.',
+      'Monitor 3-phase power balance, feeder thermal headroom, solar derating curves, and pre-cooling advisories for peak tariff windows.',
+    workspace: 'Energy Analytics',
     accent: '#F59E0B',
-    icon: <Zap size={18} color="#F59E0B" />,
+    icon: <Zap size={17} color="#F59E0B" />,
   },
   {
     id: 'transit-planners',
+    code: 'ROLE 03',
     role: 'Regional Transit Planners',
-    scope: 'Bus Priority & Platform Safety',
+    scope: 'Headway & Stop Dwell',
     summary:
-      'Track multimodal headway adherence, predict stop dwell times, detect passenger crowding surge risk, and coordinate transit signal priority requests.',
+      'Track multimodal headway adherence, predict transit stop dwell duration, and prepare advisory priority signal windows.',
+    workspace: 'Corridor Traffic',
     accent: '#10B981',
-    icon: <Navigation size={18} color="#10B981" />,
+    icon: <Navigation size={17} color="#10B981" />,
   },
   {
     id: 'executive-auditors',
-    role: 'Executive & Governance Auditors',
-    scope: 'Compliance, Accuracy & Safety Oversight',
+    code: 'ROLE 04',
+    role: 'Governance Auditors',
+    scope: 'Compliance & XAI Bounds',
     summary:
-      'Audit chronological holdout MAE benchmarks, conformal prediction bounds, PSI distribution drift, and immutable non-actuation sign-off records.',
+      'Inspect chronological holdout MAE metrics, conformal intervals, PSI feature drift, and immutable non-actuation sign-off logs.',
+    workspace: 'Evaluation & Audit',
     accent: '#A78BFA',
-    icon: <ShieldCheck size={18} color="#A78BFA" />,
+    icon: <ShieldCheck size={17} color="#A78BFA" />,
   },
 ];
 
@@ -143,10 +185,15 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 }) => {
   const [activeFaq, setActiveFaq] = useState<number | null>(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
-  const [isFeaturesMenuOpen, setIsFeaturesMenuOpen] = useState<boolean>(false);
-  const featuresMenuRef = useRef<HTMLDivElement | null>(null);
-  const featuresButtonRef = useRef<HTMLButtonElement | null>(null);
-  const featuresCloseTimerRef = useRef<number | null>(null);
+  const [openNavGroup, setOpenNavGroup] = useState<NavGroupId | null>(null);
+  const [glidingPill, setGlidingPill] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+  const navRailRef = useRef<HTMLDivElement | null>(null);
+  const navTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const navCloseTimerRef = useRef<number | null>(null);
 
   const handleOpenProvisioning = () => {
     if (onNavigateProvisioning) {
@@ -159,29 +206,53 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   // Scroll Reveal Observer for Sections
   const revealRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const openFeaturesMenu = () => {
-    if (featuresCloseTimerRef.current !== null) {
-      window.clearTimeout(featuresCloseTimerRef.current);
-      featuresCloseTimerRef.current = null;
+  const clearNavCloseTimer = () => {
+    if (navCloseTimerRef.current !== null) {
+      window.clearTimeout(navCloseTimerRef.current);
+      navCloseTimerRef.current = null;
     }
-    setIsFeaturesMenuOpen(true);
   };
 
-  const scheduleCloseFeaturesMenu = () => {
-    if (featuresCloseTimerRef.current !== null) {
-      window.clearTimeout(featuresCloseTimerRef.current);
+  const moveGlidePillTo = (target: HTMLElement | null) => {
+    const rail = navRailRef.current;
+    if (!rail || !target) return;
+    const railRect = rail.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    if (targetRect.width > 0) {
+      setGlidingPill({
+        left: targetRect.left - railRect.left,
+        width: targetRect.width,
+        visible: true,
+      });
+    } else {
+      setGlidingPill({
+        left: target.offsetLeft,
+        width: target.offsetWidth,
+        visible: true,
+      });
     }
-    featuresCloseTimerRef.current = window.setTimeout(() => {
-      setIsFeaturesMenuOpen(false);
-      featuresCloseTimerRef.current = null;
-    }, 120);
+  };
+
+  const openMenuGroup = (groupId: NavGroupId | null, targetEl: HTMLElement | null) => {
+    clearNavCloseTimer();
+    setOpenNavGroup(groupId);
+    if (targetEl) {
+      moveGlidePillTo(targetEl);
+    }
+  };
+
+  const scheduleCloseNavMenus = () => {
+    clearNavCloseTimer();
+    navCloseTimerRef.current = window.setTimeout(() => {
+      setOpenNavGroup(null);
+      setGlidingPill((prev) => ({ ...prev, visible: false }));
+      navCloseTimerRef.current = null;
+    }, 140);
   };
 
   useEffect(() => {
     return () => {
-      if (featuresCloseTimerRef.current !== null) {
-        window.clearTimeout(featuresCloseTimerRef.current);
-      }
+      clearNavCloseTimer();
     };
   }, []);
 
@@ -205,19 +276,18 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isFeaturesMenuOpen) return;
+    if (!openNavGroup) return;
+    const activeGroup = openNavGroup;
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        featuresMenuRef.current &&
-        !featuresMenuRef.current.contains(event.target as Node)
-      ) {
-        setIsFeaturesMenuOpen(false);
+      if (navRailRef.current && !navRailRef.current.contains(event.target as Node)) {
+        setOpenNavGroup(null);
+        setGlidingPill((prev) => ({ ...prev, visible: false }));
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsFeaturesMenuOpen(false);
-        featuresButtonRef.current?.focus();
+        setOpenNavGroup(null);
+        navTriggerRefs.current[activeGroup]?.focus();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -226,11 +296,12 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isFeaturesMenuOpen]);
+  }, [openNavGroup]);
 
   const scrollToAnchor = (id: string) => {
     setIsMobileMenuOpen(false);
-    setIsFeaturesMenuOpen(false);
+    setOpenNavGroup(null);
+    setGlidingPill((prev) => ({ ...prev, visible: false }));
     const element = document.getElementById(id);
     if (element) {
       element.scrollIntoView({ behavior: 'smooth' });
@@ -278,81 +349,130 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           </div>
 
           <div
-            className="landing-nav-links"
-            ref={featuresMenuRef}
-            onMouseLeave={scheduleCloseFeaturesMenu}
+            className="landing-nav-links landing-nav-rail"
+            ref={navRailRef}
+            onMouseLeave={scheduleCloseNavMenus}
           >
-            <div className="landing-features-anchor" onMouseEnter={openFeaturesMenu}>
-              <button
-                ref={featuresButtonRef}
-                type="button"
-                className={`landing-nav-link landing-features-trigger ${isFeaturesMenuOpen ? 'open' : ''}`}
-                aria-haspopup="menu"
-                aria-expanded={isFeaturesMenuOpen}
-                onClick={() => setIsFeaturesMenuOpen((prev) => !prev)}
-              >
-                <span>Features</span>
-                <ChevronDown
-                  size={14}
-                  className={`landing-features-chevron ${isFeaturesMenuOpen ? 'rotated' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
+            <div
+              className={`landing-nav-glide-pill ${glidingPill.visible ? 'visible' : ''}`}
+              aria-hidden="true"
+              style={{
+                width: `${glidingPill.width}px`,
+                transform: `translateX(${glidingPill.left}px)`,
+              }}
+            />
 
-            <button
-              type="button"
-              className="landing-nav-link"
-              onClick={() => scrollToAnchor('who-its-for')}
-            >
-              Who It&apos;s For
-            </button>
-
-            <button
-              type="button"
-              className="landing-nav-link"
-              onClick={() => scrollToAnchor('faq')}
-            >
-              FAQ
-            </button>
-
-            {isFeaturesMenuOpen && (
-              <div
-                className="landing-features-menu-wrap"
-                onMouseEnter={openFeaturesMenu}
-              >
+            {NAV_CATEGORY_GROUPS.map((group) => {
+              const isOpen = openNavGroup === group.id;
+              return (
                 <div
-                  className="landing-features-menu"
-                  role="menu"
-                  aria-label="Platform Features Navigation"
+                  key={group.id}
+                  className={`landing-nav-item ${isOpen ? 'open' : ''}`}
+                  onMouseEnter={(e) => {
+                    const btn = e.currentTarget.querySelector('.landing-nav-link') as HTMLElement | null;
+                    openMenuGroup(group.id, btn);
+                  }}
                 >
-                  {(['Architecture & Capabilities', 'Assurance & Governance'] as const).map((groupName) => (
-                    <div key={groupName} className="landing-features-group">
-                      <div className="landing-features-group-title">{groupName}</div>
-                      <div className="landing-features-group-list">
-                        {LANDING_FEATURE_ITEMS.filter((item) => item.group === groupName).map((item) => (
+                  <button
+                    ref={(el) => {
+                      navTriggerRefs.current[group.id] = el;
+                    }}
+                    type="button"
+                    className={`landing-nav-link landing-nav-trigger ${isOpen ? 'open' : ''}`}
+                    aria-haspopup="menu"
+                    aria-expanded={isOpen}
+                    onFocus={(e) => moveGlidePillTo(e.currentTarget)}
+                    onClick={(e) => {
+                      clearNavCloseTimer();
+                      moveGlidePillTo(e.currentTarget);
+                      setOpenNavGroup((prev) => (prev === group.id ? null : group.id));
+                    }}
+                  >
+                    <span>{group.label}</span>
+                    <ChevronDown
+                      size={13}
+                      className={`landing-nav-chevron ${isOpen ? 'rotated' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div
+                      className="landing-nav-popover-bridge"
+                      onMouseEnter={clearNavCloseTimer}
+                    >
+                      <div
+                        className="landing-nav-popover"
+                        role="menu"
+                        aria-label={`${group.label} Navigation`}
+                      >
+                        <div className="landing-nav-popover-header">
+                          <span>{group.headerTitle}</span>
+                          <span>{group.countLabel}</span>
+                        </div>
+                        {group.items.map((item) => (
                           <button
                             key={item.id}
                             type="button"
                             role="menuitem"
-                            className="landing-features-item"
+                            className="landing-nav-link-tile"
                             onClick={() => scrollToAnchor(item.id)}
                           >
-                            <span className="landing-features-item-icon" aria-hidden="true">
+                            <span className="landing-nav-tile-icon" aria-hidden="true">
                               {item.icon}
                             </span>
-                            <span className="landing-features-item-copy">
-                              <span className="landing-features-item-label">{item.label}</span>
-                              <span className="landing-features-item-desc">{item.description}</span>
+                            <span className="landing-nav-tile-copy">
+                              <span className="landing-nav-tile-title">{item.label}</span>
+                              <span className="landing-nav-tile-desc">{item.description}</span>
                             </span>
                           </button>
                         ))}
                       </div>
                     </div>
-                  ))}
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })}
+
+            <div
+              className="landing-nav-item"
+              onMouseEnter={(e) => {
+                const btn = e.currentTarget.querySelector('.landing-nav-link') as HTMLElement | null;
+                openMenuGroup(null, btn);
+              }}
+            >
+              <button
+                type="button"
+                className="landing-nav-link"
+                onFocus={(e) => {
+                  setOpenNavGroup(null);
+                  moveGlidePillTo(e.currentTarget);
+                }}
+                onClick={() => scrollToAnchor('who-its-for')}
+              >
+                Who It&apos;s For
+              </button>
+            </div>
+
+            <div
+              className="landing-nav-item"
+              onMouseEnter={(e) => {
+                const btn = e.currentTarget.querySelector('.landing-nav-link') as HTMLElement | null;
+                openMenuGroup(null, btn);
+              }}
+            >
+              <button
+                type="button"
+                className="landing-nav-link"
+                onFocus={(e) => {
+                  setOpenNavGroup(null);
+                  moveGlidePillTo(e.currentTarget);
+                }}
+                onClick={() => scrollToAnchor('faq')}
+              >
+                FAQ
+              </button>
+            </div>
           </div>
 
           <div className="landing-nav-actions">
@@ -411,19 +531,28 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
         {/* Mobile Dropdown Panel */}
         {isMobileMenuOpen && (
           <div className="landing-mobile-menu">
-            <div className="landing-mobile-group-label">Features</div>
-            {LANDING_FEATURE_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="landing-mobile-item"
-                onClick={() => scrollToAnchor(item.id)}
-              >
-                <span className="landing-mobile-item-icon" aria-hidden="true">
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
-              </button>
+            {NAV_CATEGORY_GROUPS.map((group, idx) => (
+              <React.Fragment key={group.id}>
+                <div
+                  className="landing-mobile-group-label"
+                  style={idx > 0 ? { marginTop: '6px' } : undefined}
+                >
+                  {group.label}
+                </div>
+                {group.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="landing-mobile-item"
+                    onClick={() => scrollToAnchor(item.id)}
+                  >
+                    <span className="landing-mobile-item-icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </React.Fragment>
             ))}
             <div className="landing-mobile-group-label" style={{ marginTop: '6px' }}>Explore</div>
             <button
@@ -1026,39 +1155,6 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       {/* 8. End-to-End Decision Delivery Protocol */}
       <GovernanceProtocolFlow />
 
-      {/* 8B. Target Audience & Operational Stakeholders ("Who It's For") */}
-      <section id="who-its-for" className="landing-section dark-alt">
-        <div className="section-header">
-          <span className="section-eyebrow font-mono">Target Stakeholders</span>
-          <h2 className="section-title">Who this platform is built for</h2>
-          <p className="section-subtitle">
-            Purpose-built for municipal agencies, corridor engineering teams, microgrid managers, transit schedulers, and oversight auditors operating complex urban corridors.
-          </p>
-        </div>
-
-        <div className="who-its-for-grid">
-          {TARGET_AUDIENCE_CARDS.map((card) => (
-            <article key={card.id} className="who-its-for-card">
-              <div
-                className="who-its-for-accent-bar"
-                style={{ background: card.accent }}
-                aria-hidden="true"
-              />
-              <div className="who-its-for-card-header">
-                <div className="who-its-for-icon-wrap" aria-hidden="true">
-                  {card.icon}
-                </div>
-                <div>
-                  <h3 className="who-its-for-role">{card.role}</h3>
-                  <span className="who-its-for-scope font-mono">{card.scope}</span>
-                </div>
-              </div>
-              <p className="who-its-for-summary">{card.summary}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
       {/* 9. Multi-Domain Municipal Agency Command Hub */}
       <AgencyCommandShowcase />
 
@@ -1169,7 +1265,45 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
         </div>
       </section>
 
-      {/* 8. Frequently Asked Questions */}
+      {/* 11. Target Audience & Operational Stakeholders ("Who It's For" - Directly Above FAQ) */}
+      <section id="who-its-for" className="landing-section">
+        <div className="section-header">
+          <span className="section-eyebrow font-mono">Target Stakeholders</span>
+          <h2 className="section-title">Who this platform is built for</h2>
+          <p className="section-subtitle">
+            Purpose-built roles operating municipal traffic control, microgrid loads, transit priority, and model governance across urban arterial corridors.
+          </p>
+        </div>
+
+        <div className="who-its-for-grid">
+          {TARGET_AUDIENCE_CARDS.map((card) => (
+            <article key={card.id} className="who-its-for-card">
+              <div className="who-its-for-top">
+                <div className="who-its-for-icon-wrap" aria-hidden="true">
+                  {card.icon}
+                </div>
+                <span className="who-its-for-code font-mono">{card.code}</span>
+              </div>
+              <div className="who-its-for-title-slot">
+                <h3 className="who-its-for-role">{card.role}</h3>
+                <span
+                  className="who-its-for-scope font-mono"
+                  style={{ color: card.accent }}
+                >
+                  {card.scope}
+                </span>
+              </div>
+              <p className="who-its-for-summary">{card.summary}</p>
+              <div className="who-its-for-footer font-mono">
+                <span className="who-its-for-footer-label">CONSOLE WORKSPACE</span>
+                <span className="who-its-for-footer-value">{card.workspace}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* 12. Frequently Asked Questions */}
       <section id="faq" className="landing-section dark-alt" ref={(el) => (revealRefs.current[3] = el)}>
         <div className="section-header">
           <span className="section-eyebrow font-mono">Common Questions</span>
