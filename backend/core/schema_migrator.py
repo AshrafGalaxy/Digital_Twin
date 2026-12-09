@@ -822,18 +822,19 @@ SQLITE_INDEX_DDL = [
     "CREATE INDEX IF NOT EXISTS idx_study_area_topologies_area ON study_area_topologies (study_area_id, created_at DESC);",
     "CREATE INDEX IF NOT EXISTS idx_transit_stops_area ON transit_stops (study_area_id);",
     "CREATE INDEX IF NOT EXISTS idx_transit_obs_stop_time ON transit_stop_observations (stop_id, observed_at DESC);",
-    "CREATE INDEX IF NOT EXISTS idx_transit_dwell_stop_time ON transit_dwell_forecasts (stop_id, forecast_generated_at DESC);"
+    "CREATE INDEX IF NOT EXISTS idx_transit_dwell_stop_time ON transit_dwell_forecasts (stop_id, forecast_generated_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_scenario_kpis_run ON scenario_kpis (scenario_run_id, is_baseline);",
+    "CREATE INDEX IF NOT EXISTS idx_ingestion_errors_time ON ingestion_errors (occurred_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_audit_events_time ON audit_events (emitted_at DESC, event_type);"
 ]
 
 
 async def _migrate_sqlite(session: AsyncSession) -> int:
-    """Creates tables and indexes on SQLite."""
+    """Creates tables, upgrades legacy columns, and creates indexes on SQLite."""
     tables_count = 0
     for stmt in SQLITE_TABLE_DDL:
         await session.execute(text(stmt))
         tables_count += 1
-    for stmt in SQLITE_INDEX_DDL:
-        await session.execute(text(stmt))
     try:
         check = await session.execute(text("PRAGMA table_info(traffic_15m_aggregates)"))
         cols = [r[1] for r in check.fetchall()]
@@ -863,6 +864,8 @@ async def _migrate_sqlite(session: AsyncSession) -> int:
                 )
         except Exception:
             pass
+    for stmt in SQLITE_INDEX_DDL:
+        await session.execute(text(stmt))
     await session.commit()
     return tables_count
 
@@ -889,6 +892,11 @@ async def _migrate_postgres(session: AsyncSession) -> int:
         "UPDATE building_thermal_zones SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND building_id LIKE '%:PUNE:%';",
         "UPDATE solar_pv_arrays SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND facility_id LIKE '%:PUNE:%';",
         "UPDATE shm_telemetry SET study_area_id = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR' WHERE study_area_id IS NULL AND structure_id LIKE '%:PUNE:%';",
+        "CREATE INDEX IF NOT EXISTS idx_thermal_zones_study_area ON building_thermal_zones (study_area_id);",
+        "CREATE INDEX IF NOT EXISTS idx_solar_arrays_study_area ON solar_pv_arrays (study_area_id);",
+        "CREATE INDEX IF NOT EXISTS idx_scenario_kpis_run ON scenario_kpis (scenario_run_id, is_baseline);",
+        "CREATE INDEX IF NOT EXISTS idx_ingestion_errors_time ON ingestion_errors (occurred_at DESC);",
+        "CREATE INDEX IF NOT EXISTS idx_audit_events_time ON audit_events (emitted_at DESC, event_type);",
     ):
         try:
             await session.execute(text(pg_stmt))
