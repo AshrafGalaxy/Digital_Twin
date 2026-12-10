@@ -24,6 +24,7 @@ import {
 } from '../../services/api';
 import { BuildingAsset, SourceMode } from '../../types/twin';
 import { SkeletonBlock } from '../common/Skeleton';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { useNotify } from '../common/NotificationContext';
 
 const REFERENCE_CORRIDOR_ID = 'urn:ngsi-ld:StudyArea:PUNE:VN-SN-CORRIDOR';
@@ -267,54 +268,78 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
 
   return (
     <div className="thermal-card">
-      {/* Top Header & Facility Selector */}
-      <div className="thermal-header">
-        <div className="thermal-title-group">
-          <div className="thermal-title-row">
-            <Thermometer size={18} color="var(--color-success)" />
-            <h2 className="thermal-title">
-              Facility Thermal Comfort &amp; Dynamic Setback Heatmap
-            </h2>
-            <span className="provenance-badge badge-simulation">
-              {sourceMode}
-            </span>
+      {/* Top Header & Unified Facility Control Bar */}
+      <div className="thermal-header" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+          <div className="thermal-title-group">
+            <div className="thermal-title-row">
+              <Thermometer size={18} color="var(--color-success)" />
+              <h2 className="thermal-title">
+                Building Thermal Comfort
+              </h2>
+            </div>
+            <p className="thermal-subtitle">
+              Lumped-capacitance 2R-2C ETP thermal network, occupancy sensing, and ASHRAE 55 comfort compliance.
+            </p>
           </div>
-          <p className="thermal-subtitle">
-            Lumped-capacitance 2R-2C ETP thermal network, occupancy sensing, and ASHRAE 55 statutory comfort compliance.
-          </p>
+
+          <CaveatNoticePill
+            icon="info"
+            label="Details"
+            title="Thermal Model & Compliance Details"
+            message={`Telemetry: ${sourceMode} | Physics: Lumped-capacitance 2R-2C ETP thermal network | Standard: ASHRAE 55 statutory comfort compliance. Advisory projections only; requires authorized facility BMS dispatch.`}
+          />
         </div>
 
-        {/* Facility Selector Buttons */}
-        <div className="thermal-facility-tabs">
-          <Building2 size={15} color="var(--color-text-muted)" style={{ marginLeft: '4px' }} />
-          {facilities.length === 0 ? (
-            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', padding: '0 6px' }}>
-              No thermal facilities registered
-            </span>
-          ) : (
-            facilities.map((fac, idx) => (
-              <button
-                key={fac.facilityId}
-                type="button"
-                onClick={() => setSelectedFacilityIdx(idx)}
-                className={`preset-pill-btn ${selectedFacilityIdx === idx ? 'active' : ''}`}
-              >
-                {fac.name.split(' ')[0]}
-              </button>
-            ))
-          )}
+        {/* Unified Facility Selector & Action Bar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)'
+          }}
+        >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <Building2 size={15} color="var(--color-text-muted)" />
+          <label htmlFor="thermal-facility-select" style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+            Facility:
+          </label>
+          <select
+            id="thermal-facility-select"
+            aria-label="Facility"
+            value={facilities.length === 0 ? '' : String(selectedFacilityIdx)}
+            disabled={facilities.length === 0}
+            onChange={(e) => setSelectedFacilityIdx(Number(e.target.value))}
+            className="dossier-field-input"
+            style={{ width: 'auto', minWidth: '240px', padding: '5px 10px' }}
+          >
+            {facilities.length === 0 ? (
+              <option value="">No thermal facilities registered</option>
+            ) : (
+              facilities.map((fac, idx) => (
+                <option key={fac.facilityId} value={String(idx)}>
+                  {fac.name}
+                </option>
+              ))
+            )}
+          </select>
         </div>
 
-        {/* Action Controls */}
-        <div className="thermal-actions">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={handleAdvanceStep}
             disabled={isAdvancing || !activeZoneState}
-            className="btn btn-secondary btn-sm"
+            className="analytics-action-btn analytics-action-btn-neutral"
             title="Advance 2R-2C simulation by 15 minutes"
           >
-            <Play size={13} color="var(--color-success)" className={isAdvancing ? 'animate-spin' : ''} />
+            <Play size={12} color="var(--color-success)" className={isAdvancing ? 'animate-spin' : ''} />
             <span>{isAdvancing ? 'Stepping...' : 'Advance (15m)'}</span>
           </button>
 
@@ -322,10 +347,10 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             type="button"
             onClick={handleOpenPrecooling}
             disabled={!activeZoneState}
-            className="btn btn-primary btn-sm"
+            className="analytics-action-btn analytics-action-btn-primary"
             title="Simulate 24-hour diurnal pre-cooling strategy"
           >
-            <Zap size={13} />
+            <Zap size={12} />
             <span>Pre-Cooling (24h)</span>
           </button>
 
@@ -333,12 +358,13 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             type="button"
             onClick={loadZones}
             disabled={isLoading}
-            className="btn btn-secondary btn-sm"
+            className="analytics-action-btn analytics-action-btn-neutral"
             title="Refresh thermal telemetry"
             aria-label="Refresh thermal telemetry"
           >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+            <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
           </button>
+        </div>
         </div>
       </div>
 
@@ -619,10 +645,10 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
             </svg>
           </div>
 
-          {/* ASHRAE 55 Color Legend Bar */}
+          {/* Comfort Legend Bar */}
           <div className="thermal-legend-bar">
             <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>
-              ASHRAE 55 Comfort Envelope Legend:
+              Comfort Legend:
             </span>
             <div className="thermal-legend-items">
               <div className="thermal-legend-item">
@@ -664,6 +690,7 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                       ? 'badge-live'
                       : 'badge-invalid'
                 }`}
+                style={{ height: '24px', minHeight: '24px', display: 'inline-flex', alignItems: 'center', padding: '0 9px', lineHeight: 1 }}
               >
                 {activeZoneState === null
                   ? 'AWAITING TELEMETRY'
@@ -746,9 +773,14 @@ export const ThermalComfortHeatmap: React.FC<ThermalComfortHeatmapProps> = ({
                 <span
                   className="font-mono"
                   style={{
+                    height: '24px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '0 9px',
+                    lineHeight: 1,
+                    boxSizing: 'border-box',
                     fontSize: '11px',
                     fontWeight: 700,
-                    padding: '2px 8px',
                     borderRadius: '4px',
                     background: 'var(--color-surface-subtle)',
                     border: '1px solid var(--color-border-strong)',

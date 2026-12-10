@@ -46,13 +46,13 @@ describe('ThermalComfortHeatmap', () => {
     const { container } = render(<ThermalComfortHeatmap sourceMode="SIMULATION" />);
 
     expect(
-      await screen.findByText('Facility Thermal Comfort & Dynamic Setback Heatmap')
+      await screen.findByText('Building Thermal Comfort')
     ).toBeInTheDocument();
     expect(container.querySelector('.thermal-card')).toBeInTheDocument();
     expect(container.querySelector('.thermal-body-grid')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Solitaire' }));
-    expect(screen.getByText('Solitaire Business Tech Hub')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Facility'), { target: { value: '1' } });
+    expect(screen.getAllByText('Solitaire Business Tech Hub').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Awaiting Instrumented Thermal Zone Telemetry')).toBeInTheDocument();
     expect(screen.queryByText('North Fashion Arcade')).not.toBeInTheDocument();
     expect(screen.queryByText('24.8°C')).not.toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('ThermalComfortHeatmap', () => {
     });
 
     render(<ThermalComfortHeatmap sourceMode="SIMULATION" />);
-    await screen.findByText('Facility Thermal Comfort & Dynamic Setback Heatmap');
+    await screen.findByText('Building Thermal Comfort');
 
     fireEvent.click(screen.getByRole('button', { name: /Advance \(15m\)/i }));
     await waitFor(() => {
@@ -153,7 +153,7 @@ describe('ThermalComfortHeatmap', () => {
     });
 
     render(<ThermalComfortHeatmap sourceMode="SIMULATION" />);
-    await screen.findByText('Facility Thermal Comfort & Dynamic Setback Heatmap');
+    await screen.findByText('Building Thermal Comfort');
 
     fireEvent.click(screen.getByRole('button', { name: /Advance \(15m\)/i }));
 
@@ -168,7 +168,7 @@ describe('ThermalComfortHeatmap', () => {
     );
 
     render(<ThermalComfortHeatmap sourceMode="SIMULATION" />);
-    await screen.findByText('Facility Thermal Comfort & Dynamic Setback Heatmap');
+    await screen.findByText('Building Thermal Comfort');
 
     fireEvent.click(screen.getByRole('button', { name: /Advance \(15m\)/i }));
 
