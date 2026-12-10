@@ -114,12 +114,12 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
   return (
     <div className="analytics-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Header */}
-      <div className="analytics-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div className="analytics-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
           <div className="analytics-heading-icon" aria-hidden="true">
             <Flame size={14} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h3 className="card-title" style={{ margin: 0, fontSize: '13px', fontWeight: 700 }}>
               Feeder Thermal Loading & Ampacity Margins
             </h3>
@@ -129,7 +129,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           {data && getStatusBadge(data.thermalAlertStatus)}
           {onOpenDemandResponse && (
             <button
@@ -139,7 +139,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
               title="Review Demand-Response Advisory Dossier and Dispatch Work Order"
             >
               <Zap size={12} />
-              <span>Demand-Response Dossier</span>
+              <span>Demand Response</span>
             </button>
           )}
           <button
@@ -296,7 +296,7 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
           {/* Feeder Thermal Loading Breakdown Table/Cards */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Distribution Branches &middot; Continuous Ampacity Status
+              Distribution Branches
             </span>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -319,14 +319,24 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                       gap: '8px'
                     }}
                   >
-                    {/* Feeder Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)' }}>
+                    {/* Feeder Header (fixed right-aligned status + percentage, never wraps to next line) */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)', flexShrink: 0 }}>
                             {feeder.feederId}
                           </span>
-                          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text)' }}>
+                          <span
+                            title={feeder.name}
+                            style={{
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              color: 'var(--color-text)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
                             {feeder.name}
                           </span>
                         </div>
@@ -335,14 +345,16 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {getStatusBadge(feeder.status, true)}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                        {feeder.status !== 'NOMINAL' && getStatusBadge(feeder.status, true)}
                         <span
                           style={{
                             fontFamily: 'var(--font-mono)',
                             fontSize: '13px',
                             fontWeight: 700,
-                            color: color
+                            color: color,
+                            minWidth: '46px',
+                            textAlign: 'right'
                           }}
                         >
                           {feeder.thermalLoadingPct.toFixed(1)}%
@@ -361,38 +373,38 @@ export const FeederThermalLoadingCard: React.FC<FeederThermalLoadingCardProps> =
                       />
                     </div>
 
-                    {/* Numerical Metric Highlights */}
+                    {/* Numerical Metric Highlights (clean 2x2 single-line rows) */}
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
-                        gap: '6px',
+                        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                        gap: '6px 16px',
                         fontSize: '11px',
                         fontFamily: 'var(--font-mono)',
                         color: 'var(--color-text-secondary)',
                         backgroundColor: 'var(--color-surface)',
                         border: '1px solid var(--color-border)',
-                        padding: '6px 10px',
+                        padding: '8px 10px',
                         borderRadius: 'var(--radius-sm)'
                       }}
                     >
-                      <div>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Current: </span>
-                        <strong>{feeder.currentAmps.toFixed(1)} A</strong> / {feeder.ratedCurrentAmps.toFixed(0)} A
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>Current</span>
+                        <span><strong>{feeder.currentAmps.toFixed(1)} A</strong> / {feeder.ratedCurrentAmps.toFixed(0)} A</span>
                       </div>
-                      <div>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Headroom: </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>Headroom</span>
                         <strong style={{ color: feeder.availableHeadroomKw > 100 ? '#3FB950' : 'var(--color-warning)' }}>
                           +{feeder.availableHeadroomKw.toFixed(1)} kW
                         </strong>
                       </div>
-                      <div>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Active / Apparent: </span>
-                        <strong>{feeder.activePowerKw.toFixed(0)} kW</strong> / {feeder.apparentPowerKva.toFixed(0)} kVA
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>Active / Apparent</span>
+                        <span><strong>{feeder.activePowerKw.toFixed(0)} kW</strong> / {feeder.apparentPowerKva.toFixed(0)} kVA</span>
                       </div>
-                      <div>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Branch Loss: </span>
-                        <strong>{feeder.branchLossKw.toFixed(1)} kW</strong> (PF {feeder.powerFactor.toFixed(2)})
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>Branch Loss</span>
+                        <span><strong>{feeder.branchLossKw.toFixed(1)} kW</strong> (PF {feeder.powerFactor.toFixed(2)})</span>
                       </div>
                     </div>
                   </div>

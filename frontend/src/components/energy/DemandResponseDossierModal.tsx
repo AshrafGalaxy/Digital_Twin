@@ -682,15 +682,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                       value={primaryOfficerName}
                       onChange={(e) => setPrimaryOfficerName(e.target.value)}
                       required
-                      style={{
-                        width: '100%',
-                        background: 'rgba(15, 15, 18, 0.9)',
-                        border: '1px solid var(--color-border, #16171B)',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '12px',
-                        color: 'var(--color-text, #F0F6FC)'
-                      }}
+                      className="dossier-field-input"
                     />
                   </div>
                   <div>
@@ -702,16 +694,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                       value={primaryBadgeId}
                       onChange={(e) => setPrimaryBadgeId(e.target.value)}
                       required
-                      style={{
-                        width: '100%',
-                        background: 'rgba(15, 15, 18, 0.9)',
-                        border: '1px solid var(--color-border, #16171B)',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '12px',
-                        color: 'var(--color-text, #F0F6FC)',
-                        fontFamily: 'var(--font-mono)'
-                      }}
+                      className="dossier-field-input font-mono"
                     />
                   </div>
                 </div>
@@ -723,15 +706,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                     type="text"
                     value={primaryDepartment}
                     onChange={(e) => setPrimaryDepartment(e.target.value)}
-                    style={{
-                      width: '100%',
-                      background: 'rgba(15, 15, 18, 0.9)',
-                      border: '1px solid var(--color-border, #16171B)',
-                      borderRadius: '6px',
-                      padding: '6px 10px',
-                      fontSize: '12px',
-                      color: 'var(--color-text, #F0F6FC)'
-                    }}
+                    className="dossier-field-input"
                   />
                 </div>
               </div>
@@ -760,15 +735,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                       value={concurringOfficerName}
                       onChange={(e) => setConcurringOfficerName(e.target.value)}
                       required
-                      style={{
-                        width: '100%',
-                        background: 'rgba(15, 15, 18, 0.9)',
-                        border: '1px solid var(--color-border, #16171B)',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '12px',
-                        color: 'var(--color-text, #F0F6FC)'
-                      }}
+                      className="dossier-field-input"
                     />
                   </div>
                   <div>
@@ -780,16 +747,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                       value={concurringBadgeId}
                       onChange={(e) => setConcurringBadgeId(e.target.value)}
                       required
-                      style={{
-                        width: '100%',
-                        background: 'rgba(15, 15, 18, 0.9)',
-                        border: '1px solid var(--color-border, #16171B)',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '12px',
-                        color: 'var(--color-text, #F0F6FC)',
-                        fontFamily: 'var(--font-mono)'
-                      }}
+                      className="dossier-field-input font-mono"
                     />
                   </div>
                 </div>
@@ -801,15 +759,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                     type="text"
                     value={concurringDepartment}
                     onChange={(e) => setConcurringDepartment(e.target.value)}
-                    style={{
-                      width: '100%',
-                      background: 'rgba(15, 15, 18, 0.9)',
-                      border: '1px solid var(--color-border, #16171B)',
-                      borderRadius: '6px',
-                      padding: '6px 10px',
-                      fontSize: '12px',
-                      color: 'var(--color-text, #F0F6FC)'
-                    }}
+                    className="dossier-field-input"
                   />
                 </div>
                 <p style={{ margin: '8px 0', fontSize: '11px', color: 'var(--color-text-secondary, #C9D1D9)', lineHeight: 1.4 }}>
@@ -826,15 +776,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                       autoComplete="username"
                       value={concurringUsername}
                       onChange={(e) => setConcurringUsername(e.target.value)}
-                      style={{
-                        width: '100%',
-                        background: 'rgba(15, 15, 18, 0.9)',
-                        border: '1px solid var(--color-border, #16171B)',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '12px',
-                        color: 'var(--color-text, #F0F6FC)'
-                      }}
+                      className="dossier-field-input"
                     />
                   </div>
                   <div>
@@ -847,15 +789,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                       autoComplete="current-password"
                       value={concurringPassword}
                       onChange={(e) => setConcurringPassword(e.target.value)}
-                      style={{
-                        width: '100%',
-                        background: 'rgba(15, 15, 18, 0.9)',
-                        border: '1px solid var(--color-border, #16171B)',
-                        borderRadius: '6px',
-                        padding: '6px 10px',
-                        fontSize: '12px',
-                        color: 'var(--color-text, #F0F6FC)'
-                      }}
+                      className="dossier-field-input"
                     />
                   </div>
                 </div>
@@ -871,15 +805,7 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                   value={shiftId}
                   onChange={(e) => setShiftId(e.target.value)}
                   required
-                  style={{
-                    width: '100%',
-                    background: 'rgba(15, 15, 18, 0.9)',
-                    border: '1px solid var(--color-border, #16171B)',
-                    borderRadius: '6px',
-                    padding: '8px 10px',
-                    fontSize: '12px',
-                    color: 'var(--color-text, #F0F6FC)'
-                  }}
+                  className="dossier-field-input"
                 />
               </div>
 
@@ -892,16 +818,8 @@ export const DemandResponseDossierModal: React.FC<DemandResponseDossierModalProp
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Authorizing peak tariff shaving in accordance with facility energy protocol..."
                   rows={2}
-                  style={{
-                    width: '100%',
-                    background: 'rgba(15, 15, 18, 0.9)',
-                    border: '1px solid var(--color-border, #16171B)',
-                    borderRadius: '6px',
-                    padding: '8px 10px',
-                    fontSize: '12px',
-                    color: 'var(--color-text, #F0F6FC)',
-                    resize: 'none'
-                  }}
+                  className="dossier-field-input"
+                  style={{ resize: 'none' }}
                 />
               </div>
 

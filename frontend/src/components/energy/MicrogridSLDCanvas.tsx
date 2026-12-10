@@ -375,9 +375,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              height: '24px',
+              lineHeight: 1,
+              boxSizing: 'border-box',
               fontSize: '11px',
               fontFamily: 'var(--font-mono)',
-              padding: '2px 8px',
+              padding: '0 8px',
               borderRadius: '4px',
               backgroundColor: 'var(--color-primary-subtle)',
               border: '1px solid rgba(59, 130, 246, 0.3)',
@@ -390,9 +395,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
 
           <span
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              height: '24px',
+              lineHeight: 1,
+              boxSizing: 'border-box',
               fontSize: '11px',
               fontFamily: 'var(--font-mono)',
-              padding: '2px 8px',
+              padding: '0 8px',
               borderRadius: '4px',
               backgroundColor: 'rgba(16, 185, 129, 0.1)',
               border: '1px solid rgba(16, 185, 129, 0.28)',
@@ -405,11 +415,14 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
 
           <span
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
+              height: '24px',
+              lineHeight: 1,
+              boxSizing: 'border-box',
               gap: '4px',
               fontSize: '11px',
-              padding: '2px 8px',
+              padding: '0 8px',
               borderRadius: '4px',
               backgroundColor: 'rgba(245, 158, 11, 0.1)',
               border: '1px solid rgba(245, 158, 11, 0.28)',
@@ -560,8 +573,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="428" y="48" width="14" height="14">
-                  <Zap size={14} color={sldPalette.amber} />
+                <foreignObject x="424" y="44" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Zap size={13} color={sldPalette.amber} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="454" y="59" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   Primary Substation (PCC)
@@ -985,8 +1000,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="42" y="318" width="14" height="14">
-                  <Sun size={14} color={sldPalette.green} />
+                <foreignObject x="38" y="314" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Sun size={13} color={sldPalette.green} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="68" y="324" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   Rooftop Solar PV
@@ -1051,8 +1068,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="458" y="318" width="14" height="14">
-                  <BatteryCharging size={14} color={sldPalette.purple} />
+                <foreignObject x="454" y="314" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <BatteryCharging size={13} color={sldPalette.purple} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="484" y="329" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   Substation Support BESS
@@ -1164,8 +1183,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="42" y="500" width="14" height="14">
-                  <Building2 size={14} color={sldPalette.blue} />
+                <foreignObject x="38" y="496" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Building2 size={13} color={sldPalette.blue} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="68" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   Commercial Retail Zone
@@ -1230,8 +1251,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="326" y="500" width="14" height="14">
-                  <Building2 size={14} color={sldPalette.blue} />
+                <foreignObject x="322" y="496" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Building2 size={13} color={sldPalette.blue} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="352" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   Commercial Enterprise
@@ -1296,8 +1319,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="610" y="500" width="14" height="14">
-                  <Car size={14} color={sldPalette.purpleIcon} />
+                <foreignObject x="606" y="496" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Car size={13} color={sldPalette.purpleIcon} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="636" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   EV DC Fast Plaza
@@ -1362,8 +1387,10 @@ export const MicrogridSLDCanvas: React.FC<MicrogridSLDCanvasProps> = ({
                   stroke={sldPalette.iconChipBorder}
                   strokeWidth="1"
                 />
-                <foreignObject x="894" y="500" width="14" height="14">
-                  <Building2 size={14} color={sldPalette.blue} />
+                <foreignObject x="890" y="496" width="22" height="22">
+                  <div style={{ width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Building2 size={13} color={sldPalette.blue} style={{ display: 'block' }} />
+                  </div>
                 </foreignObject>
                 <text x="920" y="506" fill={sldPalette.textPrimary} fontSize="11.5" fontWeight="700">
                   Hospitality Zone
