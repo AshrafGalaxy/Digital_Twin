@@ -699,7 +699,7 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
               </span>
               <span className="card-title">Comparative KPI Evaluation</span>
             </div>
-            <span className="provenance-badge badge-simulation">SIMULATION RESULT</span>
+            <span className="provenance-badge compact badge-simulation">SIMULATION RESULT</span>
           </div>
 
           {isRunning && (
@@ -717,7 +717,7 @@ export const ScenarioStudioView: React.FC<ScenarioStudioViewProps> = ({
                   <div style={{ fontSize: '10.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
                     EVALUATION VERDICT
                   </div>
-                  <div style={{ fontSize: '15px', fontWeight: 700, color: getVerdictColor(runResult.deltas.overall_verdict), marginTop: '2px' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: getVerdictColor(runResult.deltas.overall_verdict), marginTop: '2px' }}>
                     {runResult.deltas.overall_verdict.replace(/_/g, ' ')}
                   </div>
                 </div>

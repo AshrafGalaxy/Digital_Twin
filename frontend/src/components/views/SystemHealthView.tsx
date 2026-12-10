@@ -757,8 +757,8 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             In accordance with municipal data governance standards, telemetry streams remain strictly segregated into non-overlapping provenance classes:
           </p>
 
-          <div className="diurnal-profile-list">
-            <div className="diurnal-item">
+          <div className="diurnal-profile-list" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '10px' }}>
+            <div className="diurnal-item" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div className="diurnal-item-header">
                 <span className="diurnal-title">
                   <span className="provenance-badge compact badge-live" style={{ marginRight: '6px' }}>LIVE</span>
@@ -771,7 +771,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
               </p>
             </div>
 
-            <div className="diurnal-item">
+            <div className="diurnal-item" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div className="diurnal-item-header">
                 <span className="diurnal-title">
                   <span className="provenance-badge compact badge-simulation" style={{ marginRight: '6px' }}>SIMULATION</span>
@@ -784,7 +784,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
               </p>
             </div>
 
-            <div className="diurnal-item">
+            <div className="diurnal-item" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div className="diurnal-item-header">
                 <span className="diurnal-title">
                   <span className="provenance-badge compact badge-predicted" style={{ marginRight: '6px' }}>PREDICTED</span>
@@ -801,7 +801,7 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
           <div
             className="verdict-banner"
             style={{
-              marginTop: 'auto',
+              marginTop: 0,
               background: 'var(--color-surface-subtle)',
               border: '1px solid var(--border-color)'
             }}

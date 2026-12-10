@@ -637,7 +637,7 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               </span>
               <span className="card-title">Atmospheric Anomaly Engine (Isolation Forest)</span>
             </div>
-            <span className={`feeder-status-chip ${anomalyEval?.isSyntheticBaseline === false ? 'chip-success' : 'chip-warning'}`}>
+            <span className={`feeder-status-chip compact ${anomalyEval?.isSyntheticBaseline === false ? 'chip-success' : 'chip-warning'}`}>
               {anomalyEval
                 ? `${anomalyEval.sourceMode} (${anomalyEval.baselineSource === 'EMPIRICAL_OBSERVATIONS' ? 'EMPIRICAL' : 'SYNTHETIC'})`
                 : 'AWAITING ENGINE'}
@@ -664,8 +664,9 @@ export const EnvironmentContextView: React.FC<EnvironmentContextViewProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: 'var(--font-size-lg)',
-                  fontWeight: 'bold',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  marginTop: '2px',
                   color: anomalyEval === null ? 'var(--text-muted)' : isAnomaly ? 'var(--color-danger)' : 'var(--color-success)'
                 }}
               >
