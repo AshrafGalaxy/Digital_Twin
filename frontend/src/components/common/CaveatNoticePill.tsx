@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Info, X } from 'lucide-react';
 
 interface CaveatNoticePillProps {
   label: string;
   title: string;
   message: string;
+  icon?: 'alert' | 'info';
 }
 
 interface PopoverGeometry {
@@ -19,8 +20,10 @@ interface PopoverGeometry {
 export const CaveatNoticePill: React.FC<CaveatNoticePillProps> = ({
   label,
   title,
-  message
+  message,
+  icon = 'alert'
 }) => {
+  const TriggerIcon = icon === 'info' ? Info : AlertTriangle;
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [geometry, setGeometry] = useState<PopoverGeometry>({
     left: -300,
@@ -93,7 +96,7 @@ export const CaveatNoticePill: React.FC<CaveatNoticePillProps> = ({
         aria-haspopup="dialog"
         title={title}
       >
-        <AlertTriangle size={12} style={{ flexShrink: 0 }} aria-hidden="true" />
+        <TriggerIcon size={12} style={{ flexShrink: 0 }} aria-hidden="true" />
         <span>{label}</span>
       </button>
 
@@ -114,7 +117,7 @@ export const CaveatNoticePill: React.FC<CaveatNoticePillProps> = ({
           />
           <div className="caveat-popover-header">
             <span className="caveat-popover-title">
-              <AlertTriangle size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <TriggerIcon size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
               <span>{title}</span>
             </span>
             <button

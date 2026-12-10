@@ -3,7 +3,6 @@ import {
   Zap,
   Clock,
   Building,
-  HelpCircle,
   ShieldAlert,
   Gauge,
   Activity,
@@ -13,8 +12,6 @@ import {
   GitFork,
   RefreshCw,
   Layers,
-  Radio,
-  Sliders,
   Thermometer,
   ChevronDown
 } from 'lucide-react';
@@ -86,6 +83,7 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
   const [selectedAdvisory, setSelectedAdvisory] = useState<EnergyAdvisoryDossier | null>(null);
   const [showDossierModal, setShowDossierModal] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showSimClockMenu, setShowSimClockMenu] = useState<boolean>(false);
 
   const handleOpenDemandResponse = useCallback(async () => {
     try {
@@ -401,32 +399,24 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
       {/* View Header */}
       <div className="view-header">
         <div>
-          <h1 className="view-title">Corridor Electrical Network Topology & Microgrid Analytics</h1>
+          <h1 className="view-title">Energy &amp; Grid</h1>
           <p className="view-subtitle">
-            Authoritative 3-phase AC distribution digital twin, single-line diagram hierarchy, DER multi-asset telemetry, and commercial load forecasting.
+            Power flow, building comfort, and demand forecast for the active corridor.
           </p>
         </div>
         <div className="view-header-badges">
-          <span className="provenance-badge badge-simulation">
-            {sourceMode} / IEC 60870-5-104
-          </span>
-          <span className="provenance-badge badge-live">
-            3-PHASE AC PHYSICS
-          </span>
-          <span className="provenance-badge badge-predicted">
-            60-MIN XGBOOST
-          </span>
           <CaveatNoticePill
-            label="Integrity Caveat"
-            title="Mandatory Data Integrity Caveat"
-            message="Corridor electrical network models combine SCADA distribution hierarchy, calibrated commercial building profiles, and physical 3-phase AC power flow calculations. The platform operates strictly in decision-support advisory mode and does not actuate physical circuit breakers or BMS switchgear."
+            icon="info"
+            label="Details"
+            title="Model, Protocol & Advisory Details"
+            message={`Telemetry: ${sourceMode} / IEC 60870-5-104 | Physics: 3-Phase AC Power Flow | Forecast: 60-Min XGBoost. Corridor electrical network models combine SCADA distribution hierarchy, calibrated commercial building profiles, and physical 3-phase AC power flow calculations. The platform operates strictly in decision-support advisory mode and does not actuate physical circuit breakers or BMS switchgear.`}
           />
         </div>
       </div>
 
-      {/* Corridor Microgrid Telemetry Balance Header & Timestamp */}
+      {/* Corridor Microgrid Telemetry Balance Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span className="font-mono" style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
             Corridor Microgrid Telemetry Balance
           </span>
@@ -443,226 +433,291 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         )}
       </div>
 
-      {/* Corridor Microgrid Power Flow & Balance Summary Banner */}
-      <div className="quick-metrics-row-four energy-kpi-grid">
-        <div className="metric-box">
-          <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>Net Grid Import</span>
-            <GitFork size={13} color="var(--color-warning)" />
-          </span>
-          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
-            <span className="metric-box-val">
-              <SkeletonBlock width="92px" height="22px" radius="4px" />
-            </span>
-          ) : typeof summaryGridImportKw === 'number' ? (
-            <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
-              {summaryGridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small>kW</small>
-            </span>
-          ) : (
-            <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
-              Awaiting telemetry
-            </span>
-          )}
-          <span className="metric-box-sub">
-            Substation Draw (22kV Primary)
-          </span>
-        </div>
+      {/* Hero Bento KPI Grid */}
+      {(() => {
+        const isKpiLoading = isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0;
+        const solarFillPct = topologySolarRatedKw && typeof summaryGenKw === 'number'
+          ? Math.min(100, Math.max(0, (summaryGenKw / topologySolarRatedKw) * 100))
+          : 0;
+        const bessFillPct = typeof summaryBessSoc === 'number' ? Math.min(100, Math.max(0, summaryBessSoc)) : 0;
+        const evFillPct = typeof summaryEvPlugs === 'number' && typeof summaryEvTotalPlugs === 'number' && summaryEvTotalPlugs > 0
+          ? Math.min(100, Math.max(0, (summaryEvPlugs / summaryEvTotalPlugs) * 100))
+          : 0;
+        const gridFillPct = typeof summaryGridImportKw === 'number' && typeof summaryLoadKw === 'number' && summaryLoadKw > 0
+          ? Math.min(100, Math.max(0, (summaryGridImportKw / summaryLoadKw) * 100))
+          : 0;
+        const gridSupply = typeof summaryGridImportKw === 'number' && summaryGridImportKw > 0 ? summaryGridImportKw : 0;
+        const solarSupply = typeof summaryGenKw === 'number' && summaryGenKw > 0 ? summaryGenKw : 0;
+        const totalSupply = gridSupply + solarSupply;
+        const supplyGridPct = totalSupply > 0 ? Math.round((gridSupply / totalSupply) * 100) : 0;
+        const supplySolarPct = totalSupply > 0 ? Math.max(0, 100 - supplyGridPct) : 0;
 
-        <div className="metric-box">
-          <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>Rooftop Solar PV</span>
-            <Sun size={13} color="var(--color-success)" />
-          </span>
-          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
-            <>
-              <span className="metric-box-val">
-                <SkeletonBlock width="92px" height="22px" radius="4px" />
-              </span>
-              <span className="metric-box-sub">
-                <SkeletonBlock width="136px" height="12px" radius="4px" />
-              </span>
-            </>
-          ) : typeof summaryGenKw === 'number' ? (
-            <>
-              <span className="metric-box-val font-mono" style={{ color: 'var(--color-success)' }}>
-                +{summaryGenKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small>kW</small>
-              </span>
-              <span className="metric-box-sub">
-                {topologySolarRatedKw
-                  ? `${((summaryGenKw / topologySolarRatedKw) * 100).toFixed(0)}% of ${topologySolarRatedKw.toLocaleString()} kVA Nameplate`
-                  : 'Observed rooftop PV generation'}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
-                Awaiting telemetry
-              </span>
-              <span className="metric-box-sub">
-                {topologySolarRatedKw ? `${topologySolarRatedKw.toLocaleString()} kVA Nameplate` : 'Observed rooftop PV generation'}
-              </span>
-            </>
-          )}
-        </div>
+        return (
+          <div className="energy-bento-grid">
+            {/* Left Anchor Hero Card */}
+            <div className="energy-bento-hero">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span className="metric-box-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Activity size={13} color="var(--color-info)" />
+                    <span>Total Corridor Load</span>
+                  </span>
+                  <span className="analytics-meta-pill" style={{ height: '22px', fontSize: '10.5px' }}>
+                    {typeof summaryFreq === 'number' ? 'Grid Nominal' : 'Awaiting'}
+                  </span>
+                </div>
+                {isKpiLoading ? (
+                  <div style={{ marginTop: '10px' }}><SkeletonBlock width="140px" height="30px" radius="4px" /></div>
+                ) : typeof summaryLoadKw === 'number' ? (
+                  <div className="font-mono" style={{ fontSize: '28px', fontWeight: 700, color: 'var(--color-text)', marginTop: '8px' }}>
+                    {summaryLoadKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small style={{ fontSize: '13px', color: 'var(--text-muted)' }}>kW</small>
+                  </div>
+                ) : (
+                  <div className="font-mono text-muted" style={{ fontSize: '15px', color: 'var(--text-muted)', marginTop: '10px' }}>
+                    Awaiting telemetry
+                  </div>
+                )}
+              </div>
 
-        <div className="metric-box">
-          <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>BESS Storage</span>
-            <BatteryCharging size={13} color="var(--color-accent-violet)" />
-          </span>
-          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
-            <>
-              <span className="metric-box-val">
-                <SkeletonBlock width="84px" height="22px" radius="4px" />
-              </span>
-              <span className="metric-box-sub">
-                <SkeletonBlock width="128px" height="12px" radius="4px" />
-              </span>
-            </>
-          ) : typeof summaryBessKw === 'number' && typeof summaryBessSoc === 'number' ? (
-            <>
-              <span
-                className="metric-box-val font-mono"
-                style={{ color: summaryBessKw >= 0 ? 'var(--color-success)' : 'var(--color-primary)' }}
-              >
-                {summaryBessKw > 0 ? `+${summaryBessKw.toFixed(0)}` : summaryBessKw.toFixed(0)} <small>kW</small>
-              </span>
-              <span className="metric-box-sub">
-                SOC: {summaryBessSoc.toFixed(1)}% ({summaryBessKw >= 0 ? 'Discharging' : 'Solar Charging'})
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
-                Awaiting telemetry
-              </span>
-              <span className="metric-box-sub">
-                State of Charge & Power Flow
-              </span>
-            </>
-          )}
-        </div>
+              {/* Compact Supply Mix Bar to eliminate dead vertical space */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  <span>Supply Mix</span>
+                  {isKpiLoading ? (
+                    <SkeletonBlock width="110px" height="12px" radius="4px" />
+                  ) : (
+                    <span className="font-mono">
+                      {totalSupply > 0 ? `Grid ${supplyGridPct}% / Solar ${supplySolarPct}%` : 'Awaiting mix'}
+                    </span>
+                  )}
+                </div>
+                {isKpiLoading ? (
+                  <SkeletonBlock width="100%" height="6px" radius="999px" />
+                ) : (
+                  <div className="energy-bento-bar" style={{ marginTop: 0, height: '6px', display: 'flex' }}>
+                    {totalSupply > 0 && (
+                      <>
+                        <div style={{ width: `${supplyGridPct}%`, background: 'var(--color-warning)' }} />
+                        <div style={{ width: `${supplySolarPct}%`, background: 'var(--color-success)' }} />
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
 
-        <div className="metric-box">
-          <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span>EV Charging Plaza</span>
-            <Car size={13} color="var(--color-accent-violet)" />
-          </span>
-          {isTopologyLoading && !microgridSummary && Object.keys(liveTelemetryMap).length === 0 ? (
-            <>
-              <span className="metric-box-val">
-                <SkeletonBlock width="88px" height="22px" radius="4px" />
-              </span>
-              <span className="metric-box-sub">
-                <SkeletonBlock width="132px" height="12px" radius="4px" />
-              </span>
-            </>
-          ) : typeof summaryEvLoadKw === 'number' ? (
-            <>
-              <span className="metric-box-val font-mono" style={{ color: 'var(--color-accent-violet)' }}>
-                {summaryEvLoadKw.toFixed(0)} <small>kW</small>
-              </span>
-              <span className="metric-box-sub">
-                {typeof summaryEvPlugs === 'number' && typeof summaryEvTotalPlugs === 'number'
-                  ? `${summaryEvPlugs} / ${summaryEvTotalPlugs} Plugs Active (DC Fast)`
-                  : 'Plug telemetry awaiting sensor update'}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
-                Awaiting telemetry
-              </span>
-              <span className="metric-box-sub">
-                {typeof summaryEvTotalPlugs === 'number' ? `${summaryEvTotalPlugs} Plugs Configured` : 'DC Fast Charging Hub'}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
+              <div className="energy-bento-hero-footer">
+                <div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Power Factor</div>
+                  {isKpiLoading ? (
+                    <div style={{ marginTop: '3px' }}><SkeletonBlock width="58px" height="14px" radius="4px" /></div>
+                  ) : (
+                    <div className="font-mono" style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-success)' }}>
+                      {typeof summaryPf === 'number' ? `${summaryPf.toFixed(3)} Lag` : '--'}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Frequency</div>
+                  {isKpiLoading ? (
+                    <div style={{ marginTop: '3px' }}><SkeletonBlock width="54px" height="14px" radius="4px" /></div>
+                  ) : (
+                    <div className="font-mono" style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-info)' }}>
+                      {typeof summaryFreq === 'number' ? `${summaryFreq.toFixed(2)} Hz` : '--'}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>CO2 Saved</div>
+                  {isKpiLoading ? (
+                    <div style={{ marginTop: '3px' }}><SkeletonBlock width="56px" height="14px" radius="4px" /></div>
+                  ) : (
+                    <div className="font-mono" style={{ fontSize: '12px', fontWeight: 600, color: 'var(--badge-advisory-ink)' }}>
+                      {typeof summaryCarbonOffset === 'number' ? `${summaryCarbonOffset.toFixed(1)} kg/h` : '--'}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
 
-      {/* Secondary Metrics Strip: PF, Frequency, Carbon, Monitored Load */}
-      <div className="energy-summary-strip">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Activity size={14} color="var(--color-info)" />
-            <span className="text-muted">Total Load:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-text)' }}>
-              {typeof summaryLoadKw === 'number' ? `${summaryLoadKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} kW` : 'Awaiting telemetry'}
-            </span>
+            {/* Right 2x2 Grid with balanced left/right content */}
+            <div className="energy-bento-right">
+              <div className="metric-box">
+                <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>Net Grid Import</span>
+                  <GitFork size={13} color="var(--color-warning)" />
+                </span>
+                {isKpiLoading ? (
+                  <>
+                    <div className="energy-bento-val-row">
+                      <SkeletonBlock width="92px" height="22px" radius="4px" />
+                      <SkeletonBlock width="64px" height="20px" radius="4px" />
+                    </div>
+                    <SkeletonBlock width="100%" height="5px" radius="999px" />
+                    <SkeletonBlock width="136px" height="12px" radius="4px" />
+                  </>
+                ) : (
+                  <>
+                    <div className="energy-bento-val-row">
+                      {typeof summaryGridImportKw === 'number' ? (
+                        <span className="metric-box-val font-mono" style={{ color: 'var(--color-text)' }}>
+                          {summaryGridImportKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small>kW</small>
+                        </span>
+                      ) : (
+                        <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+                          Awaiting telemetry
+                        </span>
+                      )}
+                      <span className="energy-bento-tag">
+                        {typeof summaryGridImportKw === 'number' && typeof summaryLoadKw === 'number' && summaryLoadKw > 0
+                          ? `${Math.round(gridFillPct)}% of Load`
+                          : '22kV Primary'}
+                      </span>
+                    </div>
+                    <div className="energy-bento-bar">
+                      <div className="energy-bento-bar-fill" style={{ width: `${gridFillPct}%`, background: 'var(--color-warning)' }} />
+                    </div>
+                    <span className="metric-box-sub">Substation Draw (22kV Primary)</span>
+                  </>
+                )}
+              </div>
+
+              <div className="metric-box">
+                <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>Rooftop Solar PV</span>
+                  <Sun size={13} color="var(--color-success)" />
+                </span>
+                {isKpiLoading ? (
+                  <>
+                    <div className="energy-bento-val-row">
+                      <SkeletonBlock width="92px" height="22px" radius="4px" />
+                      <SkeletonBlock width="58px" height="20px" radius="4px" />
+                    </div>
+                    <SkeletonBlock width="100%" height="5px" radius="999px" />
+                    <SkeletonBlock width="140px" height="12px" radius="4px" />
+                  </>
+                ) : (
+                  <>
+                    <div className="energy-bento-val-row">
+                      {typeof summaryGenKw === 'number' ? (
+                        <span className="metric-box-val font-mono" style={{ color: 'var(--color-success)' }}>
+                          +{summaryGenKw.toLocaleString(undefined, { maximumFractionDigits: 0 })} <small>kW</small>
+                        </span>
+                      ) : (
+                        <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+                          Awaiting telemetry
+                        </span>
+                      )}
+                      <span className="energy-bento-tag">
+                        {topologySolarRatedKw && typeof summaryGenKw === 'number'
+                          ? `${Math.round(solarFillPct)}% Cap.`
+                          : topologySolarRatedKw
+                            ? `${topologySolarRatedKw.toLocaleString()} kVA`
+                            : 'PV Array'}
+                      </span>
+                    </div>
+                    <div className="energy-bento-bar">
+                      <div className="energy-bento-bar-fill" style={{ width: `${solarFillPct}%`, background: 'var(--color-success)' }} />
+                    </div>
+                    <span className="metric-box-sub">
+                      {topologySolarRatedKw
+                        ? `${topologySolarRatedKw.toLocaleString()} kVA Nameplate Capacity`
+                        : 'Observed rooftop PV generation'}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="metric-box">
+                <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>BESS Storage</span>
+                  <BatteryCharging size={13} color="var(--color-accent-violet)" />
+                </span>
+                {isKpiLoading ? (
+                  <>
+                    <div className="energy-bento-val-row">
+                      <SkeletonBlock width="84px" height="22px" radius="4px" />
+                      <SkeletonBlock width="62px" height="20px" radius="4px" />
+                    </div>
+                    <SkeletonBlock width="100%" height="5px" radius="999px" />
+                    <SkeletonBlock width="128px" height="12px" radius="4px" />
+                  </>
+                ) : (
+                  <>
+                    <div className="energy-bento-val-row">
+                      {typeof summaryBessKw === 'number' && typeof summaryBessSoc === 'number' ? (
+                        <span className="metric-box-val font-mono" style={{ color: summaryBessKw >= 0 ? 'var(--color-success)' : 'var(--color-primary)' }}>
+                          {summaryBessKw > 0 ? `+${summaryBessKw.toFixed(0)}` : summaryBessKw.toFixed(0)} <small>kW</small>
+                        </span>
+                      ) : (
+                        <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+                          Awaiting telemetry
+                        </span>
+                      )}
+                      <span className="energy-bento-tag">
+                        {typeof summaryBessSoc === 'number' ? `${summaryBessSoc.toFixed(1)}% SOC` : 'SOC --'}
+                      </span>
+                    </div>
+                    <div className="energy-bento-bar">
+                      <div className="energy-bento-bar-fill" style={{ width: `${bessFillPct}%`, background: 'var(--color-primary)' }} />
+                    </div>
+                    <span className="metric-box-sub">
+                      {typeof summaryBessKw === 'number'
+                        ? (summaryBessKw >= 0 ? 'Discharging to corridor' : 'Solar charging reserve')
+                        : 'State of Charge & Power Flow'}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="metric-box">
+                <span className="metric-box-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>EV Charging Plaza</span>
+                  <Car size={13} color="var(--color-accent-violet)" />
+                </span>
+                {isKpiLoading ? (
+                  <>
+                    <div className="energy-bento-val-row">
+                      <SkeletonBlock width="88px" height="22px" radius="4px" />
+                      <SkeletonBlock width="60px" height="20px" radius="4px" />
+                    </div>
+                    <SkeletonBlock width="100%" height="5px" radius="999px" />
+                    <SkeletonBlock width="132px" height="12px" radius="4px" />
+                  </>
+                ) : (
+                  <>
+                    <div className="energy-bento-val-row">
+                      {typeof summaryEvLoadKw === 'number' ? (
+                        <span className="metric-box-val font-mono" style={{ color: 'var(--color-accent-violet)' }}>
+                          {summaryEvLoadKw.toFixed(0)} <small>kW</small>
+                        </span>
+                      ) : (
+                        <span className="metric-box-val font-mono text-muted" style={{ fontSize: '14px', color: 'var(--text-muted)' }}>
+                          Awaiting telemetry
+                        </span>
+                      )}
+                      <span className="energy-bento-tag">
+                        {typeof summaryEvPlugs === 'number' && typeof summaryEvTotalPlugs === 'number'
+                          ? `${summaryEvPlugs} / ${summaryEvTotalPlugs} Plugs`
+                          : typeof summaryEvTotalPlugs === 'number'
+                            ? `${summaryEvTotalPlugs} Plugs`
+                            : 'DC Fast'}
+                      </span>
+                    </div>
+                    <div className="energy-bento-bar">
+                      <div className="energy-bento-bar-fill" style={{ width: `${evFillPct}%`, background: 'var(--color-accent-violet)' }} />
+                    </div>
+                    <span className="metric-box-sub">
+                      {typeof summaryEvPlugs === 'number' && typeof summaryEvTotalPlugs === 'number'
+                        ? 'DC Fast Plugs Active'
+                        : 'Plug telemetry awaiting sensor update'}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Gauge size={14} color="var(--color-success)" />
-            <span className="text-muted">Corridor Power Factor:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-success)' }}>
-              {typeof summaryPf === 'number' ? `${summaryPf.toFixed(3)} Lag` : 'Awaiting telemetry'}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Radio size={14} color="var(--color-primary)" />
-            <span className="text-muted">Grid Frequency:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--color-info)' }}>
-              {typeof summaryFreq === 'number' ? `${summaryFreq.toFixed(2)} Hz` : 'Awaiting telemetry'}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Sun size={14} color="var(--badge-advisory-ink)" />
-            <span className="text-muted">Carbon Offset:</span>
-            <span className="font-mono" style={{ fontWeight: 600, color: 'var(--badge-advisory-ink)' }}>
-              {typeof summaryCarbonOffset === 'number' ? `${summaryCarbonOffset.toFixed(1)} kg CO₂e/h` : 'Awaiting telemetry'}
-            </span>
-          </div>
-        </div>
-
-        {/* Telemetry Advance & Refresh Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={handleOpenDemandResponse}
-            className="analytics-action-btn analytics-action-btn-warn"
-            title="Review active demand-response dispatch proposal and safety interlocks"
-          >
-            <Zap size={12} />
-            <span>Demand-Response Dossier</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleAdvanceStep}
-            disabled={isAdvancing}
-            className="analytics-action-btn analytics-action-btn-neutral"
-            title="Advance simulated microgrid telemetry clock by 60 seconds"
-          >
-            <RefreshCw size={12} className={isAdvancing ? 'animate-spin' : ''} />
-            <span>Advance Step (+60s)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !autoAdvance;
-              setAutoAdvance(next);
-              if (next) {
-                notify.info('Microgrid Auto-Advance Enabled', 'Advancing simulated microgrid clock every 10 seconds.', {
-                  id: 'energy-auto-advance',
-                });
-              } else {
-                notify.info('Microgrid Auto-Advance Paused', 'Switched back to manual or passive telemetry sync.', {
-                  id: 'energy-auto-advance',
-                });
-              }
-            }}
-            className={`analytics-action-btn ${autoAdvance ? 'analytics-action-btn-success' : 'analytics-action-btn-neutral'}`}
-            title="Toggle continuous background simulation advancement"
-          >
-            <Sliders size={12} />
-            <span>{autoAdvance ? 'Auto-Advancing (10s)' : 'Auto-Advance Off'}</span>
-          </button>
-        </div>
-      </div>
+        );
+      })()}
 
       {actionError && (
         <div
@@ -699,75 +754,157 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
         </div>
       )}
 
-      {/* Sub-Navigation Switcher */}
-      <div className="energy-subnav-bar">
-        <button
-          type="button"
-          className={`preset-pill-btn ${activeSubTab === 'TOPOLOGY' ? 'active' : ''}`}
-          onClick={() => setActiveSubTab('TOPOLOGY')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-        >
-          <Layers size={13} />
-          <span>Electrical Network Topology & 3-Phase Telemetry</span>
-        </button>
+      {/* Sub-Navigation & Unified Control Bar */}
+      <div
+        className="energy-subnav-bar"
+        style={{ justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`preset-pill-btn ${activeSubTab === 'TOPOLOGY' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('TOPOLOGY')}
+            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Layers size={13} />
+            <span>Network Map</span>
+          </button>
 
-        <button
-          type="button"
-          className={`preset-pill-btn ${activeSubTab === 'THERMAL_ZONES' ? 'active' : ''}`}
-          onClick={() => setActiveSubTab('THERMAL_ZONES')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-        >
-          <Thermometer size={13} />
-          <span>Thermal Comfort & Dynamic Setback Heatmap</span>
-        </button>
+          <button
+            type="button"
+            className={`preset-pill-btn ${activeSubTab === 'THERMAL_ZONES' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('THERMAL_ZONES')}
+            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Thermometer size={13} />
+            <span>Building Comfort</span>
+          </button>
 
-        <button
-          type="button"
-          className={`preset-pill-btn ${activeSubTab === 'FORECASTING' ? 'active' : ''}`}
-          onClick={() => setActiveSubTab('FORECASTING')}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-        >
-          <Building size={13} />
-          <span>Commercial Demand Forecasting & Diurnal Schedules</span>
-        </button>
+          <button
+            type="button"
+            className={`preset-pill-btn ${activeSubTab === 'FORECASTING' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('FORECASTING')}
+            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Building size={13} />
+            <span>Load Forecast</span>
+          </button>
+
+          {activeSubTab === 'TOPOLOGY' && (
+            <div className="analytics-mode-switch" role="group" aria-label="Topology Display Mode">
+              <button
+                type="button"
+                className={`analytics-mode-btn ${topologyViewMode === 'SCHEMATIC' ? 'active' : ''}`}
+                onClick={() => setTopologyViewMode('SCHEMATIC')}
+                title="SLD Schematic Canvas"
+              >
+                <Zap size={12} />
+                <span>Diagram</span>
+              </button>
+              <button
+                type="button"
+                className={`analytics-mode-btn ${topologyViewMode === 'TREE' ? 'active' : ''}`}
+                onClick={() => setTopologyViewMode('TREE')}
+                title="Hierarchical Tree"
+              >
+                <GitFork size={12} />
+                <span>Tree</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', position: 'relative' }}>
+          <button
+            type="button"
+            onClick={handleOpenDemandResponse}
+            className="analytics-action-btn analytics-action-btn-warn"
+            style={{ padding: '0 9px' }}
+            title="Review active demand-response proposal and safety interlocks"
+          >
+            <Zap size={12} />
+            <span>Demand Response</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSimClockMenu((prev) => !prev)}
+            className={`analytics-action-btn ${autoAdvance ? 'analytics-action-btn-success' : 'analytics-action-btn-neutral'}`}
+            style={{ padding: '0 9px' }}
+            aria-expanded={showSimClockMenu}
+            title="Advance simulation clock or toggle auto-advance"
+          >
+            <Clock size={12} />
+            <span>{autoAdvance ? 'Clock (Auto)' : 'Sim Clock'}</span>
+            <ChevronDown size={12} />
+          </button>
+
+          {showSimClockMenu && (
+            <div
+              role="menu"
+              aria-label="Simulation Clock Controls"
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 6px)',
+                right: 0,
+                zIndex: 30,
+                width: '210px',
+                padding: '8px',
+                borderRadius: '10px',
+                background: 'var(--surface-panel, #101219)',
+                border: '1px solid var(--border-subtle, rgba(255,255,255,0.14))',
+                boxShadow: '0 16px 36px rgba(0, 0, 0, 0.72)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  handleAdvanceStep();
+                  setShowSimClockMenu(false);
+                }}
+                disabled={isAdvancing}
+                className="analytics-action-btn analytics-action-btn-neutral"
+                style={{ width: '100%', justifyContent: 'space-between' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <RefreshCw size={12} className={isAdvancing ? 'animate-spin' : ''} />
+                  <span>Advance +60s</span>
+                </span>
+                <span className="font-mono" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>1 step</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !autoAdvance;
+                  setAutoAdvance(next);
+                  if (next) {
+                    notify.info('Microgrid Auto-Advance Enabled', 'Advancing simulated microgrid clock every 10 seconds.', {
+                      id: 'energy-auto-advance',
+                    });
+                  } else {
+                    notify.info('Microgrid Auto-Advance Paused', 'Switched back to manual or passive telemetry sync.', {
+                      id: 'energy-auto-advance',
+                    });
+                  }
+                  setShowSimClockMenu(false);
+                }}
+                className={`analytics-action-btn ${autoAdvance ? 'analytics-action-btn-success' : 'analytics-action-btn-neutral'}`}
+                style={{ width: '100%', justifyContent: 'space-between' }}
+              >
+                <span>Auto-Advance (10s)</span>
+                <span className="font-mono" style={{ fontSize: '11px' }}>{autoAdvance ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* TAB 1: Network Topology & 3-Phase Telemetry */}
       {activeSubTab === 'TOPOLOGY' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {/* Topology Display Mode Switcher */}
-          <div className="energy-viewmode-bar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span className="energy-viewmode-label">
-                View Mode:
-              </span>
-              <div className="analytics-mode-switch" role="group" aria-label="Topology Display Mode">
-                <button
-                  type="button"
-                  className={`analytics-mode-btn ${topologyViewMode === 'SCHEMATIC' ? 'active' : ''}`}
-                  onClick={() => setTopologyViewMode('SCHEMATIC')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <Zap size={12} />
-                  <span>SLD Schematic Canvas</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`analytics-mode-btn ${topologyViewMode === 'TREE' ? 'active' : ''}`}
-                  onClick={() => setTopologyViewMode('TREE')}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <GitFork size={12} />
-                  <span>Hierarchical Tree</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="energy-viewmode-hint">
-              Click any equipment node to inspect phase-by-phase AC telemetry and harmonics
-            </div>
-          </div>
 
           {/* Mode A: Interactive Single-Line Diagram (SLD) Canvas */}
           {topologyViewMode === 'SCHEMATIC' && (
@@ -1034,13 +1171,6 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
                       contractDemandKw={contractLimitKw ?? undefined}
                     />
                   </div>
-
-                  <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
-                    <HelpCircle size={14} className="text-muted" />
-                    <span>
-                      <strong>Scientific Notice:</strong> Forecasts use XGBoost trained on diurnal hour-of-day, day-of-week, and temperature lag features with conformalized uncertainty bands.
-                    </span>
-                  </div>
                 </div>
 
                 {/* Right Column: Diurnal Load Profile & Threshold Classification */}
@@ -1053,7 +1183,11 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
                       <span className="card-title">Diurnal Load Profiles & Threshold Rules</span>
                     </div>
                     <span className="analytics-meta-pill">
-                      {(activeFacility.category || 'COMMERCIAL').replace(/_/g, ' ')} Archetype
+                      {(activeFacility.category || 'COMMERCIAL')
+                        .toLowerCase()
+                        .split('_')
+                        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+                        .join(' ')}
                     </span>
                   </div>
 
@@ -1136,8 +1270,8 @@ export const EnergyAnalyticsView: React.FC<EnergyAnalyticsViewProps> = ({
                     </tbody>
                   </table>
 
-                  <div className="analytics-notice-box" style={{ marginTop: '16px' }}>
-                    <ShieldAlert size={14} color="#F59E0B" />
+                  <div className="analytics-notice-box" style={{ marginTop: '16px', alignItems: 'flex-start' }}>
+                    <ShieldAlert size={16} color="#F59E0B" style={{ flexShrink: 0, marginTop: '1px' }} />
                     <span>
                       <strong>Advisory Governance Notice:</strong> All energy management recommendations require manual confirmation by facility engineering staff. The platform does not issue automated control commands to electrical switchgear.
                     </span>

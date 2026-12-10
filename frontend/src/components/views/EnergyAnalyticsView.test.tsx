@@ -112,7 +112,7 @@ describe('EnergyAnalyticsView non-fabrication and honest telemetry state', () =>
     ).toBeInTheDocument();
     expect(screen.queryByText('50.02 Hz')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Demand Forecasting/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load Forecast' }));
 
     expect(await screen.findByText('Corridor Commercial Complex (50,000 m² GFA)')).toBeInTheDocument();
     expect(screen.getAllByText('Awaiting telemetry').length).toBeGreaterThanOrEqual(2);
@@ -184,17 +184,47 @@ describe('EnergyAnalyticsView non-fabrication and honest telemetry state', () =>
       await screen.findByText(/No electrical distribution nodes are registered for study area/i)
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Thermal Comfort & Dynamic Setback Heatmap/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Building Comfort' }));
     await waitFor(() => {
       expect(api.fetchThermalZones).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
     });
     expect(screen.queryByRole('button', { name: 'Phoenix' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Solitaire' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Commercial Demand Forecasting/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load Forecast' }));
     await waitFor(() => {
       expect(api.fetchSolarArrays).toHaveBeenCalledWith('SA-LONDON-CUSTOM');
     });
     expect(screen.getByText(/No registered building facilities available in active energy context/i)).toBeInTheDocument();
+  });
+
+  it('renders the simplified Plain-Language Bar controls and Details caveat pill without source badge or layout toggle', async () => {
+    render(
+      <EnergyAnalyticsView
+        sourceMode="SIMULATION"
+        energyEntities={[SAMPLE_BUILDING]}
+        liveStates={{}}
+      />
+    );
+
+    expect(await screen.findByText('Energy & Grid')).toBeInTheDocument();
+    expect(screen.queryByText(/Source:/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Layout:/i })).not.toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: 'Network Map' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Building Comfort' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Load Forecast' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diagram' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tree' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Demand Response' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Sim Clock/i })).toBeInTheDocument();
+
+    const detailsBtn = screen.getByRole('button', { name: 'Details' });
+    fireEvent.click(detailsBtn);
+    expect(await screen.findByRole('dialog', { name: 'Model, Protocol & Advisory Details' })).toBeInTheDocument();
+
+    expect(screen.getByText('Total Corridor Load')).toBeInTheDocument();
+    expect(screen.getByText('Supply Mix')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Power Balance' })).not.toBeInTheDocument();
   });
 });

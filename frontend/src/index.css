@@ -5195,6 +5195,18 @@ body {
   white-space: nowrap;
 }
 
+.system-health-view .status-pill {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
 .health-locality-pill.locality-local {
   color: var(--color-success);
   border-color: rgba(16, 185, 129, 0.32);
@@ -5797,6 +5809,91 @@ body {
   font-weight: 600;
 }
 
+.energy-subnav-bar .analytics-mode-switch {
+  height: 28px;
+  box-sizing: border-box;
+  align-items: center;
+}
+
+.energy-subnav-bar .analytics-mode-btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  gap: 5px;
+}
+
+.energy-bento-grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 960px) {
+  .energy-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.energy-bento-hero {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.energy-bento-hero-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.energy-bento-right {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.energy-bento-val-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.energy-bento-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.energy-bento-bar {
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-subtle);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.energy-bento-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 240ms ease;
+}
+
 .analytics-action-btn {
   display: inline-flex;
   align-items: center;
@@ -5808,6 +5905,9 @@ body {
   color: var(--color-primary);
   font-size: 11.5px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
@@ -5815,6 +5915,37 @@ body {
 
 .analytics-action-btn:hover {
   border-color: var(--color-primary);
+}
+
+.dossier-field-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--color-text);
+  transition: border-color var(--transition-fast);
+}
+
+.dossier-field-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.energy-analytics-view .status-pill,
+.energy-analytics-view .provenance-badge,
+.energy-analytics-view .analytics-meta-pill {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  font-size: 11px;
 }
 
 .analytics-action-btn-neutral {
