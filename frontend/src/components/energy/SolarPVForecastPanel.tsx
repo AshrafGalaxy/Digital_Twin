@@ -222,14 +222,8 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
             value={selectedArrayId}
             disabled={arrays.length === 0}
             onChange={(e) => setSelectedArrayId(e.target.value)}
-            style={{
-              background: 'var(--color-surface, #0D1117)',
-              color: 'var(--color-text, #F0F6FC)',
-              border: '1px solid var(--color-border, #30363D)',
-              borderRadius: '6px',
-              padding: '4px 8px',
-              fontSize: '12px'
-            }}
+            className="dossier-field-input"
+            style={{ width: 'auto', minWidth: '200px', padding: '5px 10px' }}
           >
             {arrays.length === 0 ? (
               <option value="">No registered PV arrays</option>
@@ -244,9 +238,9 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', fontSize: '12px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Cloud size={13} />
-            <span>Cloud: {cloudCoverPct}%</span>
+            <span style={{ minWidth: '72px' }}>Cloud: <strong className="font-mono">{cloudCoverPct}%</strong></span>
             <input
               type="range"
               min={0}
@@ -254,11 +248,13 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
               step={5}
               value={cloudCoverPct}
               onChange={(e) => setCloudCoverPct(Number(e.target.value))}
+              className="control-slider"
+              style={{ width: '110px' }}
             />
           </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Wind size={13} />
-            <span>Wind: {windSpeedMs.toFixed(1)} m/s</span>
+            <span style={{ minWidth: '88px' }}>Wind: <strong className="font-mono">{windSpeedMs.toFixed(1)} m/s</strong></span>
             <input
               type="range"
               min={0.5}
@@ -266,6 +262,8 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
               step={0.5}
               value={windSpeedMs}
               onChange={(e) => setWindSpeedMs(Number(e.target.value))}
+              className="control-slider"
+              style={{ width: '110px' }}
             />
           </label>
         </div>
@@ -304,11 +302,12 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
           {/* Left: 24h Curve SVG */}
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', fontSize: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px', fontSize: '12px' }}>
               <span style={{ fontWeight: 600 }}>24-Hour Yield (kW) & GHI Irradiance (W/m2)</span>
-              <span className="font-mono text-muted">
-                Peak: {forecast.peakExpectedPowerKw.toLocaleString()} kW | Daily Yield: {forecast.dailyExpectedEnergyKwh.toLocaleString()} kWh
-              </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '11px' }} className="font-mono text-muted">
+                <span>Peak: <strong style={{ color: 'var(--color-text)' }}>{forecast.peakExpectedPowerKw.toLocaleString()} kW</strong></span>
+                <span>Daily Yield: <strong style={{ color: 'var(--color-text)' }}>{forecast.dailyExpectedEnergyKwh.toLocaleString()} kWh</strong></span>
+              </div>
             </div>
 
             <svg
@@ -399,14 +398,42 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
               })}
             </svg>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginTop: '4px' }} className="text-muted">
-              <span>Orange: PV Yield (kW) | Dashed Blue: GHI (W/m2)</span>
-              {hoveredPoint ? (
-                <span className="font-mono">
-                  {String(Math.floor(hoveredPoint.localHour)).padStart(2, '0')}h: {hoveredPoint.expectedPowerKw} kW | GHI {hoveredPoint.ghiWPerSqm} W/m2 | Tcell {hoveredPoint.cellTemperatureC} C (-{hoveredPoint.thermalDeratingLossPct}%)
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '8px',
+                fontSize: '11px',
+                marginTop: '8px',
+                padding: '6px 10px',
+                borderRadius: '6px',
+                backgroundColor: 'var(--color-surface)',
+                border: '1px solid var(--color-border)'
+              }}
+              className="text-muted"
+            >
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <span style={{ width: '10px', height: '3px', borderRadius: '2px', backgroundColor: '#F59E0B' }} />
+                  <span>PV Yield (kW)</span>
                 </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <span style={{ width: '10px', height: 0, borderTop: '2px dashed #388BFD' }} />
+                  <span>GHI (W/m2)</span>
+                </span>
+              </div>
+
+              {hoveredPoint ? (
+                <div className="font-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', color: 'var(--color-text)' }}>
+                  <span><strong>{String(Math.floor(hoveredPoint.localHour)).padStart(2, '0')}:00</strong></span>
+                  <span style={{ color: '#F59E0B' }}>{hoveredPoint.expectedPowerKw} kW</span>
+                  <span style={{ color: '#388BFD' }}>{hoveredPoint.ghiWPerSqm} W/m2</span>
+                  <span className="text-muted">Tcell {hoveredPoint.cellTemperatureC} C (-{hoveredPoint.thermalDeratingLossPct}%)</span>
+                </div>
               ) : (
-                <span>Hover curve for T_cell and derating telemetry</span>
+                <span>Hover curve for cell temperature and derating telemetry</span>
               )}
             </div>
           </div>
@@ -428,11 +455,13 @@ export const SolarPVForecastPanel: React.FC<SolarPVForecastPanelProps> = ({
                 </span>
                 {perfEval && (
                   <span
-                    className="status-pill"
+                    className="feeder-status-chip compact"
                     style={{
                       color: statusColor(perfEval.diagnosticStatus),
                       borderColor: statusColor(perfEval.diagnosticStatus),
-                      fontSize: '10px'
+                      backgroundColor: perfEval.diagnosticStatus === 'NOMINAL'
+                        ? 'var(--color-success-subtle, rgba(63, 185, 80, 0.12))'
+                        : 'rgba(245, 158, 11, 0.12)'
                     }}
                   >
                     {perfEval.diagnosticStatus}

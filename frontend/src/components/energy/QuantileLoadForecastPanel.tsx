@@ -65,6 +65,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredHorizon, setHoveredHorizon] = useState<number | null>(null);
+  const [selectedHorizon, setSelectedHorizon] = useState<number | null>(null);
   const [refreshToken, setRefreshToken] = useState<number>(0);
 
   const prevBuildingRef = useRef<string>(buildingId);
@@ -156,12 +157,12 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
   }, [topFeatures]);
 
   const chartGeometry = useMemo(() => {
-    const width = 760;
-    const height = 304;
-    const padLeft = 64;
-    const padRight = 32;
-    const padTop = 34;
-    const padBottom = 50;
+    const width = 600;
+    const height = 330;
+    const padLeft = 54;
+    const padRight = 44;
+    const padTop = 28;
+    const padBottom = 44;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
 
@@ -279,9 +280,10 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
   }, [sortedHorizons, currentKw, effectiveContractKw]);
 
   const activeHoverPoint = useMemo(() => {
-    if (hoveredHorizon === null) return null;
-    return chartGeometry.points.find((p) => p.horizon.horizonMinutes === hoveredHorizon) || null;
-  }, [hoveredHorizon, chartGeometry.points]);
+    const targetHorizon = hoveredHorizon ?? selectedHorizon;
+    if (targetHorizon === null) return null;
+    return chartGeometry.points.find((p) => p.horizon.horizonMinutes === targetHorizon) || null;
+  }, [hoveredHorizon, selectedHorizon, chartGeometry.points]);
 
   const qualityStatus = forecast?.provenance?.qualityStatus || 'VALID';
   const qualityColor =
@@ -327,10 +329,21 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span className="provenance-badge badge-predicted">{sourceMode}</span>
+          <span
+            className="provenance-badge badge-predicted"
+            style={{ height: '24px', display: 'inline-flex', alignItems: 'center', padding: '0 9px', lineHeight: 1, boxSizing: 'border-box' }}
+          >
+            {sourceMode}
+          </span>
           <span
             className="status-pill"
             style={{
+              height: '24px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '0 9px',
+              lineHeight: 1,
+              boxSizing: 'border-box',
               backgroundColor: qualitySubtle,
               color: qualityColor,
               border: `1px solid ${qualityColor}`,
@@ -342,9 +355,14 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
           </span>
           <code
             style={{
+              height: '24px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '0 9px',
+              lineHeight: 1,
+              boxSizing: 'border-box',
               fontFamily: 'var(--font-mono)',
               fontSize: '11px',
-              padding: '2px 8px',
               borderRadius: '4px',
               backgroundColor: 'var(--color-surface-subtle)',
               border: '1px solid var(--color-border)',
@@ -358,18 +376,8 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
             onClick={() => setRefreshToken((v) => v + 1)}
             disabled={isInitialLoading || isRefreshing}
             title="Refresh multi-horizon quantile forecast"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '4px 8px',
-              borderRadius: '4px',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'var(--color-surface-subtle)',
-              color: 'var(--color-text-secondary)',
-              fontSize: '11px',
-              cursor: 'pointer'
-            }}
+            className="analytics-action-btn analytics-action-btn-neutral"
+            style={{ height: '24px', padding: '0 9px' }}
           >
             <RefreshCw size={12} className={isInitialLoading || isRefreshing ? 'animate-spin' : ''} />
             <span>Refresh</span>
@@ -481,176 +489,178 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
             </div>
           )}
 
-          {/* Summary Strip */}
+          {/* Balanced 2-Column Main Grid: Left = Summary + Chart | Right = Horizon Breakdown + 1-by-1 Load Drivers */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-              gap: '10px'
+              gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+              gap: '16px',
+              alignItems: 'stretch'
             }}
           >
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: '6px',
-                backgroundColor: 'var(--color-surface-subtle)',
-                border: '1px solid var(--color-border)'
-              }}
-            >
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Peak p90 Envelope
-              </div>
-              <div
-                className="font-mono"
-                style={{
-                  fontSize: '18px',
-                  fontWeight: 700,
-                  marginTop: '2px',
-                  color: hasContractExceedance ? 'var(--color-danger)' : 'var(--color-text)'
-                }}
-              >
-                {peakP90Kw.toFixed(0)} <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--color-text-muted)' }}>kW</span>
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                {peakHorizon ? `Horizon: ${formatHorizonFull(peakHorizon.horizonMinutes)}` : 'No horizon data'}
-              </div>
-            </div>
-
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: '6px',
-                backgroundColor: 'var(--color-surface-subtle)',
-                border: '1px solid var(--color-border)'
-              }}
-            >
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Contract Demand Limit
-              </div>
-              <div className="font-mono" style={{ fontSize: '18px', fontWeight: 700, marginTop: '2px', color: 'var(--color-text)' }}>
-                {effectiveContractKw !== undefined ? effectiveContractKw.toLocaleString() : '--'}{' '}
-                <span style={{ fontSize: '11px', fontWeight: 500, color: 'var(--color-text-muted)' }}>kW</span>
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
-                Reference ceiling threshold
-              </div>
-            </div>
-
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: '6px',
-                backgroundColor: hasContractExceedance ? 'var(--color-danger-subtle)' : 'var(--color-success-subtle)',
-                border: `1px solid ${hasContractExceedance ? 'var(--color-danger)' : 'var(--color-success)'}`
-              }}
-            >
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                24h Contract Risk Status
-              </div>
+            {/* Left Column: Summary Cards + Proportional Conformal Fan Chart */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  marginTop: '4px',
-                  color: hasContractExceedance ? 'var(--color-danger)' : 'var(--color-success)'
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '8px'
                 }}
               >
-                {hasContractExceedance ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
-                <span>{hasContractExceedance ? 'p90 Exceeds Contract Limit' : 'Within Contract Envelope'}</span>
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Clock size={11} />
-                <span>Generated: {formatTargetTime(forecast.forecastGeneratedAt)}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Multi-Horizon Fan Chart */}
-          <div
-            style={{
-              padding: '12px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--color-surface-subtle)',
-              border: '1px solid var(--color-border)'
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
-                marginBottom: '8px'
-              }}
-            >
-              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)' }}>
-                Multi-Horizon Conformal Fan Chart (kW)
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                  <span
-                    style={{
-                      width: '12px',
-                      height: '10px',
-                      borderRadius: '2px',
-                      backgroundColor: 'var(--color-predicted-subtle)',
-                      border: '1px solid var(--color-predicted)'
-                    }}
-                  />
-                  90% Conformal Band
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                  <span
-                    style={{
-                      width: '10px',
-                      height: '2px',
-                      backgroundColor: 'var(--color-info)'
-                    }}
-                  />
-                  p10 - p90 Whiskers
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                  <span
-                    style={{
-                      width: '12px',
-                      height: '3px',
-                      borderRadius: '2px',
-                      backgroundColor: 'var(--color-predicted)'
-                    }}
-                  />
-                  p50 Median
-                </span>
-                {effectiveContractKw !== undefined && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <span
-                      style={{
-                        width: '14px',
-                        height: 0,
-                        borderTop: '2px dashed var(--color-danger)'
-                      }}
-                    />
-                    Contract Limit
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {sortedHorizons.length === 0 ? (
-              <div style={{ padding: '24px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                No quantile horizons returned for this facility.
-              </div>
-            ) : (
-              <div style={{ position: 'relative', width: '100%' }}>
-                <svg
-                  viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height}`}
-                  style={{ width: '100%', height: 'auto', display: 'block' }}
-                  role="img"
-                  aria-label="Multi-horizon quantile load forecast fan chart"
+                <div
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: '6px',
+                    backgroundColor: 'var(--color-surface-subtle)',
+                    border: '1px solid var(--color-border)'
+                  }}
                 >
+                  <div style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
+                    Peak Risk (p90)
+                  </div>
+                  <div
+                    className="font-mono"
+                    style={{
+                      fontSize: '16px',
+                      fontWeight: 700,
+                      marginTop: '2px',
+                      color: hasContractExceedance ? 'var(--color-danger)' : 'var(--color-text)'
+                    }}
+                  >
+                    {peakP90Kw.toFixed(0)} <small style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>kW</small>
+                  </div>
+                  <div style={{ fontSize: '10.5px', color: 'var(--color-text-secondary)' }}>
+                    {peakHorizon ? `At +${formatHorizonShort(peakHorizon.horizonMinutes)}` : '--'}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: '6px',
+                    backgroundColor: 'var(--color-surface-subtle)',
+                    border: '1px solid var(--color-border)'
+                  }}
+                >
+                  <div style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
+                    Contract Limit
+                  </div>
+                  <div className="font-mono" style={{ fontSize: '16px', fontWeight: 700, marginTop: '2px', color: 'var(--color-text)' }}>
+                    {effectiveContractKw !== undefined ? effectiveContractKw.toLocaleString() : '--'}{' '}
+                    <small style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>kW</small>
+                  </div>
+                  <div style={{ fontSize: '10.5px', color: 'var(--color-text-secondary)' }}>
+                    Ceiling limit
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: '6px',
+                    backgroundColor: hasContractExceedance ? 'var(--color-danger-subtle)' : 'var(--color-success-subtle)',
+                    border: `1px solid ${hasContractExceedance ? 'var(--color-danger)' : 'var(--color-success)'}`
+                  }}
+                >
+                  <div style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
+                    24h Status
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      marginTop: '3px',
+                      color: hasContractExceedance ? 'var(--color-danger)' : 'var(--color-success)'
+                    }}
+                  >
+                    {hasContractExceedance ? <AlertTriangle size={13} style={{ flexShrink: 0 }} /> : <CheckCircle2 size={13} style={{ flexShrink: 0 }} />}
+                    <span>{hasContractExceedance ? 'Exceeds Limit' : 'Within Limit'}</span>
+                  </div>
+                  <div style={{ fontSize: '10.5px', color: 'var(--color-text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Clock size={10} />
+                    <span>{formatTargetTime(forecast.forecastGeneratedAt)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--color-surface-subtle)',
+                  border: '1px solid var(--color-border)'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    marginBottom: '8px'
+                  }}
+                >
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)' }}>
+                    Demand Trajectory & Uncertainty Band (kW)
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '10.5px', color: 'var(--color-text-secondary)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '8px',
+                          borderRadius: '2px',
+                          backgroundColor: 'var(--color-predicted-subtle)',
+                          border: '1px solid var(--color-predicted)'
+                        }}
+                      />
+                      90% Band
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '2px',
+                          backgroundColor: 'var(--color-predicted)'
+                        }}
+                      />
+                      Expected (p50)
+                    </span>
+                    {effectiveContractKw !== undefined && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <span
+                          style={{
+                            width: '12px',
+                            height: 0,
+                            borderTop: '2px dashed var(--color-danger)'
+                          }}
+                        />
+                        Contract Limit
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {sortedHorizons.length === 0 ? (
+                  <div style={{ padding: '24px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                    No quantile horizons returned for this facility.
+                  </div>
+                ) : (
+                  <div style={{ position: 'relative', width: '100%' }}>
+                    <svg
+                      viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height}`}
+                      style={{ width: '100%', height: 'auto', display: 'block' }}
+                      role="img"
+                      aria-label="Multi-horizon quantile load forecast fan chart"
+                    >
                   {/* Gradients for layered conformal fan ribbons */}
                   <defs>
                     <linearGradient id="conformalFanGrad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -831,7 +841,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
 
                   {/* Horizon Whiskers, Conformal Bounds & Nodes */}
                   {chartGeometry.points.map((pt) => {
-                    const isHovered = hoveredHorizon === pt.horizon.horizonMinutes;
+                    const isHovered = hoveredHorizon === pt.horizon.horizonMinutes || selectedHorizon === pt.horizon.horizonMinutes;
                     const exceedsLimit =
                       effectiveContractKw !== undefined && pt.horizon.p90Kw > effectiveContractKw;
                     const whiskerColor = exceedsLimit ? 'var(--color-warning)' : 'var(--color-predicted)';
@@ -841,6 +851,7 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                         key={pt.horizon.horizonMinutes}
                         onMouseEnter={() => setHoveredHorizon(pt.horizon.horizonMinutes)}
                         onMouseLeave={() => setHoveredHorizon(null)}
+                        onClick={() => setSelectedHorizon((prev) => prev === pt.horizon.horizonMinutes ? null : pt.horizon.horizonMinutes)}
                         style={{ cursor: 'pointer' }}
                       >
                         {/* Subtle column guide on hover */}
@@ -976,178 +987,185 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                   })}
                 </svg>
 
-                {/* Active Hover Readout Strip */}
-                {activeHoverPoint && (
-                  <div
-                    style={{
-                      marginTop: '6px',
-                      padding: '6px 10px',
-                      borderRadius: '4px',
-                      backgroundColor: 'var(--color-surface)',
-                      border: '1px solid var(--color-border-strong)',
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '14px',
-                      alignItems: 'center',
-                      fontSize: '11px',
-                      color: 'var(--color-text-secondary)'
-                    }}
-                  >
-                    <strong style={{ color: 'var(--color-text)' }}>
-                      Horizon +{formatHorizonFull(activeHoverPoint.horizon.horizonMinutes)}
-                    </strong>
-                    <span className="font-mono">
-                      p10: {activeHoverPoint.horizon.p10Kw.toFixed(0)} kW
+                {/* Single-line fixed-height Readout Strip (never wraps or changes height on hover) */}
+                <div
+                  style={{
+                    marginTop: 'auto',
+                    height: '30px',
+                    padding: '0 10px',
+                    borderRadius: '6px',
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    display: 'flex',
+                    flexWrap: 'nowrap',
+                    gap: '10px',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    overflow: 'hidden',
+                    whiteSpace: 'nowrap',
+                    fontSize: '11px',
+                    color: 'var(--color-text-secondary)'
+                  }}
+                >
+                  {activeHoverPoint ? (
+                    <>
+                      <strong style={{ color: 'var(--color-text)' }}>
+                        +{formatHorizonShort(activeHoverPoint.horizon.horizonMinutes)}
+                      </strong>
+                      <span className="font-mono">
+                        p10: {activeHoverPoint.horizon.p10Kw.toFixed(0)}
+                      </span>
+                      <span className="font-mono" style={{ color: 'var(--color-predicted)', fontWeight: 700 }}>
+                        p50: {activeHoverPoint.horizon.p50Kw.toFixed(0)}
+                      </span>
+                      <span className="font-mono">
+                        p90: {activeHoverPoint.horizon.p90Kw.toFixed(0)} kW
+                      </span>
+                      <span className="font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                        90%: [{activeHoverPoint.horizon.conformalInterval90[0].toFixed(0)}-{activeHoverPoint.horizon.conformalInterval90[1].toFixed(0)}]
+                      </span>
+                    </>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      Hover or click any horizon (+15m, +1h, +4h, +24h) to inspect bounds.
                     </span>
-                    <span className="font-mono" style={{ color: 'var(--color-predicted)', fontWeight: 700 }}>
-                      p50: {activeHoverPoint.horizon.p50Kw.toFixed(0)} kW
-                    </span>
-                    <span className="font-mono">
-                      p90: {activeHoverPoint.horizon.p90Kw.toFixed(0)} kW
-                    </span>
-                    <span className="font-mono">
-                      90% Conformal: [{activeHoverPoint.horizon.conformalInterval90[0].toFixed(0)} -{' '}
-                      {activeHoverPoint.horizon.conformalInterval90[1].toFixed(0)} kW]
-                    </span>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            )}
-          </div>
-
-          {/* Horizon Matrix Table & Top-5 TreeSHAP Attributions */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-              gap: '16px',
-              alignItems: 'start'
-            }}
-          >
-            {/* Compact Horizon Matrix Table */}
-            <div
-              style={{
-                borderRadius: '8px',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-surface)',
-                overflowX: 'auto'
-              }}
-            >
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderBottom: '1px solid var(--color-border)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}
-              >
-                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)' }}>
-                  Quantile Horizon Matrix
-                </span>
-                <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                  Calibrated 90% Intervals
-                </span>
+              )}
               </div>
-
-              <table className="analytics-table">
-                <thead>
-                  <tr>
-                    <th>Horizon</th>
-                    <th>p10</th>
-                    <th>p50 Median</th>
-                    <th>p90 Peak Risk</th>
-                    <th>90% Conformal Interval</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedHorizons.map((h) => {
-                    const isHovered = hoveredHorizon === h.horizonMinutes;
-                    const p90Risk = effectiveContractKw !== undefined && h.p90Kw > effectiveContractKw;
-                    const confLo = Array.isArray(h.conformalInterval90) ? h.conformalInterval90[0] : h.p10Kw;
-                    const confHi = Array.isArray(h.conformalInterval90) ? h.conformalInterval90[1] : h.p90Kw;
-                    return (
-                      <tr
-                        key={h.horizonMinutes}
-                        onMouseEnter={() => setHoveredHorizon(h.horizonMinutes)}
-                        onMouseLeave={() => setHoveredHorizon(null)}
-                        style={{
-                          backgroundColor: isHovered ? 'var(--color-surface-selected)' : undefined,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <td>
-                          <div style={{ fontWeight: 700, color: 'var(--color-text)' }}>
-                            {formatHorizonFull(h.horizonMinutes)}
-                          </div>
-                          <div className="font-mono" style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
-                            {formatTargetTime(h.targetTimestamp)}
-                          </div>
-                        </td>
-                        <td className="mono-cell">{h.p10Kw.toFixed(0)} kW</td>
-                        <td className="mono-cell" style={{ color: 'var(--color-predicted)', fontWeight: 700 }}>
-                          {h.p50Kw.toFixed(0)} kW
-                        </td>
-                        <td
-                          className="mono-cell"
-                          style={{
-                            color: p90Risk ? 'var(--color-danger)' : 'var(--color-text)',
-                            fontWeight: p90Risk ? 700 : 500
-                          }}
-                        >
-                          {h.p90Kw.toFixed(0)} kW
-                        </td>
-                        <td className="mono-cell">
-                          [{confLo.toFixed(0)} - {confHi.toFixed(0)}] kW
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
             </div>
 
-            {/* Top-5 TreeSHAP Feature Attributions */}
-            <div
-              style={{
-                borderRadius: '8px',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-surface)',
-                padding: '12px'
-              }}
-            >
+            {/* Right Column: Clickable Horizon Breakdown + 1-by-1 Top-5 Load Drivers */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {/* Compact Horizon Matrix Table */}
               <div
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '10px',
-                  paddingBottom: '8px',
-                  borderBottom: '1px solid var(--color-border)'
+                  borderRadius: '8px',
+                  border: '1px solid var(--color-border)',
+                  backgroundColor: 'var(--color-surface)',
+                  overflowX: 'auto'
                 }}
               >
-                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)' }}>
-                  Top-5 TreeSHAP Feature Attributions
-                </span>
-                <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                  Signed Driver Impact
-                </span>
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    borderBottom: '1px solid var(--color-border)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}
+                >
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)' }}>
+                    Horizon Breakdown
+                  </span>
+                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                    Click a row to pin on chart
+                  </span>
+                </div>
+
+                <table className="analytics-table">
+                  <thead>
+                    <tr>
+                      <th>Horizon</th>
+                      <th>Low (p10)</th>
+                      <th>Expected (p50)</th>
+                      <th>Peak (p90)</th>
+                      <th>90% Range</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedHorizons.map((h) => {
+                      const isHovered = hoveredHorizon === h.horizonMinutes || selectedHorizon === h.horizonMinutes;
+                      const p90Risk = effectiveContractKw !== undefined && h.p90Kw > effectiveContractKw;
+                      const confLo = Array.isArray(h.conformalInterval90) ? h.conformalInterval90[0] : h.p10Kw;
+                      const confHi = Array.isArray(h.conformalInterval90) ? h.conformalInterval90[1] : h.p90Kw;
+                      return (
+                        <tr
+                          key={h.horizonMinutes}
+                          onMouseEnter={() => setHoveredHorizon(h.horizonMinutes)}
+                          onMouseLeave={() => setHoveredHorizon(null)}
+                          onClick={() => setSelectedHorizon((prev) => prev === h.horizonMinutes ? null : h.horizonMinutes)}
+                          style={{
+                            backgroundColor: isHovered ? 'var(--color-surface-selected)' : undefined,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <td>
+                            <div style={{ fontWeight: 700, color: 'var(--color-text)' }}>
+                              {formatHorizonFull(h.horizonMinutes)}
+                            </div>
+                            <div className="font-mono" style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
+                              {formatTargetTime(h.targetTimestamp)}
+                            </div>
+                          </td>
+                          <td className="mono-cell">{h.p10Kw.toFixed(0)} kW</td>
+                          <td className="mono-cell" style={{ color: 'var(--color-predicted)', fontWeight: 700 }}>
+                            {h.p50Kw.toFixed(0)} kW
+                          </td>
+                          <td
+                            className="mono-cell"
+                            style={{
+                              color: p90Risk ? 'var(--color-danger)' : 'var(--color-text)',
+                              fontWeight: p90Risk ? 700 : 500
+                            }}
+                          >
+                            {h.p90Kw.toFixed(0)} kW
+                          </td>
+                          <td className="mono-cell">
+                            [{confLo.toFixed(0)} - {confHi.toFixed(0)}] kW
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
 
-              {topFeatures.length === 0 ? (
-                <div style={{ padding: '18px 8px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                  Feature attributions unavailable for this inference step.
+              {/* 1-by-1 Vertical Top-5 Load Drivers (TreeSHAP) */}
+              <div
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  borderRadius: '8px',
+                  border: '1px solid var(--color-border)',
+                  backgroundColor: 'var(--color-surface)',
+                  padding: '12px'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '10px',
+                    paddingBottom: '8px',
+                    borderBottom: '1px solid var(--color-border)'
+                  }}
+                >
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text)' }}>
+                    Top-5 Load Drivers (TreeSHAP)
+                  </span>
+                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                    Signed Driver Impact
+                  </span>
                 </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+                {topFeatures.length === 0 ? (
+                  <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                    Feature attributions unavailable for this inference step.
+                  </div>
+                ) : (
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '10px' }}>
                   {topFeatures.map((feat, idx) => {
                     const impactUpper = feat.impact ? feat.impact.toUpperCase() : '';
                     const isIncrease = impactUpper
                       ? impactUpper.includes('INCREASE')
                       : feat.shapValue >= 0;
                     const directionLabel = isIncrease ? 'INCREASES' : 'DECREASES';
-                    const barColor = isIncrease ? 'var(--color-warning)' : 'var(--color-success)';
-                    const badgeBg = isIncrease ? 'rgba(234, 179, 8, 0.12)' : 'rgba(34, 197, 94, 0.12)';
+                    const barColor = isIncrease ? 'var(--color-danger)' : 'var(--color-success)';
+                    const badgeBg = isIncrease ? 'rgba(248, 81, 73, 0.12)' : 'rgba(34, 197, 94, 0.12)';
                     const widthPct = Math.min(100, Math.max(6, (Math.abs(feat.shapValue) / maxAbsShap) * 100));
 
                     return (
@@ -1214,8 +1232,9 @@ export const QuantileLoadForecastPanel: React.FC<QuantileLoadForecastPanelProps>
                       </div>
                     );
                   })}
-                </div>
-              )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
