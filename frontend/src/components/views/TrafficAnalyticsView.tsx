@@ -24,6 +24,7 @@ import {
 import { ForecastPanel } from '../ForecastPanel';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { SkeletonBlock } from '../common/Skeleton';
+import { CaveatNoticePill } from '../common/CaveatNoticePill';
 import { useNotify } from '../common/NotificationContext';
 import { WebsterTimingModal } from '../traffic/WebsterTimingModal';
 import { extractStudyAreaMapEntities } from '../../utils/studyAreaGeoJson';
@@ -381,19 +382,18 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
       {/* View Header */}
       <div className="view-header">
         <div>
-          <h1 className="view-title">Corridor Traffic Analytics & Mobility Forecasting</h1>
+          <h1 className="view-title">Traffic &amp; Mobility</h1>
           <p className="view-subtitle">
-            Near-term speed forecasting, hydrodynamic state evaluation, and Level of Service (LOS) under canonical capacity standards.
+            Corridor speeds, signal timing, and near-term traffic forecasts.
           </p>
         </div>
         <div className="view-header-badges">
-          <span className={`provenance-badge badge-${sourceMode.toLowerCase()}`}>
-            {sourceMode}
-          </span>
-          <span className="provenance-badge badge-simulation">
-            {policyStandard === 'INDO_HCM' ? 'IRC:106 PROFILE' : 'HCM 6TH PROFILE'}
-          </span>
-          <span className="provenance-badge badge-predicted">15-MIN XGBOOST</span>
+          <CaveatNoticePill
+            icon="info"
+            label="Details"
+            title="Traffic Model &amp; Policy Details"
+            message={`Telemetry: ${sourceMode} | LOS Standard: ${policyStandard === 'INDO_HCM' ? 'Indo-HCM (IRC:106 dual criteria)' : 'US HCM 6th Edition'} | Forecast: 15-Min XGBoost. Outputs are advisory decision support only and do not actuate physical traffic signal controllers.`}
+          />
         </div>
       </div>
 
@@ -402,7 +402,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <Filter size={15} className="text-muted" aria-hidden="true" />
           <span className="analytics-filter-label">
-            Selected Road Segment
+            Road Segment
           </span>
           <div className="analytics-select-wrap">
             <select
@@ -422,17 +422,20 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
         </div>
 
         {/* Policy Standard Toggle */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Sliders size={14} className="text-muted" aria-hidden="true" />
-            <span className="analytics-filter-muted">
-              LOS Standard {loadingLos ? '(evaluating...)' : ''}
-            </span>
-          </div>
-          <div className="analytics-mode-switch" role="group" aria-label="LOS Capacity Standard">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span className="analytics-filter-muted">
+            LOS Standard{loadingLos ? ' (updating...)' : ':'}
+          </span>
+          <div
+            className="analytics-mode-switch"
+            role="group"
+            aria-label="LOS Capacity Standard"
+            style={{ height: '28px', boxSizing: 'border-box', alignItems: 'center' }}
+          >
             <button
               type="button"
               className={`analytics-mode-btn ${policyStandard === 'INDO_HCM' ? 'active' : ''}`}
+              style={{ height: '22px', padding: '0 9px', fontSize: '11.5px' }}
               onClick={() => {
                 if (policyStandard !== 'INDO_HCM') {
                   setPolicyStandard('INDO_HCM');
@@ -446,6 +449,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             <button
               type="button"
               className={`analytics-mode-btn ${policyStandard === 'US_HCM_6TH' ? 'active' : ''}`}
+              style={{ height: '22px', padding: '0 9px', fontSize: '11.5px' }}
               onClick={() => {
                 if (policyStandard !== 'US_HCM_6TH') {
                   setPolicyStandard('US_HCM_6TH');
@@ -458,9 +462,9 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             </button>
           </div>
 
-          <div className="analytics-meta-pill">
-            <Layers size={13} className="text-muted" aria-hidden="true" />
-            <span>Speed Limit: {selectedSegment?.speedLimitKmh || 45} km/h</span>
+          <div className="analytics-meta-pill" style={{ height: '28px', padding: '0 10px', fontSize: '11.5px' }}>
+            <Layers size={12} className="text-muted" aria-hidden="true" />
+            <span>Limit: {selectedSegment?.speedLimitKmh || 45} km/h</span>
           </div>
         </div>
       </div>
@@ -487,22 +491,22 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             </span>
             <div>
               <span className="analytics-banner-kicker">
-                Corridor Aggregate Condition ({policyStandard === 'INDO_HCM' ? 'IRC:106' : 'US HCM'})
+                Corridor Overview ({policyStandard === 'INDO_HCM' ? 'IRC:106' : 'US HCM'})
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '3px', flexWrap: 'wrap' }}>
                 {corridorLosData.corridorSummary.corridorLevelOfService ? (
                   <>
                     <span className={`los-badge los-${corridorLosData.corridorSummary.corridorLevelOfService.toLowerCase()}`}>
                       LOS {corridorLosData.corridorSummary.corridorLevelOfService}
                     </span>
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)' }}>
-                      Avg Speed: {corridorLosData.corridorSummary.averageSpeedKmh != null ? `${corridorLosData.corridorSummary.averageSpeedKmh} km/h` : 'N/A'}
+                    <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--color-text)' }}>
+                      Avg Speed: <span className="font-mono">{corridorLosData.corridorSummary.averageSpeedKmh != null ? `${corridorLosData.corridorSummary.averageSpeedKmh} km/h` : 'N/A'}</span>
                     </span>
-                    <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                      | Avg V/C: {corridorLosData.corridorSummary.averageVolumeCapacityRatio != null ? corridorLosData.corridorSummary.averageVolumeCapacityRatio.toFixed(2) : 'N/A'}
+                    <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
+                      Avg V/C: <span className="font-mono">{corridorLosData.corridorSummary.averageVolumeCapacityRatio != null ? corridorLosData.corridorSummary.averageVolumeCapacityRatio.toFixed(2) : 'N/A'}</span>
                     </span>
-                    <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                      | Avg Density: {corridorLosData.corridorSummary.averageDensityVehKm != null ? `${corridorLosData.corridorSummary.averageDensityVehKm} veh/km` : 'N/A'}
+                    <span style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>
+                      Avg Density: <span className="font-mono">{corridorLosData.corridorSummary.averageDensityVehKm != null ? `${corridorLosData.corridorSummary.averageDensityVehKm} veh/km` : 'N/A'}</span>
                     </span>
                   </>
                 ) : (
@@ -534,7 +538,7 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
             <span className="analytics-heading-icon" aria-hidden="true">
               <Radio size={14} />
             </span>
-            <span className="card-title">Real-Time Signal Phase and Timing (SPaT) Controller Monitor</span>
+            <span className="card-title">Signal Timing (SPaT) Monitor</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {/* Intersection Selector */}
@@ -576,10 +580,13 @@ export const TrafficAnalyticsView: React.FC<TrafficAnalyticsViewProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
+                  height: '24px',
+                  lineHeight: 1,
+                  boxSizing: 'border-box',
                   fontSize: '11px',
                   fontWeight: 600,
-                  padding: '4px 9px',
-                  borderRadius: '12px',
+                  padding: '0 9px',
+                  borderRadius: '4px',
                   border: `1px solid ${
                     spatData.freshnessStatus === 'VALID'
                       ? 'rgba(16, 185, 129, 0.4)'
